@@ -275,7 +275,7 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("tasks/{id}"),
     Rule::get("bundles"),
     Rule::get("bundles/{id}"),
-    // Changes (refused on read-only clouds): delete a workload domain (mark, then delete),
+    // Changes: delete a workload domain (mark, then delete),
     // commission / decommission hosts, network pools, bundle download, task retry / cancel.
     Rule::patch("domains/{id}"),
     Rule::delete("domains/{id}"),

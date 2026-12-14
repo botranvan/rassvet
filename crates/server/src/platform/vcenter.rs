@@ -23,9 +23,9 @@ use crate::{
 const SINGLE: &str = "vc";
 
 /// The vCenter REST calls (`/api/<path>`) the pages make. Endpoints: vSphere Automation
-/// REST API (vSphere 7.0 U2+): `vcenter/*` (inventory, VM lifecycle, hardware, power,
-/// guest power, console tickets, VM template and OVF deploy, ISO mount) and `content/*`
-/// (content libraries).
+/// REST API (vSphere 7.0 U2+): `vcenter/*` (inventory, VM lifecycle, clone, relocate,
+/// hardware, power, guest power, console tickets, VM templates, OVF deploy, ISO mount,
+/// resource pools, host connection) and `content/*` (content libraries and items).
 pub(crate) const RULES: &[Rule] = &[
     // Inventory (read).
     Rule::get("vcenter/vm"),
@@ -54,18 +54,40 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("content/library/{id}"),
     Rule::get("content/library/item"),
     Rule::get("content/library/item/{id}"),
-    // Virtual machine changes (refused on read-only clouds).
+    // Virtual machine lifecycle: create, clone (7.0 U1+), relocate / migrate (7.0 U1+), delete.
     Rule::post("vcenter/vm"),
+    Rule::post("vcenter/vm").with_actions(&["clone"]),
+    Rule::post("vcenter/vm/{id}").with_actions(&["relocate"]),
     Rule::delete("vcenter/vm/{id}"),
     Rule::post("vcenter/vm/{id}/power").with_actions(&["start", "stop", "suspend", "reset"]),
     Rule::post("vcenter/vm/{id}/guest/power").with_actions(&["shutdown", "reboot", "standby"]),
+    Rule::post("vcenter/vm/{id}/console/tickets"),
+    // Virtual machine hardware.
     Rule::patch("vcenter/vm/{id}/hardware/cpu"),
     Rule::patch("vcenter/vm/{id}/hardware/memory"),
+    Rule::post("vcenter/vm/{id}/hardware/disk"),
+    Rule::delete("vcenter/vm/{id}/hardware/disk/{id}"),
+    Rule::post("vcenter/vm/{id}/hardware/ethernet"),
     Rule::patch("vcenter/vm/{id}/hardware/ethernet/{id}"),
-    Rule::post("vcenter/vm/{id}/console/tickets"),
+    Rule::delete("vcenter/vm/{id}/hardware/ethernet/{id}"),
+    Rule::post("vcenter/vm/{id}/hardware/ethernet/{id}").with_actions(&["connect", "disconnect"]),
+    Rule::post("vcenter/vm/{id}/hardware/cdrom"),
+    Rule::patch("vcenter/vm/{id}/hardware/cdrom/{id}"),
+    Rule::delete("vcenter/vm/{id}/hardware/cdrom/{id}"),
+    Rule::post("vcenter/vm/{id}/hardware/cdrom/{id}").with_actions(&["connect", "disconnect"]),
     Rule::post("vcenter/iso/image").with_actions(&["mount"]),
+    // Templates: deploy, create from a VM, OVF deploy; content libraries and their items.
+    Rule::post("vcenter/vm-template/library-items"),
     Rule::post("vcenter/vm-template/library-items/{id}").with_actions(&["deploy"]),
     Rule::post("vcenter/ovf/library-item/{id}").with_actions(&["deploy"]),
+    Rule::post("content/local-library"),
+    Rule::delete("content/library/item/{id}"),
+    // Resource pools.
+    Rule::post("vcenter/resource-pool"),
+    Rule::patch("vcenter/resource-pool/{id}"),
+    Rule::delete("vcenter/resource-pool/{id}"),
+    // ESXi host connection (adding / removing hosts stays with vCenter / SDDC Manager).
+    Rule::post("vcenter/host/{id}").with_actions(&["connect", "disconnect"]),
 ];
 
 #[derive(Debug, Serialize)]
@@ -240,12 +262,23 @@ mod tests {
         for p in ["session", "appliance/access/ssh", "vcenter/../session", ""] {
             assert!(!ok(Method::GET, p), "{p}");
         }
-        // Host, cluster and library changes are not exposed.
+        assert!(ok(Method::POST, "vcenter/vm?action=clone"));
+        assert!(ok(Method::POST, "vcenter/vm/vm-1?action=relocate"));
+        assert!(ok(Method::POST, "vcenter/vm/vm-1/hardware/disk"));
+        assert!(ok(Method::DELETE, "vcenter/vm/vm-1/hardware/disk/2000"));
+        assert!(ok(
+            Method::POST,
+            "vcenter/vm/vm-1/hardware/ethernet/4000?action=disconnect"
+        ));
+        assert!(ok(Method::POST, "vcenter/resource-pool"));
+        assert!(ok(Method::DELETE, "content/library/item/abc"));
+        assert!(ok(Method::POST, "vcenter/host/host-1?action=connect"));
+        // Adding / removing hosts and clusters stays with vCenter and SDDC Manager.
         assert!(!ok(Method::DELETE, "vcenter/host/host-1"));
         assert!(!ok(Method::POST, "vcenter/host"));
         assert!(!ok(Method::DELETE, "vcenter/cluster/domain-c1"));
         assert!(!ok(Method::POST, "vcenter/vm/vm-1/power?action=reboot"));
-        assert!(!ok(Method::DELETE, "content/library/lib-1"));
+        assert!(!ok(Method::POST, "vcenter/vm?action=instant-clone"));
         assert_eq!(
             super::host_of("https://vc.example.com:443"),
             "vc.example.com"

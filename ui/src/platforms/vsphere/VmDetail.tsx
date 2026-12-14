@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ActionMenu } from "@/components/Menu";
+import { ActionMenu, type MenuEntry } from "@/components/Menu";
 import { Badge, Button, Card, Detail, ErrorNotice, Icon, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { type GuestIdentity, type VmInfo, bytes, guestLabel, mib, powerLabel, powerTone, useVcenters, useVs, useVsInvalidate } from "./api";
 import { useVmActions } from "./vmActions";
+import { AddDiskDialog, DeviceDialog, type DeviceOp, IsoDialog, NicDialog } from "./vmManage";
 
 type Tab = "overview" | "disks" | "nics" | "cdroms";
 
@@ -19,6 +20,7 @@ export default function VmDetail() {
   const invalidate = useVsInvalidate();
   const actions = useVmActions(() => navigate("/vsphere/vms"));
   const [tab, setTab] = useState<Tab>("overview");
+  const [hw, setHw] = useState<{ kind: "disk" | "nic" | "iso" } | { kind: "network"; nic: string; current?: string } | { kind: "device"; op: DeviceOp } | null>(null);
   const v = info.data;
   const where = vcs.data?.find((x) => x.id === vc);
   const ref = v && { vc, vm, name: v.name, power_state: v.power_state, cpu_count: v.cpu?.count, memory_size_MiB: v.memory?.size_MiB };
@@ -124,43 +126,94 @@ export default function VmDetail() {
           {tab === "disks" && (
             <List
               empty={tr("No disks.")}
-              rows={disks.map(([k, d]) => ({ key: k, title: d.label ?? k, meta: [d.type, bytes(d.capacity)], detail: d.backing?.vmdk_file }))}
+              add={{ label: tr("Add disk"), onClick: () => setHw({ kind: "disk" }) }}
+              rows={disks.map(([k, d]) => ({
+                key: k,
+                title: d.label ?? k,
+                meta: [d.type, bytes(d.capacity)],
+                detail: d.backing?.vmdk_file,
+                menu: [{ label: tr("Remove disk"), icon: "trash", danger: true, onSelect: () => setHw({ kind: "device", op: { op: "remove", kind: "disk", id: k, label: d.label ?? k } }) }],
+              }))}
             />
           )}
           {tab === "nics" && (
             <List
               empty={tr("No network adapters.")}
-              rows={nics.map(([k, n]) => ({
-                key: k,
-                title: n.label ?? k,
-                meta: [n.backing?.network_name ?? n.backing?.network, n.type],
-                detail: n.mac_address,
-                badge: n.state === "CONNECTED" ? tr("Connected") : tr("Disconnected"),
-              }))}
+              add={{ label: tr("Add network adapter"), onClick: () => setHw({ kind: "nic" }) }}
+              rows={nics.map(([k, n]) => {
+                const label = n.label ?? k;
+                const connected = n.state === "CONNECTED";
+                return {
+                  key: k,
+                  title: label,
+                  meta: [n.backing?.network_name ?? n.backing?.network, n.type],
+                  detail: n.mac_address,
+                  badge: connected ? tr("Connected") : tr("Disconnected"),
+                  menu: [
+                    { label: tr("Change network"), icon: "network", onSelect: () => setHw({ kind: "network", nic: k, current: n.backing?.network }) },
+                    on && { label: connected ? tr("Disconnect") : tr("Connect"), icon: connected ? "unplug" : "plug", onSelect: () => setHw({ kind: "device", op: { op: connected ? "disconnect" : "connect", kind: "ethernet", id: k, label } }) },
+                    "-",
+                    { label: tr("Remove network adapter"), icon: "trash", danger: true, onSelect: () => setHw({ kind: "device", op: { op: "remove", kind: "ethernet", id: k, label } }) },
+                  ],
+                };
+              })}
             />
           )}
           {tab === "cdroms" && (
             <List
               empty={tr("No CD/DVD drives.")}
-              rows={cdroms.map(([k, c]) => ({
-                key: k,
-                title: c.label ?? k,
-                meta: [c.backing?.type?.replace(/_/g, " ").toLowerCase()],
-                detail: c.backing?.iso_file,
-                badge: c.state === "CONNECTED" ? tr("Connected") : tr("Disconnected"),
-              }))}
+              add={{ label: tr("Mount ISO image"), onClick: () => setHw({ kind: "iso" }) }}
+              rows={cdroms.map(([k, c]) => {
+                const label = c.label ?? k;
+                const connected = c.state === "CONNECTED";
+                return {
+                  key: k,
+                  title: label,
+                  meta: [c.backing?.type?.replace(/_/g, " ").toLowerCase()],
+                  detail: c.backing?.iso_file,
+                  badge: connected ? tr("Connected") : tr("Disconnected"),
+                  menu: [
+                    on && { label: connected ? tr("Disconnect") : tr("Connect"), icon: connected ? "unplug" : "plug", onSelect: () => setHw({ kind: "device", op: { op: connected ? "disconnect" : "connect", kind: "cdrom", id: k, label } }) },
+                    on && "-",
+                    { label: tr("Remove CD/DVD drive"), icon: "trash", danger: true, onSelect: () => setHw({ kind: "device", op: { op: "remove", kind: "cdrom", id: k, label } }) },
+                  ],
+                };
+              })}
             />
           )}
         </>
       )}
       {actions.dialogs}
+      {ref && hw?.kind === "disk" && <AddDiskDialog vm={ref} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "nic" && <NicDialog vm={ref} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "network" && <NicDialog vm={ref} nic={hw.nic} current={hw.current} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "iso" && <IsoDialog vm={ref} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "device" && <DeviceDialog vm={ref} op={hw.op} onClose={() => setHw(null)} />}
     </>
   );
 }
 
-function List({ rows, empty }: { rows: { key: string; title: string; meta: (string | undefined)[]; detail?: string; badge?: string }[]; empty: string }) {
+function List({
+  rows,
+  empty,
+  add,
+}: {
+  rows: { key: string; title: string; meta: (string | undefined)[]; detail?: string; badge?: string; menu?: MenuEntry[] }[];
+  empty: string;
+  add?: { label: string; onClick: () => void };
+}) {
   return (
-    <Card flush>
+    <Card
+      flush
+      actions={
+        add && (
+          <Button onClick={add.onClick}>
+            <Icon name="plus" />
+            {add.label}
+          </Button>
+        )
+      }
+    >
       {rows.length === 0 ? (
         <p className="px-5 py-4 text-sm text-muted">{empty}</p>
       ) : (
@@ -173,6 +226,7 @@ function List({ rows, empty }: { rows: { key: string; title: string; meta: (stri
                 {r.detail}
               </span>
               {r.badge && <Badge tone={r.badge === tr("Connected") ? "accent" : "neutral"}>{r.badge}</Badge>}
+              {r.menu && <ActionMenu items={() => r.menu!} />}
             </li>
           ))}
         </ul>

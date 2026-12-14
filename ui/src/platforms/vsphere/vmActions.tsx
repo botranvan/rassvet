@@ -5,6 +5,7 @@ import { Field, Input } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { type PowerState, mib, vs } from "./api";
+import { CloneDialog, MigrateDialog, TemplateDialog } from "./vmManage";
 
 /** A VM as the actions need it. */
 export interface VmRef {
@@ -16,12 +17,12 @@ export interface VmRef {
   memory_size_MiB?: number;
 }
 
-type Dialog = { kind: "resize" | "delete" | "stop" | "reset"; vm: VmRef } | null;
+type Dialog = { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template"; vm: VmRef } | null;
 
 const enc = encodeURIComponent;
 
 /**
- * Power, resize, console and delete actions of a VM: `menu(vm)` for a ⋮ menu, `dialogs` to
+ * Power, resize, clone, migrate, template, console and delete actions of a VM: `menu(vm)` for a ⋮ menu, `dialogs` to
  * render once on the page.
  */
 export function useVmActions(onDeleted?: () => void) {
@@ -66,6 +67,9 @@ export function useVmActions(onDeleted?: () => void) {
       "-",
       { label: tr("Open remote console"), icon: "monitor", onSelect: () => console(vm) },
       { label: tr("Change CPU and memory"), icon: "scaling", onSelect: () => setDialog({ kind: "resize", vm }) },
+      { label: tr("Clone"), icon: "copy-plus", onSelect: () => setDialog({ kind: "clone", vm }) },
+      { label: tr("Migrate"), icon: "arrow-right-left", onSelect: () => setDialog({ kind: "migrate", vm }) },
+      { label: tr("Save as template"), icon: "archive", onSelect: () => setDialog({ kind: "template", vm }) },
       "-",
       { label: tr("Delete virtual machine"), icon: "trash", danger: true, onSelect: () => setDialog({ kind: "delete", vm }) },
     ];
@@ -75,6 +79,9 @@ export function useVmActions(onDeleted?: () => void) {
   const dialogs = dialog && (
     <>
       {dialog.kind === "resize" && <ResizeDialog vm={dialog.vm} onClose={close} />}
+      {dialog.kind === "clone" && <CloneDialog vm={dialog.vm} onClose={close} />}
+      {dialog.kind === "migrate" && <MigrateDialog vm={dialog.vm} onClose={close} />}
+      {dialog.kind === "template" && <TemplateDialog vm={dialog.vm} onClose={close} />}
       {(dialog.kind === "stop" || dialog.kind === "reset") && (
         <PlatformAction
           scope="vsphere"

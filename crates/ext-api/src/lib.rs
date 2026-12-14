@@ -101,7 +101,8 @@ pub trait Extension: Send + Sync + 'static {
     }
 
     /// VMware extensions: the vCenter REST paths (under `/api/`, e.g.
-    /// `vcenter/namespace-management/clusters`) their routes may GET; nothing else is reachable.
+    /// `vcenter/namespace-management/clusters`) their routes may call (any method; changes are
+    /// audited); nothing else is reachable.
     fn vcenter_paths(&self) -> &'static [&'static str] {
         &[]
     }

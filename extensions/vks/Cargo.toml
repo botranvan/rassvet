@@ -1,6 +1,6 @@
 [package]
 name = "rassvet-ext-vks"
-description = "rassvet extension: vSphere Supervisors and vSphere Namespaces (vSphere Kubernetes Service), read-only"
+description = "rassvet extension: vSphere Supervisors and vSphere Namespaces (vSphere Kubernetes Service)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

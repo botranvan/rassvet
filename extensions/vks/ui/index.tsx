@@ -1,14 +1,22 @@
+import { useState } from "react";
 import {
+  ActionDialog,
+  Button,
   type Column,
   DataTable,
   ErrorNotice,
   type ExtensionUi,
+  Field,
+  Icon,
+  Input,
   PageHeader,
+  Picker,
   type Status,
   StatusDot,
   api,
   tr,
   useQuery,
+  useQueryClient,
 } from "@rassvet/sdk";
 
 /** Answers of `/api/ext/vks/*`: every vCenter's list merged, `vc` added to each item. */
@@ -68,7 +76,7 @@ function Supervisors() {
   ];
   return (
     <>
-      <PageHeader title={tr("Supervisors")} description={tr("vSphere clusters with Workload Management enabled (vSphere Kubernetes Service). Read-only.")} />
+      <PageHeader title={tr("Supervisors")} description={tr("vSphere clusters with Workload Management enabled (vSphere Kubernetes Service).")} />
       <ErrorNotice error={q.error ?? (q.data?.errors.length ? q.data.errors.join(" · ") : null)} className="mb-4" />
       <DataTable
         rows={q.data?.items}
@@ -86,9 +94,18 @@ function Supervisors() {
   );
 }
 
+type Ns = Namespace & { vc: string };
+
+const NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
 function Namespaces() {
   const q = useMerged<Namespace>("namespaces");
-  const columns: Column<Namespace & { vc: string }>[] = [
+  const sups = useMerged<Supervisor>("supervisors");
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ["ext", "vks"] });
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<Ns | null>(null);
+  const columns: Column<Ns>[] = [
     { key: "name", header: tr("Namespace"), cell: (n) => <span className="truncate font-medium">{n.namespace}</span>, value: (n) => n.namespace },
     { key: "status", header: tr("Status"), width: "10rem", cell: (n) => <StatusDot status={tone(n.config_status)} label={word(n.config_status)} />, value: (n) => n.config_status },
     { key: "cluster", header: tr("Supervisor"), width: "10rem", hideBelow: "md", mono: true, cell: (n) => n.cluster ?? "—", value: (n) => n.cluster },
@@ -96,7 +113,16 @@ function Namespaces() {
   ];
   return (
     <>
-      <PageHeader title={tr("vSphere Namespaces")} description={tr("Namespaces of the Supervisors: where VKS clusters and vSphere Pods run. Read-only.")} />
+      <PageHeader
+        title={tr("vSphere Namespaces")}
+        description={tr("Namespaces of the Supervisors: where VKS clusters and vSphere Pods run.")}
+        actions={
+          <Button variant="primary" onClick={() => setCreating(true)} disabled={!sups.data?.items.length}>
+            <Icon name="plus" />
+            {tr("Create namespace")}
+          </Button>
+        }
+      />
       <ErrorNotice error={q.error ?? (q.data?.errors.length ? q.data.errors.join(" · ") : null)} className="mb-4" />
       <DataTable
         rows={q.data?.items}
@@ -109,8 +135,63 @@ function Namespaces() {
         empty={tr("No vSphere Namespaces.")}
         onRefresh={() => q.refetch()}
         refreshing={q.isFetching}
+        rowActions={(n) => [{ label: tr("Delete namespace"), icon: "trash", danger: true, onSelect: () => setDeleting(n) }]}
       />
+      {creating && <CreateNamespace supervisors={sups.data?.items ?? []} onClose={() => setCreating(false)} onDone={refresh} />}
+      {deleting && (
+        <ActionDialog
+          danger
+          onClose={() => setDeleting(null)}
+          title={tr("Delete {name}?", { name: deleting.namespace })}
+          submitLabel={tr("Delete namespace")}
+          done={tr("{name} deleted", { name: deleting.namespace })}
+          onDone={refresh}
+          run={() => api.del(`/ext/vks/namespaces/${encodeURIComponent(deleting.vc)}/${encodeURIComponent(deleting.namespace)}`)}
+        >
+          <p className="text-sm">{tr("Everything in the namespace is deleted with it: VKS clusters, vSphere Pods, VMs and volumes.")}</p>
+        </ActionDialog>
+      )}
     </>
+  );
+}
+
+function CreateNamespace({ supervisors, onClose, onDone }: { supervisors: (Supervisor & { vc: string })[]; onClose: () => void; onDone: () => void }) {
+  const key = (s: Supervisor & { vc: string }) => `${s.vc}|${s.cluster}`;
+  const [sup, setSup] = useState(supervisors[0] ? key(supervisors[0]) : "");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const picked = supervisors.find((s) => key(s) === sup);
+  const valid = !!picked && NAME.test(name);
+  return (
+    <ActionDialog
+      onClose={onClose}
+      title={tr("Create vSphere Namespace")}
+      submitLabel={tr("Create namespace")}
+      done={tr("{name} created", { name })}
+      canSubmit={valid}
+      onDone={onDone}
+      run={() => api.post("/ext/vks/namespaces", { vc: picked!.vc, cluster: picked!.cluster, namespace: name, description })}
+    >
+      <div className="space-y-4">
+        <Field label={tr("Supervisor")}>
+          {(id) => (
+            <Picker
+              id={id}
+              value={sup}
+              onChange={setSup}
+              options={supervisors.map((s) => ({ value: key(s), label: s.cluster_name ?? s.cluster }))}
+              aria-label={tr("Supervisor")}
+            />
+          )}
+        </Field>
+        <Field label={tr("Name")} hint={tr("Lowercase letters, digits and hyphens; at most 63.")}>
+          {(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value.trim())} placeholder="team-a" autoFocus />}
+        </Field>
+        <Field label={tr("Description")}>
+          {(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1024} />}
+        </Field>
+      </div>
+    </ActionDialog>
   );
 }
 

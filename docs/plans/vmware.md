@@ -230,8 +230,8 @@ After every phase:
   - `target()`: `Target::Openstack` (default) or `Target::Vmware`. VMware extensions are shown
     only on vCenter / VCF clouds, OpenStack ones only on OpenStack clouds.
   - `vcenter_paths()`: the vCenter Automation API paths the extension may read. The server puts
-    them in a `VcenterScope` layer on the extension's router; `VmwareContext::vcenter_get`
-    answers 403 for any other path. GET only: no change action reaches vCenter from an extension.
+    them in a `VcenterScope` layer on the extension's router; `VmwareContext` answers 403 for
+    any other path (Phase 6: changes allowed too, through `vcenter_send`, audited).
   - `vcenter_probe()`: the path whose answer says whether the feature is enabled on a vCenter
     (404 → not enabled). Used by the Components card ("Enabled on n of m vCenter Servers").
   - `VmwareContext` (extractor): `vcenters()`, `vcenter_get(vc, path)`, `vcenter_get_all(path)`.
@@ -247,3 +247,30 @@ After every phase:
 - **Not built:** NSX, HCX, VCF Operations, VCF Automation extensions (no verified client or SSO
   flow, Q2); VKS cluster (TanzuKubernetesCluster) listing needs the Supervisor's Kubernetes API,
   not vCenter.
+
+### Phase 6 — no read-only parts: manage the resources VMs need (user decision)
+- The user asked to remove everything read-only and manage all VCF resources needed for
+  virtual machines. New vCenter gateway `RULES` (vSphere Automation REST, 7.0 U2+ `/api`):
+  - **VM:** `POST vcenter/vm?action=clone`, `POST vcenter/vm/{vm}?action=relocate`
+    (migrate compute and / or storage), `POST vcenter/vm-template/library-items` (save as
+    template in a local content library).
+  - **Hardware:** `POST` / `DELETE vcenter/vm/{vm}/hardware/{disk|ethernet|cdrom}[/{id}]`,
+    `PATCH .../ethernet/{nic}` (change network), `POST .../{ethernet|cdrom}/{id}?action=connect|disconnect`,
+    `POST vcenter/iso/image?action=mount`. Removing a disk detaches it: the VMDK file stays.
+  - **Resource pools:** `POST`, `PATCH` (rename), `DELETE vcenter/resource-pool[/{id}]`.
+  - **Hosts:** `POST vcenter/host/{host}?action=connect|disconnect`. Adding / removing hosts
+    stays with SDDC Manager (VCF commission / decommission) or vCenter.
+  - **Content libraries:** `POST content/local-library`, `DELETE content/library/item/{id}`.
+- **UI:** VM menu Clone, Migrate, Save as template; VM detail tabs Disks / Network adapters /
+  CD-DVD drives with add, remove, connect / disconnect, change network, mount ISO; Resource
+  pools create (also as a child pool), rename, delete; ESXi hosts connect / disconnect;
+  Templates: create content library, delete item. Every change is behind a confirmation dialog
+  and audited on `rassvet::audit`.
+- **Extensions:** `VmwareApi::vcenter_send` / `VmwareContext::vcenter_send` (any method,
+  still limited to the extension's declared paths, audited). VKS: create
+  (`POST vcenter/namespaces/instances`) and delete (`DELETE vcenter/namespaces/instances/{ns}`)
+  vSphere Namespaces; names checked as DNS-1123 labels on the server.
+- Not in the vSphere Automation REST API, so not offered: VM rename, disk resize, VM
+  snapshots, folder / cluster / datastore / port group creation (vim25 or NSX only).
+- Tested against the mock vCenter (every action above went through the gateway and was
+  audited); still to check against a real vCenter.

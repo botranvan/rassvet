@@ -2,11 +2,11 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Picker } from "@/components/Picker";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Badge, ErrorNotice, PageHeader } from "@/components/ui";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
-import { Usage } from "../vcf/common";
-import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems } from "./api";
+import { PlatformAction, Usage } from "../vcf/common";
+import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vs } from "./api";
 
 function useLabel(vcenters?: { id: string; label: string }[]) {
   return (vc: string) => vcenters?.find((v) => v.id === vc)?.label ?? vc;
@@ -20,6 +20,8 @@ export function Templates() {
   const list = useAllLibraryItems();
   const navigate = useNavigate();
   const label = useLabel(list.vcenters);
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<At<LibraryItem> | null>(null);
   const columns: Column<At<LibraryItem>>[] = [
     { key: "name", header: tr("Name"), cell: (i) => <span className="truncate font-medium">{i.name}</span>, value: (i) => i.name },
     { key: "type", header: tr("Type"), width: "9rem", cell: (i) => <Badge tone={i.type === "iso" ? "neutral" : "accent"}>{tr(ITEM_TYPES[i.type ?? ""] ?? i.type ?? "—")}</Badge>, value: (i) => i.type },
@@ -32,7 +34,13 @@ export function Templates() {
     <>
       <PageHeader
         title={tr("Templates")}
-        description={tr("VM templates, OVF templates and ISO images of the vCenter content libraries: the images new virtual machines start from.")}
+        description={tr("VM templates, OVF templates and ISO images of the vCenter content libraries: the images new virtual machines start from. Save a virtual machine as a template from its menu.")}
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Icon name="plus" />
+            {tr("Create content library")}
+          </Button>
+        }
       />
       <ErrorNotice error={list.error} className="mb-4" />
       <DataTable
@@ -46,9 +54,75 @@ export function Templates() {
         empty={tr("No content library items.")}
         onRefresh={list.refetch}
         refreshing={list.fetching}
-        rowActions={(i) => [i.type !== "iso" && { label: tr("Create a virtual machine"), icon: "plus", onSelect: () => navigate("/vsphere/vms/new") }]}
+        rowActions={(i) => [
+          i.type !== "iso" && { label: tr("Create a virtual machine"), icon: "plus", onSelect: () => navigate("/vsphere/vms/new") },
+          i.type !== "iso" && "-",
+          { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setDeleting(i) },
+        ]}
       />
+      {creating && <CreateLibrary onClose={() => setCreating(false)} />}
+      {deleting && (
+        <PlatformAction
+          scope="vsphere"
+          danger
+          onClose={() => setDeleting(null)}
+          title={tr("Delete {name}?", { name: deleting.name })}
+          submitLabel={tr("Delete")}
+          done={tr("{name} deleted", { name: deleting.name })}
+          run={() => vs.del(deleting.vc, `content/library/item/${encodeURIComponent(deleting.id)}`)}
+        >
+          <p className="text-sm">{tr("The item and its files are deleted from the content library. Virtual machines already created from it are not affected.")}</p>
+        </PlatformAction>
+      )}
     </>
+  );
+}
+
+function CreateLibrary({ onClose }: { onClose: () => void }) {
+  const vcs = useVcenters();
+  const connected = (vcs.data ?? []).filter((v) => v.connected);
+  const [vcPick, setVc] = useState("");
+  const vc = vcPick || connected[0]?.id || "";
+  const datastores = useVs<Datastore[]>(vc || undefined, "vcenter/datastore");
+  const [dsPick, setDs] = useState("");
+  const ds = dsPick || datastores.data?.[0]?.datastore || "";
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const valid = !!vc && !!ds && name.trim().length > 0 && name.trim().length <= 80;
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={onClose}
+      title={tr("Create content library")}
+      description={tr("A local content library on a datastore, for VM templates, OVF templates and ISO images.")}
+      submitLabel={tr("Create content library")}
+      done={tr("{name} created", { name: name.trim() })}
+      canSubmit={valid}
+      run={() =>
+        vs.post<string>(vc, "content/local-library", { name: name.trim(), description, type: "LOCAL", storage_backings: [{ type: "DATASTORE", datastore_id: ds }] })
+      }
+    >
+      <div className="space-y-4">
+        {connected.length > 1 && (
+          <Field label={tr("Workload domain")}>
+            {(id) => <Picker id={id} value={vc} onChange={(v) => (setVc(v), setDs(""))} options={connected.map((v) => ({ value: v.id, label: v.label }))} />}
+          </Field>
+        )}
+        <Field label={tr("Name")}>{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />}</Field>
+        <Field label={tr("Datastore")}>
+          {(id) => (
+            <Picker
+              id={id}
+              value={ds}
+              onChange={setDs}
+              loading={datastores.isPending}
+              options={(datastores.data ?? []).map((d) => ({ value: d.datastore, label: d.name, icon: "hard-drive", description: tr("{free} free of {total} · {type}", { free: bytes(d.free_space), total: bytes(d.capacity), type: d.type ?? "" }) }))}
+            />
+          )}
+        </Field>
+        <Field label={tr("Description")}>{(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1024} />}</Field>
+      </div>
+    </PlatformAction>
   );
 }
 

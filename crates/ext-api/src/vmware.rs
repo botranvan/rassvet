@@ -1,13 +1,13 @@
 //! The VMware side of the extension contract: what an extension that serves vCenter / VCF
 //! clouds (VKS, HCX, …) gets. It never sees credentials or session ids: it asks the server to
-//! make vCenter REST calls for it, limited to GET requests on the paths it declares in
-//! [`crate::Extension::vcenter_paths`].
+//! make vCenter REST calls for it (reads and changes), limited to the paths it declares in
+//! [`crate::Extension::vcenter_paths`]. The server audits every change.
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use axum::{
     extract::FromRequestParts,
-    http::{StatusCode, request::Parts},
+    http::{Method, StatusCode, request::Parts},
 };
 use serde::Serialize;
 
@@ -44,6 +44,15 @@ pub trait VmwareApi: Send + Sync {
         vc: &'a str,
         path: &'a str,
     ) -> BoxFuture<'a, Result<serde_json::Value, ApiError>>;
+    /// `<method> /api/<path>` on vCenter `vc` with an optional JSON body: the status and the
+    /// JSON answer (`null` when empty). Changes (anything but GET) are audited by the server.
+    fn vcenter_send<'a>(
+        &'a self,
+        vc: &'a str,
+        method: Method,
+        path: &'a str,
+        body: Option<serde_json::Value>,
+    ) -> BoxFuture<'a, Result<(StatusCode, serde_json::Value), ApiError>>;
 }
 
 /// The VMware session of a request, inserted by the server for vCenter / VCF clouds.
@@ -55,7 +64,7 @@ pub struct VmwareSession {
     pub api: Arc<dyn VmwareApi>,
 }
 
-/// The vCenter paths an extension's routes may read, inserted by the server per extension.
+/// The vCenter paths an extension's routes may call, inserted by the server per extension.
 #[derive(Clone, Copy)]
 pub struct VcenterScope(pub &'static [&'static str]);
 
@@ -100,6 +109,24 @@ impl VmwareContext {
             ));
         }
         self.api.vcenter_get(vc, path).await
+    }
+
+    /// `<method> /api/<path>` on vCenter `vc` (create, update, delete, `?action=`); refused
+    /// (403) outside the extension's paths. Audited by the server.
+    pub async fn vcenter_send(
+        &self,
+        vc: &str,
+        method: Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<(StatusCode, serde_json::Value), ApiError> {
+        if !in_scope(self.scope, path) {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                format!("/api/{path} is outside this extension's vCenter paths"),
+            ));
+        }
+        self.api.vcenter_send(vc, method, path, body).await
     }
 
     /// The same GET on every connected vCenter: `(vCenter id, answer)` each; one failing
