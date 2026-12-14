@@ -1,6 +1,6 @@
 # Rassvet — OpenStack Next-Gen Dashboard: Shared Project Context
 
-Last updated: 2026-10-25 (patch 0059 delivered)
+Last updated: 2026-12-14 (patch 0059 delivered; VMware work on branch claude/adoring-franklin-dzyafn, see "VMware")
 
 Project name: **Rassvet** (рассвет, "dawn"); renamed from "osdash" in patch 0002. Binary `rassvet`, crates `rassvet-*`, config `rassvet.toml` / `--config` / `RASSVET_CONFIG`, cookie `rassvet_sid`, CSRF header `x-rassvet-csrf: 1`, extension UI import `@rassvet/sdk`.
 
@@ -126,3 +126,13 @@ Stateful Python mock (scratchpad, not in repo) of Keystone + Glance + Nova + Neu
 - Federation: management only; Rassvet login via WebSSO/OIDC not implemented yet.
 - Instance console opens Nova's noVNC URL in a new window (needs the noVNC proxy reachable from the browser).
 - Metadata editor treats array-type definitions as plain text.
+
+## VMware (branch claude/adoring-franklin-dzyafn, git-based, not patches)
+- Platforms per `[[cloud]] platform`: `openstack` | `vcenter` | `esxi` | `vcf`. One `[[cloud]]` = one VMware environment; users sign in with their own account, nothing stored in config. ESXi stays supported (standalone host, SOAP sign-in, overview only) but `rassvet.example.toml` no longer shows an ESXi example: hosts behind a vCenter/VCF need no entry (user decision).
+- Clients: `crates/clients/vsphere` (vCenter REST `/api`, session header; ESXi vim25 SOAP sign-in; `send()` refuses ESXi sessions), `crates/clients/vcf` (SDDC Manager `/v1`, JWT access + refresh, `vcenters()`).
+- Server: `crates/server/src/platform/{mod,vsphere,vcf,vcenter}.rs`. Routes `/api/platform/summary`, `/api/platform/vcf/{*path}` (allowlisted first segment), `/api/platform/vcenters`, `/api/platform/vsphere/{vc}/{*path}` (`vcenter/*`, `content/*`; `vc` = `"vc"` for a vCenter cloud, the SDDC Manager's vCenter id for VCF). VCF sign-in also signs in to every vCenter (`LinkedVcenter` in `VcfLogin`), URL `https://<fqdn>` or `[[cloud]] vcenter_urls` override. Nav items per platform from `nav::platform`.
+- UI: `ui/src/platforms/vcf/` (Inventory, Resources, common `VcfStatus`/`Usage`/`PlatformAction`), `ui/src/platforms/vsphere/` (`api.ts` `vs`/`useVcenters`/`useAcross`, VirtualMachines, VmDetail, CreateVm 7-step wizard, vmActions, Resources: templates/datastores/networks). Same components as OpenStack pages.
+- Phase plan: `docs/plans/vmware.md` (Phase 0 done: assessment, inventory, plan, risks R1–R8, questions Q1–Q3). Next: Phase 1 safety (method rules in both VMware gateways, per-cloud `read_only`, audit log, response size cap, linked-vCenter host restriction).
+- Rules from the spec: credentials/tokens only on the server; TLS verified by default; no invented VMware endpoints (verify against Broadcom docs per product version); no fake data; read-only by default; state changes need confirmation + permission + audit; core must not depend on extensions; OpenStack must not regress.
+- Testing: Node mocks in the scratchpad (`mock.js` SDDC Manager :9443, `vcmock.js` vCenters :9444 under /vc1 /vc2 /vc3), Playwright screenshots. Not yet tested against a real VCF.
+- `cargo fmt --check` fails on untouched master files (openstack lib.rs, throttle.rs): format only changed files.

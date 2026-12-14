@@ -1,0 +1,140 @@
+# VMware Cloud Foundation in Rassvet — Phase 0
+
+Status: analysis and plan (Phase 0). Nothing in this file is implemented unless it says so
+under "Existing feature inventory".
+
+## 1. Architecture assessment
+
+### What Rassvet already has for VMware
+
+| Layer | Where | Notes |
+|---|---|---|
+| Platform model | `crates/server/src/config.rs` (`Platform`), `state.rs` (`Client`) | Each `[[cloud]]` is one environment: `openstack`, `vcenter`, `esxi` or `vcf`. Nothing else in Rassvet needs a second "connection" model. A VMware environment is one `[[cloud]]`. |
+| Clients | `crates/clients/vsphere` (vCenter Automation REST + ESXi vim25 SOAP sign-in), `crates/clients/vcf` (SDDC Manager `/v1`, JWT access + refresh tokens) | One client per product. The shared `reqwest` builder (`rassvet_os_client::http_client`) gives a 10 s connect / 120 s total timeout, same-origin redirects only, a CA file and `insecure_tls` (off by default). |
+| Sign-in | `platform/mod.rs::authenticate` | The user's own credentials. Nothing is stored in config. Sessions hold the vCenter session id or the VCF tokens server-side (memory, or memcached encrypted). The browser only gets the `rassvet_sid` cookie. A VCF sign-in also signs in to every vCenter `/v1/vcenters` lists, with the same account (`LinkedVcenter`). |
+| Gateways | `platform/vcf.rs::gateway` (`/api/platform/vcf/{*path}` → `/v1/…`), `platform/vcenter.rs::gateway` (`/api/platform/vsphere/{vc}/{*path}` → `/api/…`) | Allowlisted by first path segment only. Any HTTP method is forwarded (see risks R1, R2). |
+| Overview | `platform/vsphere.rs`, `platform/vcf.rs` → `/api/platform/summary` | Tiles plus warnings. Shared `ui/src/platforms/Overview.tsx`. |
+| Navigation | `nav.rs::platform(p)` | The server sends nav items per platform. The sidebar groups them like the OpenStack ones. `platform::allowed_path` keeps non-OpenStack clouds away from OpenStack routes. |
+| UI | `ui/src/platforms/{vcf,vsphere}/` | Uses the shared DataTable, Picker, Dialog, Detail, Tabs and ActionMenu components. No separate design system. |
+| Extensions | `crates/ext-api` (`Extension`, `RequestContext`) | **OpenStack-only today.** `RequestContext` carries a Keystone token and catalog. `is_available*` takes a Keystone `Catalog`. A VMware extension (VKS, HCX, …) cannot be written against this contract yet (see R3). |
+
+### Fit with the requested design
+- The "connection management" asked for maps onto `[[cloud]]` entries plus per-user sign-in. Rassvet keeps no stored service-account passwords. This meets "reuse existing Rassvet authentication" and "never expose credentials" without a new credential store.
+- "Core vs extensions" maps onto the existing split:
+  - Core is `crates/clients/*` plus `crates/server/src/platform/*` plus `ui/src/platforms/*`.
+  - Extensions are `extensions/<id>/` crates behind `ext-<id>` features.
+  - The missing piece is a platform-aware extension context.
+- "Capability discovery" has a natural home: `/api/platform/summary` already reports partial failures as warnings. It needs structured states instead of strings.
+
+## 2. Existing feature inventory (implemented and tested against mocks)
+
+**OpenStack:** unchanged by any VMware work so far. The OpenStack routes, gateway and extensions are untouched.
+
+**Sign-in**
+- vCenter (REST session).
+- ESXi (SOAP `SessionManager.Login`, overview only).
+- VCF (SDDC Manager tokens, plus automatic sign-in to linked vCenters, with `vcenter_urls` overrides).
+
+**VCF pages** (all read-only today, SDDC Manager `/v1`):
+- workload domains, clusters, hosts
+- network pools, edge clusters
+- vCenter Servers, NSX Managers
+- bundles
+- tasks
+
+**vCenter compute** (vCenter, or each linked vCenter of a VCF), vSphere Automation REST `/api`:
+- **Virtual machines:**
+  - list across vCenters
+  - detail
+  - create: blank, ISO, or content-library template (VM template or OVF)
+  - power and guest power
+  - resize CPU and memory
+  - VMRC console ticket
+  - delete
+- **Read-only lists:** templates (content library items), datastores, networks.
+
+**Not real-environment tested:** everything above has only run against the mocks in the scratchpad (`mock.js`, `vcmock.js`), not a real VCF.
+
+## 3. Proposed changes
+
+1. **Make it safe first.**
+   - Replace the segment allowlists with method plus path rules, like `gateway.rs` `RULES`.
+   - Add a per-cloud `read_only` switch:
+     - the default is **read-only**;
+     - VM changes need `read_only = false`;
+     - see open question Q1.
+   - Add audit log lines for every state-changing call.
+   - Cap response body size.
+   - Restrict the hosts Rassvet will sign in to: only FQDNs under configured suffixes or listed in `vcenter_urls` (R4).
+2. **Capability discovery.**
+   - Add `/api/platform/capabilities`. It returns, per module (vCenter, ESXi via vCenter, vSAN, NSX, SDDC Manager, Operations, Automation, and each VMware extension), one of: `ok | not_configured | not_installed | unsupported | unauthorized | connection_failed`, plus product version.
+   - The nav and overview use it. A module that isn't `ok` shows the reason, never empty pages.
+3. **Unified VMware overview.**
+   - Extend `Summary` with:
+     - health per module;
+     - capacity (CPU, memory, storage) from vCenter cluster and host data and SDDC Manager;
+     - recent tasks and alarms;
+     - a topology built only from relationships the APIs return (domain → vCenter → cluster → host, domain → NSX cluster).
+   - Reuse the OpenStack overview's cards and the existing topology component where they fit.
+4. **Core modules**, read-only first, one per phase:
+   - vSphere inventory: clusters, hosts, resource pools, folders.
+   - vSAN.
+   - NSX: segments, tier-0/1 gateways, edge nodes, through the NSX Manager the SDDC Manager lists. Sign-in method to be verified.
+   - VCF Operations: alerts and health.
+   - VCF Automation.
+5. **Extension contract for VMware.**
+   - Add a platform context to `rassvet-ext-api`, so that `extensions/vks`, `extensions/hcx`, … get the cloud, platform, a scoped vCenter or NSX gateway handle, and a capability check.
+   - The context never gets raw tokens.
+   - Keep the OpenStack `RequestContext` unchanged.
+
+## 4. File-level implementation plan
+
+| Phase | Files | Change |
+|---|---|---|
+| 1 (safety) | `crates/server/src/platform/vcf.rs`, `vcenter.rs` | Method plus path `Rule` tables; reject anything else with 404; tests per rule. |
+| 1 | `crates/server/src/config.rs`, `state.rs`, `README.md`, `rassvet.example.toml` | `read_only: bool` (default `true`) on `[[cloud]]` for VMware platforms; `vcenter_domains` suffix list for linked vCenter sign-in. |
+| 1 | `crates/server/src/platform/mod.rs` | `audit()` helper (`tracing` target `rassvet::audit`, user, cloud, method, path, status; no bodies); body size limit on forwarded answers. |
+| 1 | `crates/clients/{vsphere,vcf}/src/lib.rs` | Read the response with a size cap (bytes stream, stop at N MiB). |
+| 1 | `ui/src/platforms/vsphere/*` | Hide or disable change actions with the reason "This cloud is read-only in Rassvet" when `read_only`. |
+| 2 (discovery) | `crates/server/src/platform/capabilities.rs` (new), `nav.rs`, `api.rs` | Probe each module once per session (cached); nav items carry a capability id; disabled items show the reason. |
+| 2 | `ui/src/platforms/Overview.tsx`, `ui/src/platforms/common` | Module health cards (states listed above). |
+| 3 (overview) | `platform/vcf.rs`, `platform/vsphere.rs`, new `platform/topology.rs`; `ui/src/platforms/Topology.tsx` | Capacity, tasks/alarms, discovered topology. |
+| 4 (core modules) | `platform/vcenter.rs` rules; `ui/src/platforms/vsphere/{Clusters,Hosts,…}.tsx`; `crates/clients/nsx` (new) + `platform/nsx.rs` | Read-only inventory pages; NSX client only after its auth API is verified. |
+| 5 (extensions) | `crates/ext-api/src/lib.rs` (`PlatformContext`), `crates/server/src/extensions.rs`; `extensions/<id>/` | VMware-aware extension contract, then VKS / HCX / … as separate crates. |
+
+After every phase:
+- rustfmt (only the touched files; see R6), cargo test, cargo clippy, `pnpm typecheck`, `pnpm build`;
+- mock and screenshot checks;
+- update `PROJECT_CONTEXT.md`.
+
+## 5. Compatibility and security risks
+
+- **R1 – VCF gateway forwards any method.**
+  - `DELETE /api/platform/vcf/domains/{id}` would reach the SDDC Manager if the user's role allows it.
+  - The UI never sends it, but the gateway must not allow it.
+  - Fixed in Phase 1 by method rules.
+- **R2 – vCenter gateway forwards any method under `vcenter/*` and `content/*`.**
+  - Same issue, e.g. host removal.
+  - The VM create, power, resize and delete calls the UI uses need explicit rules.
+- **R3 – the extension contract is Keystone-shaped.**
+  - Adding fields to `RequestContext` would break the existing extensions (octavia, magnum, designate, monitors).
+  - So VMware gets a separate context type, and those crates are untouched.
+- **R4 – linked vCenter sign-in sends the user's password to hosts the SDDC Manager reports.**
+  - The SDDC Manager is trusted config, but a compromised or misconfigured one could redirect credentials.
+  - Phase 1 limits it to configured domain suffixes or `vcenter_urls`, keeps TLS verification on, and never follows cross-host redirects (already the case).
+- **R5 – read-only default vs the existing VM actions.**
+  - VM create and delete were asked for earlier and work today.
+  - Making `read_only` default to `true` hides them until a cloud sets `read_only = false` (Q1).
+- **R6 – `cargo fmt --check` already fails on master** (`crates/clients/openstack/src/lib.rs`, `crates/server/src/throttle.rs`). These are not ours, so we only format the files we change.
+- **R7 – API versions.**
+  - SDDC Manager endpoints follow the VCF API reference (developer.broadcom.com, "latest").
+  - vCenter calls follow the vSphere Automation REST API (`/api`, vSphere 7.0 U2+).
+  - Neither has been run against a real VCF yet.
+  - NSX, Operations and Automation endpoints are **not** assumed. Each is checked against Broadcom's reference for the product version before code is written.
+- **R8 – sessions in memcached grow.** Every linked vCenter session id is stored in the VCF login. This is fine for tens of vCenters. A size check is needed before NSX and Operations tokens are added too.
+
+## 6. Open questions for the user
+
+- **Q1:** should `read_only` default to `true` for every VMware cloud? The VM create and delete actions you asked for would then need `read_only = false` in `rassvet.toml`. Or should it default to `false` only for `vcenter` and `vcf`?
+- **Q2:** are NSX Manager and VCF Operations reachable with the same SSO account as vCenter in your environment? That decides whether a VCF sign-in can cascade to them like it does to vCenters.
+- **Q3:** which VCF version do you run (5.2 or 9.x)? VCF 9 moves some functions from SDDC Manager to VCF Operations.
