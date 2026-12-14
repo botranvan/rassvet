@@ -13,11 +13,7 @@ fn envelope(body: &str) -> String {
 
 /// POST one SOAP call to `<base>/sdk`. Faults become errors: a refused login is
 /// [`Error::Unauthorized`].
-pub(crate) async fn call(
-    http: &reqwest::Client,
-    base: &str,
-    body: &str,
-) -> Result<String> {
+pub(crate) async fn call(http: &reqwest::Client, base: &str, body: &str) -> Result<String> {
     let req = http
         .post(format!("{base}/sdk"))
         .header(header::CONTENT_TYPE, "text/xml; charset=utf-8")
@@ -124,7 +120,10 @@ mod tests {
             text_of(xml, "sessionManager").as_deref(),
             Some("SessionManager")
         );
-        assert_eq!(text_of(xml, "name").as_deref(), Some("VMware vCenter Server"));
+        assert_eq!(
+            text_of(xml, "name").as_deref(),
+            Some("VMware vCenter Server")
+        );
         assert_eq!(text_of(xml, "nameExtra").as_deref(), Some(""));
         assert!(text_of(xml, "missing").is_none());
         assert_eq!(unescape("a&lt;b&amp;c"), "a<b&c");

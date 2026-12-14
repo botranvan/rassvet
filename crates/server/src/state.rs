@@ -62,9 +62,10 @@ pub fn build(config: Config, extensions: Vec<Arc<dyn Extension>>) -> anyhow::Res
             .with_context(|| format!("HTTP client for cloud '{}'", c.id))?;
         let client = match c.platform {
             Platform::Openstack => Client::Openstack(Keystone::new(http.clone(), &c.auth_url)),
-            Platform::Vcenter => Client::Vsphere(
-                rassvet_vsphere_client::Vsphere::new(http.clone(), &c.auth_url),
-            ),
+            Platform::Vcenter => Client::Vsphere(rassvet_vsphere_client::Vsphere::new(
+                http.clone(),
+                &c.auth_url,
+            )),
             Platform::Vcf => Client::Vcf(rassvet_vcf_client::Vcf::new(http.clone(), &c.auth_url)),
         };
         clouds.push(Arc::new(Cloud {

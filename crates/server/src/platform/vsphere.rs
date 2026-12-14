@@ -19,17 +19,14 @@ fn err(e: Error) -> ApiError {
 }
 
 pub async fn login(c: &Vsphere, username: &str, password: &str) -> Result<CloudLogin, ApiError> {
-    let session = c
-        .login(username, password)
-        .await
-        .map_err(|e| match e {
-            // Said the same way for every platform.
-            Error::Unauthorized(_) => ApiError::new(
-                axum::http::StatusCode::UNAUTHORIZED,
-                "the user name or password was not accepted",
-            ),
-            other => err(other),
-        })?;
+    let session = c.login(username, password).await.map_err(|e| match e {
+        // Said the same way for every platform.
+        Error::Unauthorized(_) => ApiError::new(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "the user name or password was not accepted",
+        ),
+        other => err(other),
+    })?;
     Ok(CloudLogin::Vsphere(VsphereLogin {
         session,
         expires_at: Utc::now() + Duration::hours(SESSION_HOURS),

@@ -219,8 +219,7 @@ impl Vcf {
         let value = if text.trim().is_empty() {
             serde_json::Value::Null
         } else {
-            serde_json::from_str(&text)
-                .unwrap_or(serde_json::Value::String(text))
+            serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text))
         };
         Ok((status, value))
     }

@@ -303,10 +303,7 @@ mod tests {
             .await;
 
         let v = Vsphere::new(reqwest::Client::new(), &s.uri());
-        let session = v
-            .login("administrator@vsphere.local", "pw")
-            .await
-            .unwrap();
+        let session = v.login("administrator@vsphere.local", "pw").await.unwrap();
         assert_eq!(session.id, "sess-1");
         assert_eq!(session.user, "VSPHERE.LOCAL\\Administrator");
         assert_eq!(session.about.api_type, "VirtualCenter");

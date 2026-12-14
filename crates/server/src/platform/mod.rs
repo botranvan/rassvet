@@ -124,7 +124,9 @@ async fn summary(
             ));
         }
     };
-    signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await.map(Json)
+    signed_out_on_401(&st, &sid, &cloud_id, &cloud, result)
+        .await
+        .map(Json)
 }
 
 /// The session, cloud and login a platform request is for (the tab's cloud, else the active one).

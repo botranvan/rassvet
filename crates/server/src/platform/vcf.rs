@@ -246,10 +246,22 @@ pub async fn gateway(
 mod tests {
     #[test]
     fn gateway_allowlist() {
-        for ok in ["domains", "hosts/abc", "network-pools/1/networks", "tasks/x", "system/ntp-configuration"] {
+        for ok in [
+            "domains",
+            "hosts/abc",
+            "network-pools/1/networks",
+            "tasks/x",
+            "system/ntp-configuration",
+        ] {
             assert!(super::allowed(ok), "{ok}");
         }
-        for no in ["tokens", "credentials", "credentials/x", "domains/../tokens", ""] {
+        for no in [
+            "tokens",
+            "credentials",
+            "credentials/x",
+            "domains/../tokens",
+            "",
+        ] {
             assert!(!super::allowed(no), "{no}");
         }
     }
