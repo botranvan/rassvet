@@ -6,7 +6,6 @@ import { useToast } from "@/components/Toast";
 import { Button, Card, ErrorNotice, Field, Icon, Input, PageHeader, Switch, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { ReadOnlyNotice, useReadOnly } from "../readOnly";
 import {
   type Cluster,
   type Datastore,
@@ -51,21 +50,6 @@ const GiB = 1024 ** 3;
 const enc = encodeURIComponent;
 
 export default function CreateVm() {
-  const ro = useReadOnly();
-  if (!ro) return <CreateVmWizard />;
-  return (
-    <>
-      <Link to="/vsphere/vms" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        <Icon name="arrow-left" className="size-3.5" />
-        {tr("Virtual machines")}
-      </Link>
-      <PageHeader title={tr("Create virtual machine")} />
-      <ReadOnlyNotice />
-    </>
-  );
-}
-
-function CreateVmWizard() {
   const navigate = useNavigate();
   const toast = useToast();
   const invalidate = useVsInvalidate();

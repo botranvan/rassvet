@@ -48,7 +48,7 @@ export default function VmDetail() {
         actions={
           ref && (
             <>
-              <Button onClick={() => actions.console(ref)} disabled={!on || !!actions.readOnly} title={actions.readOnly || undefined}>
+              <Button onClick={() => actions.console(ref)} disabled={!on}>
                 <Icon name="monitor" />
                 {tr("Remote console")}
               </Button>

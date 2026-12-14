@@ -167,9 +167,6 @@ pub async fn gateway(
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     let kind = rules::check(RULES, &method, &path, uri.query(), &format!("/api/{path}"))?;
     let (sid, cloud_id, cloud, login) = resolve(&st, sid_ext, selected).await?;
-    if kind == Kind::Change && cloud.cfg.read_only() {
-        return Err(rules::read_only_error());
-    }
     let (client, session) = target(&cloud, &login, &vc)?;
     let body = if body.is_empty() {
         None

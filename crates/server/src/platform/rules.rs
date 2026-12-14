@@ -85,7 +85,7 @@ fn actions(query: Option<&str>) -> Vec<&str> {
 pub enum Kind {
     /// Reads only.
     Read,
-    /// Changes something (anything but GET): refused on read-only clouds, audited.
+    /// Changes something (anything but GET): audited.
     Change,
 }
 
@@ -118,14 +118,6 @@ pub fn check(
     } else {
         Kind::Change
     })
-}
-
-/// Refusal of a change on a read-only cloud.
-pub fn read_only_error() -> ApiError {
-    ApiError::new(
-        StatusCode::FORBIDDEN,
-        "this cloud is read-only in Rassvet (set read_only = false for it in rassvet.toml to allow changes)",
-    )
 }
 
 #[cfg(test)]

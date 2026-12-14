@@ -5,7 +5,6 @@ import { Picker } from "@/components/Picker";
 import { Badge, Button, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
-import { useReadOnly } from "../readOnly";
 import {
   type Bundle,
   type Domain,
@@ -29,7 +28,6 @@ function useDomainName() {
 // ------------------------------------------------------------------ Network pools
 
 export function NetworkPools() {
-  const ro = useReadOnly();
   const pools = useVcfList<NetworkPool>("network-pools");
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<NetworkPool | null>(null);
@@ -62,7 +60,7 @@ export function NetworkPools() {
         title={tr("Network pools")}
         description={tr("IP ranges and VLANs for the vMotion, vSAN, NFS and iSCSI networks of hosts. Each host is commissioned into a network pool.")}
         actions={
-          <Button variant="primary" onClick={() => setCreating(true)} disabled={!!ro} title={ro || undefined}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
             <Icon name="plus" />
             {tr("Create network pool")}
           </Button>
@@ -80,7 +78,7 @@ export function NetworkPools() {
         empty={tr("No network pools yet.")}
         onRefresh={() => pools.refetch()}
         refreshing={pools.isFetching}
-        rowActions={(p) => [{ label: tr("Delete network pool"), icon: "trash", danger: true, disabled: ro, onSelect: () => setDeleting(p) }]}
+        rowActions={(p) => [{ label: tr("Delete network pool"), icon: "trash", danger: true, onSelect: () => setDeleting(p) }]}
       />
       {creating && <CreatePool onClose={() => setCreating(false)} />}
       {deleting && (
@@ -240,7 +238,6 @@ export function NsxManagers() {
 // ------------------------------------------------------------------ Bundles
 
 export function Bundles() {
-  const ro = useReadOnly();
   const list = useVcfList<Bundle>("bundles");
   const [viewing, setViewing] = useState<Bundle | null>(null);
   const [downloading, setDownloading] = useState<Bundle | null>(null);
@@ -278,7 +275,7 @@ export function Bundles() {
         refreshing={list.isFetching}
         rowActions={(b) => [
           { label: tr("View details"), icon: "eye", onSelect: () => setViewing(b) },
-          b.downloadStatus !== "SUCCESSFUL" && b.downloadStatus !== "IN_PROGRESS" && { label: tr("Download now"), icon: "download", disabled: ro, onSelect: () => setDownloading(b) },
+          b.downloadStatus !== "SUCCESSFUL" && b.downloadStatus !== "IN_PROGRESS" && { label: tr("Download now"), icon: "download", onSelect: () => setDownloading(b) },
         ]}
       />
       {viewing && (
@@ -328,7 +325,6 @@ const TASK_FILTERS = [
 ];
 
 export function Tasks() {
-  const ro = useReadOnly();
   const tasks = useVcfList<Task>("tasks", { refetchInterval: 15000 });
   const [filter, setFilter] = useState("");
   const [viewing, setViewing] = useState<Task | null>(null);
@@ -369,9 +365,9 @@ export function Tasks() {
         toolbar={<Picker value={filter} onChange={setFilter} options={TASK_FILTERS} size="sm" aria-label={tr("Status")} className="w-40" />}
         rowActions={(t) => [
           { label: tr("View details"), icon: "eye", onSelect: () => setViewing(t) },
-          (t.isRetryable || t.status === "FAILED") && { label: tr("Retry task"), icon: "refresh", disabled: ro, onSelect: () => setRetrying(t) },
+          (t.isRetryable || t.status === "FAILED") && { label: tr("Retry task"), icon: "refresh", onSelect: () => setRetrying(t) },
           t.isCancellable && "-",
-          t.isCancellable && { label: tr("Cancel task"), icon: "x", danger: true, disabled: ro, onSelect: () => setCancelling(t) },
+          t.isCancellable && { label: tr("Cancel task"), icon: "x", danger: true, onSelect: () => setCancelling(t) },
         ]}
       />
       {viewing && <TaskDialog task={viewing} onClose={() => setViewing(null)} />}

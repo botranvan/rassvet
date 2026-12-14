@@ -21,7 +21,6 @@ Single-binary dashboard for OpenStack (and VMware vCenter / ESXi / Cloud Foundat
   tasks) through `/api/platform/vcf/…`. A standalone ESXi host can be added
   as an `esxi` cloud (overview only); hosts that belong to a vCenter or VCF are reached through it and need no
   entry in `rassvet.toml`.
-  VMware clouds are **read-only by default** (`read_only = false` on the `[[cloud]]` allows changes).
   Both VMware gateways only forward the calls the pages make (method + path rules in
   `platform/vcf.rs` / `platform/vcenter.rs`). Changes are logged on the `rassvet::audit` target, and
   answers over 32 MiB are refused. A VCF sign-in only sends the password to vCenters in `vcenter_domains`

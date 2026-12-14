@@ -166,10 +166,6 @@ pub struct CloudConfig {
     /// `example.com`).
     #[serde(default)]
     pub vcenter_domains: Option<Vec<String>>,
-    /// VMware clouds: refuse every change (create, power, delete, …) through Rassvet.
-    /// Default `true`; set `false` to allow the change actions. Ignored for OpenStack.
-    #[serde(default)]
-    pub read_only: Option<bool>,
     /// Settings of compiled-in extensions for this cloud: `[cloud.extensions.<id>]` tables,
     /// read by each extension (e.g. `[cloud.extensions.monitors]` for its Prometheus).
     #[serde(default)]
@@ -194,11 +190,6 @@ pub(crate) fn is_fqdn(s: &str) -> bool {
 }
 
 impl CloudConfig {
-    /// Whether changes through Rassvet are refused (VMware clouds unless `read_only = false`).
-    pub fn read_only(&self) -> bool {
-        self.platform != Platform::Openstack && self.read_only.unwrap_or(true)
-    }
-
     /// The domains of [`CloudConfig::vcenter_domains`], or the SDDC Manager's own domain.
     fn vcenter_domains(&self) -> Vec<String> {
         if let Some(d) = &self.vcenter_domains {
@@ -428,16 +419,6 @@ auth_url = "https://sddc-manager.example.com"
         ))
         .unwrap();
         cfg.clouds.into_iter().next().unwrap()
-    }
-
-    #[test]
-    fn vmware_clouds_are_read_only_by_default() {
-        assert!(vmware("").read_only());
-        assert!(!vmware("read_only = false").read_only());
-        let os: Config =
-            toml::from_str("[[cloud]]\nid = \"os\"\nname = \"OS\"\nauth_url = \"http://k/v3\"\n")
-                .unwrap();
-        assert!(!os.clouds[0].read_only());
     }
 
     #[test]

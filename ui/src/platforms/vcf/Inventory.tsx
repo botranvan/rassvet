@@ -5,7 +5,6 @@ import { Picker } from "@/components/Picker";
 import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { type Cluster, type Domain, type Host, type NetworkPool, pct, useVcfList, vcf, words } from "./api";
-import { useReadOnly } from "../readOnly";
 import { Usage, VcfAction, VcfStatus, mbOf, mbText } from "./common";
 
 /** id → name lookups for references (`{"id": …}`) in other lists. */
@@ -22,7 +21,6 @@ function useNames() {
 // ------------------------------------------------------------------ Workload domains
 
 export function Domains() {
-  const ro = useReadOnly();
   const domains = useVcfList<Domain>("domains");
   const [viewing, setViewing] = useState<Domain | null>(null);
   const [deleting, setDeleting] = useState<Domain | null>(null);
@@ -67,7 +65,7 @@ export function Domains() {
         rowActions={(d) => [
           { label: tr("View details"), icon: "eye", onSelect: () => setViewing(d) },
           d.type !== "MANAGEMENT" && "-",
-          d.type !== "MANAGEMENT" && { label: tr("Delete workload domain"), icon: "trash", danger: true, disabled: ro, onSelect: () => setDeleting(d) },
+          d.type !== "MANAGEMENT" && { label: tr("Delete workload domain"), icon: "trash", danger: true, onSelect: () => setDeleting(d) },
         ]}
       />
       {viewing && <DomainDialog domain={viewing} onClose={() => setViewing(null)} />}
@@ -182,7 +180,6 @@ const HOST_FILTERS = [
 ];
 
 export function Hosts() {
-  const ro = useReadOnly();
   const hosts = useVcfList<Host>("hosts");
   const names = useNames();
   const [filter, setFilter] = useState("");
@@ -215,7 +212,7 @@ export function Hosts() {
         title={tr("Hosts")}
         description={tr("ESXi hosts known to the SDDC Manager. Commission a host to add it to the free pool; decommission free hosts to remove them.")}
         actions={
-          <Button variant="primary" onClick={() => setCommissioning(true)} disabled={!!ro} title={ro || undefined}>
+          <Button variant="primary" onClick={() => setCommissioning(true)}>
             <Icon name="plus" />
             {tr("Commission hosts")}
           </Button>
@@ -235,7 +232,7 @@ export function Hosts() {
         refreshing={hosts.isFetching}
         toolbar={<Picker value={filter} onChange={setFilter} options={HOST_FILTERS} size="sm" aria-label={tr("Status")} className="w-48" />}
         rowActions={(h) => [
-          h.status !== "ASSIGNED" && { label: tr("Decommission host"), icon: "trash", danger: true, disabled: ro, onSelect: () => setDecommissioning([h]) },
+          h.status !== "ASSIGNED" && { label: tr("Decommission host"), icon: "trash", danger: true, onSelect: () => setDecommissioning([h]) },
         ]}
       />
       {commissioning && <CommissionHosts onClose={() => setCommissioning(false)} />}

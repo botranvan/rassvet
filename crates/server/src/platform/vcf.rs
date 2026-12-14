@@ -297,9 +297,6 @@ pub async fn gateway(
 ) -> Result<(StatusCode, axum::Json<serde_json::Value>), ApiError> {
     let kind = rules::check(RULES, &method, &path, uri.query(), &format!("/v1/{path}"))?;
     let (sid, cloud_id, cloud, login) = super::resolve(&st, sid_ext, selected).await?;
-    if kind == Kind::Change && cloud.cfg.read_only() {
-        return Err(rules::read_only_error());
-    }
     let (crate::state::Client::Vcf(c), CloudLogin::Vcf(l)) = (&cloud.client, &login) else {
         return Err(ApiError::new(
             StatusCode::CONFLICT,

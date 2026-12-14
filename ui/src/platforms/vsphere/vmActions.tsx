@@ -3,7 +3,6 @@ import type { MenuEntry } from "@/components/Menu";
 import { useToast } from "@/components/Toast";
 import { Field, Input } from "@/components/ui";
 import { tr } from "@/lib/i18n";
-import { useReadOnly } from "../readOnly";
 import { PlatformAction } from "../vcf/common";
 import { type PowerState, mib, vs } from "./api";
 
@@ -27,8 +26,6 @@ const enc = encodeURIComponent;
  */
 export function useVmActions(onDeleted?: () => void) {
   const toast = useToast();
-  // Every action here changes the VM (the console ticket gives control of it too).
-  const ro = useReadOnly();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
 
@@ -58,7 +55,7 @@ export function useVmActions(onDeleted?: () => void) {
   const menu = (vm: VmRef, refresh: () => void): MenuEntry[] => {
     const on = vm.power_state === "POWERED_ON";
     const run = (label: string, f: () => Promise<unknown>) => () => quick(vm, label, f).then(refresh);
-    const entries: MenuEntry[] = [
+    return [
       vm.power_state !== "POWERED_ON" && { label: tr("Power on"), icon: "play", onSelect: run(tr("Powering on"), () => power(vm, "start")) },
       on && { label: tr("Shut down guest OS"), icon: "power", onSelect: run(tr("Shutting down"), () => guest(vm, "shutdown")) },
       on && { label: tr("Restart guest OS"), icon: "rotate-ccw", onSelect: run(tr("Restarting"), () => guest(vm, "reboot")) },
@@ -72,7 +69,6 @@ export function useVmActions(onDeleted?: () => void) {
       "-",
       { label: tr("Delete virtual machine"), icon: "trash", danger: true, onSelect: () => setDialog({ kind: "delete", vm }) },
     ];
-    return ro ? entries.map((e) => (e && typeof e === "object" && "label" in e ? { ...e, disabled: ro } : e)) : entries;
   };
 
   const close = () => setDialog(null);
@@ -115,7 +111,7 @@ export function useVmActions(onDeleted?: () => void) {
       )}
     </>
   );
-  return { menu, dialogs, busy, console, readOnly: ro };
+  return { menu, dialogs, busy, console };
 }
 
 function ResizeDialog({ vm, onClose }: { vm: VmRef; onClose: () => void }) {

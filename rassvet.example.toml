@@ -74,11 +74,10 @@ insecure_tls = false
 # monitor_panels_paths = "/etc/rassvet/monitor-panels"
 
 # VMware vCenter Server (7.0 U2 or later): users sign in with a vCenter Single Sign-On account
-# (administrator@vsphere.local, DOMAIN\user). Only id, name, platform, url, ca_file,
-# insecure_tls and read_only apply to vCenter clouds (vcf adds vcenter_urls, vcenter_domains).
-# VMware clouds are read-only in Rassvet by default: pages show everything, but changes
-# (create, power, resize, console, delete, …) are refused. Every change that is allowed is
-# written to the log on the `rassvet::audit` target.
+# (administrator@vsphere.local, DOMAIN\user). Only id, name, platform, url, ca_file
+# and insecure_tls apply to vCenter clouds (vcf adds vcenter_urls, vcenter_domains).
+# Every change made through Rassvet (create, power, resize, console, delete, …) is written
+# to the log on the `rassvet::audit` target.
 # [[cloud]]
 # id = "dc1"
 # name = "DC1 vCenter"
@@ -86,7 +85,6 @@ insecure_tls = false
 # url = "https://vcenter.example.com"
 # # ca_file = "/etc/ssl/certs/vmca-root.pem"   # the VMCA root of a self-signed vCenter
 # insecure_tls = false
-# # read_only = false    # allow changes through Rassvet
 
 # VMware Cloud Foundation: the SDDC Manager of the instance.
 # [[cloud]]
@@ -100,4 +98,3 @@ insecure_tls = false
 # # The user's password is only sent to vCenters in these DNS domains (or in vcenter_urls).
 # # Default: the SDDC Manager's own domain (here example.com).
 # # vcenter_domains = ["example.com"]
-# # read_only = false

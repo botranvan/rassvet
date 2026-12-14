@@ -148,7 +148,7 @@ After every phase:
   segment and the allowed `?action=` values are listed per rule. `platform/vcf.rs` and
   `platform/vcenter.rs` forward only the calls in their `RULES` (the calls the pages make).
   Anything else gets a 404 before any upstream request. Fixes R1 and R2.
-- **`[[cloud]] read_only`**, default `true` for VMware clouds:
+- **`[[cloud]] read_only`** (later removed at the user's request, see Phase 1b), default `true` for VMware clouds:
   - every non-GET call is refused with 403;
   - `/api/session` reports `read_only`, and the UI disables change actions with the reason
     (VM menus, bulk actions, create wizard, console, VCF domain/host/pool/bundle/task actions);
@@ -167,3 +167,10 @@ After every phase:
   - mock end-to-end: read-only refusals (403 / 404); with `read_only = false`, power, resize
     and create-VM through the wizard; audit lines.
 - **Still open**: Q2 (NSX / Operations sign-in), Q3 (VCF version). Not tested against a real VCF.
+
+### Phase 1b — no read-only switch (user decision)
+- The user asked to remove the `read_only` option: VMware clouds allow the change actions the
+  pages offer (still limited by the gateway rules, each behind a confirmation dialog, and
+  audited). `read_only`, `SessionInfo.read_only` and `ui/src/platforms/readOnly.tsx` are gone.
+  Q1 and R5 are closed by this decision. Read-only stays the rule for new modules (Phases 2–4
+  add reads only).
