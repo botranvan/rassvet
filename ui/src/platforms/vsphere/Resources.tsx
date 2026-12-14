@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useNavigate } from "react-router";
+import { Picker } from "@/components/Picker";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Badge, ErrorNotice, PageHeader } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
@@ -55,6 +57,9 @@ export function Templates() {
 export function Datastores() {
   const list = useAcross<Datastore>("vcenter/datastore");
   const label = useLabel(list.vcenters);
+  const [type, setType] = useState("");
+  const types = [...new Set((list.rows ?? []).map((d) => d.type).filter((t): t is string => !!t))].sort();
+  const rows = list.rows?.filter((d) => !type || d.type === type);
   const used = (d: Datastore) => (d.capacity ? Math.round(((d.capacity - (d.free_space ?? 0)) / d.capacity) * 100) : null);
   const columns: Column<At<Datastore>>[] = [
     { key: "name", header: tr("Name"), cell: (d) => <span className="truncate font-medium">{d.name}</span>, value: (d) => d.name },
@@ -67,7 +72,19 @@ export function Datastores() {
     <>
       <PageHeader title={tr("Datastores")} description={tr("Storage for virtual machine disks: vSAN, VMFS, NFS and vVols datastores.")} />
       <ErrorNotice error={list.error} className="mb-4" />
-      <DataTable rows={list.rows} columns={columns} rowKey={(d) => `${d.vc}/${d.datastore}`} loading={list.loading} tableId="vs-datastores" noun={tr("datastores")} empty={tr("No datastores.")} onRefresh={list.refetch} refreshing={list.fetching} />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(d) => `${d.vc}/${d.datastore}`}
+        loading={list.loading}
+        tableId="vs-datastores"
+        noun={tr("datastores")}
+        rowLabel={(d) => d.name}
+        empty={tr("No datastores.")}
+        onRefresh={list.refetch}
+        refreshing={list.fetching}
+        toolbar={<Picker value={type} onChange={setType} size="sm" aria-label={tr("Type")} className="w-36" options={[{ value: "", label: tr("All types") }, ...types.map((t) => ({ value: t, label: t }))]} />}
+      />
     </>
   );
 }

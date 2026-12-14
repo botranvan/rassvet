@@ -4942,6 +4942,23 @@ const vi: Record<string, string> = {
   "VI workload domain": "Miền workload VI",
   "NSX Manager": "NSX Manager",
   "{n} hosts": "{n} máy chủ",
+  "vSphere HA": "vSphere HA",
+  "DRS": "DRS",
+  "vSphere clusters of the vCenter Servers, with their high availability and load balancing settings.": "Các cụm vSphere của vCenter Server, với cài đặt sẵn sàng cao và cân bằng tải.",
+  "Connected": "Đã kết nối",
+  "Not responding": "Không phản hồi",
+  "Connection": "Kết nối",
+  "Standby": "Chờ",
+  "ESXi hosts": "Máy chủ ESXi",
+  "ESXi hosts as their vCenter Server sees them. Hosts are added and removed in vCenter (or through the SDDC Manager on VCF), not in rassvet.toml.": "Máy chủ ESXi theo vCenter Server. Máy chủ được thêm, bớt trong vCenter (hoặc qua SDDC Manager với VCF), không phải trong rassvet.toml.",
+  "No hosts.": "Không có máy chủ.",
+  "Resource pools": "Resource pool",
+  "Resource pools of the vCenter Servers (each cluster has a root pool named Resources).": "Các resource pool của vCenter Server (mỗi cụm có pool gốc tên Resources).",
+  "resource pools": "resource pool",
+  "No resource pools.": "Không có resource pool.",
+  "No clusters.": "Không có cụm.",
+  "vCenter hosts": "Máy chủ vCenter",
+  "All types": "Tất cả loại",
 };
 
 export default vi;

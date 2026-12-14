@@ -77,6 +77,7 @@ import VirtualMachines from "@/platforms/vsphere/VirtualMachines";
 import VmDetail from "@/platforms/vsphere/VmDetail";
 import CreateVm from "@/platforms/vsphere/CreateVm";
 import { Datastores as VsDatastores, Networks as VsNetworks, Templates as VsTemplates } from "@/platforms/vsphere/Resources";
+import { Clusters as VsClusters, Hosts as VsHosts, ResourcePools as VsResourcePools } from "@/platforms/vsphere/Inventory";
 import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
 import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
 
@@ -119,6 +120,9 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/templates" element={<VsTemplates />} />
           <Route path="vsphere/datastores" element={<VsDatastores />} />
           <Route path="vsphere/networks" element={<VsNetworks />} />
+          <Route path="vsphere/clusters" element={<VsClusters />} />
+          <Route path="vsphere/hosts" element={<VsHosts />} />
+          <Route path="vsphere/resource-pools" element={<VsResourcePools />} />
           {session.platform === "vcf" && (
             <>
               <Route path="vcf/domains" element={<VcfDomains />} />

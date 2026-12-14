@@ -151,11 +151,17 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
         item("Network", "vs-networks", "VM networks", "/vsphere/networks", "waypoints"),
     ];
     match p {
-        Platform::Vcenter => vsphere(),
+        Platform::Vcenter => [vsphere(), vec![
+            item("Inventory", "vs-clusters", "Clusters", "/vsphere/clusters", "layers"),
+            item("Inventory", "vs-hosts", "ESXi hosts", "/vsphere/hosts", "server"),
+            item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
+        ]].concat(),
         Platform::Vcf => [vsphere(), vec![
             item("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
             item("Inventory", "vcf-clusters", "Clusters", "/vcf/clusters", "layers"),
             item("Inventory", "vcf-hosts", "Hosts", "/vcf/hosts", "server"),
+            item("Inventory", "vs-hosts", "vCenter hosts", "/vsphere/hosts", "server-cog"),
+            item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
             item("Network", "vcf-network-pools", "Network pools", "/vcf/network-pools", "network"),
             item("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),
             item("Management", "vcf-vcenters", "vCenter Servers", "/vcf/vcenters", "server-cog"),

@@ -209,3 +209,17 @@ After every phase:
 - Not shown, because the APIs Rassvet uses don't provide them: vCenter alarms and events
   (vim25 only, not the Automation REST API), and VCF Operations alerts (no connection yet).
 - `useVcfList` takes `enabled`. No horizontal overflow at 390 px.
+
+### Phase 4 — core read-only inventory (done)
+- `ui/src/platforms/vsphere/Inventory.tsx`, all read-only and across every reachable vCenter:
+  - **Clusters** (`vcenter/cluster`: HA, DRS);
+  - **ESXi hosts** (`vcenter/host`: connection and power state, with a state filter);
+  - **Resource pools** (`vcenter/resource-pool`).
+- Datastores gain a type filter (VSAN, VMFS, NFS, VVOL), so vSAN storage can be listed alone.
+- **Nav:**
+  - vCenter clouds: an Inventory group with Clusters, ESXi hosts and Resource pools;
+  - VCF: "vCenter hosts" and "Resource pools" next to the SDDC Manager's Hosts and Clusters.
+- All calls were already in the vCenter gateway `RULES` (GET only). No new upstream endpoint.
+- **Not done, because there is no verified client or connection:** NSX segments and gateways
+  (needs an NSX Manager client and sign-in, Q2), vSAN health (vSAN Management API, not
+  vCenter Automation REST), storage policies.
