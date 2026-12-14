@@ -1,6 +1,6 @@
 # rassvet — next-gen OpenStack dashboard
 
-Single-binary dashboard for OpenStack (and VMware vCenter / Cloud Foundation), written in Rust with an embedded React UI.
+Single-binary dashboard for OpenStack (and VMware vCenter / ESXi / Cloud Foundation), written in Rust with an embedded React UI.
 *Rassvet* (рассвет) means "dawn".
 
 - **Backend**: Rust (axum + tokio + reqwest). Keystone tokens stay on the server; the browser gets an opaque HttpOnly session cookie.
@@ -9,7 +9,7 @@ Single-binary dashboard for OpenStack (and VMware vCenter / Cloud Foundation), w
 - **Core services**: Keystone, Glance, Nova, Placement, Neutron, Cinder, Barbican.
 - **Extensions**: other services (Octavia load balancers, Magnum Kubernetes clusters, Designate DNS, and Monitors: instance and physical server dashboards from Prometheus, defined in YAML) are compile-time extension crates under `extensions/`.
 
-- **Cloud platforms**: each `[[cloud]]` has a `platform`: `openstack` (default), `vcenter` or `vcf`.
+- **Cloud platforms**: each `[[cloud]]` has a `platform`: `openstack` (default), `vcenter`, `esxi` or `vcf`.
   Signing in is two steps: pick the platform, then fill in that platform's form (Keystone password / TOTP /
   application credential for OpenStack; user name and password for VMware). Each platform has its own client
   crate under `crates/clients/`. VMware clouds show an overview (product, VMs, hosts, clusters, datastores…)
@@ -18,7 +18,9 @@ Single-binary dashboard for OpenStack (and VMware vCenter / Cloud Foundation), w
   networks (`/api/platform/vsphere/<vc>/…`). A VCF cloud signs in to every workload domain's vCenter
   with the same account and shows them together; it also has the SDDC Manager's pages (workload
   domains, clusters, hosts, network pools, edge clusters, vCenter Servers, NSX Managers, bundles,
-  tasks) through `/api/platform/vcf/…`. ESXi hosts are managed through their vCenter, not as clouds.
+  tasks) through `/api/platform/vcf/…`. A standalone ESXi host can be added
+  as an `esxi` cloud (overview only); hosts that belong to a vCenter or VCF are reached through it and need no
+  entry in `rassvet.toml`.
 
 ## Documentation
 
@@ -29,7 +31,7 @@ project users ([`docs/project`](docs/project)) and for cloud administrators ([`d
 
 ```
 crates/clients/openstack  OpenStack client (rassvet-os-client): Keystone, Glance, generic REST, catalog, microversions, API errors
-crates/clients/vsphere    VMware vCenter client: Automation REST API (sign-in, inventory, virtual machines)
+crates/clients/vsphere    VMware vSphere client: vCenter Automation REST API, ESXi vim25 SOAP sign-in
 crates/clients/vcf        VMware Cloud Foundation client: SDDC Manager tokens and inventory
 crates/ext-api       Extension contract (Extension trait, NavItem, RequestContext, ApiError)
 crates/server        rassvet binary: config, sessions, core API, embedded UI

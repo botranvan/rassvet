@@ -59,7 +59,7 @@ export default function AppShell({ session }: { session: SessionInfo }) {
   useEffect(() => onToggleSidebar(toggle), [toggle]);
 
   const items = nav.data?.items.filter((i) => i.section === mode) ?? [];
-  // vCenter / VCF: no projects, regions or OpenStack resources to search.
+  // vCenter / ESXi / VCF: no projects, regions or OpenStack resources to search.
   const openstack = session.platform === "openstack";
   const cloudLabel = session.version ? `${session.cloud.name} - rassvet v${session.version}` : session.cloud.name;
   const current = items

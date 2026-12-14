@@ -40,7 +40,7 @@ max_files = 14            # rotated files kept, oldest deleted (0 = keep all)
 # # allow_unencrypted = false          # true stores tokens in plain text (not recommended)
 
 # One block per cloud the dashboard can log in to. `platform` picks how Rassvet talks to it
-# (and the sign-in form): openstack (default) | vcenter | vcf.
+# (and the sign-in form): openstack (default) | vcenter | esxi | vcf.
 [[cloud]]
 id = "lab"
 name = "Lab cloud"           # shown in the cloud picker and as the browser tab's title

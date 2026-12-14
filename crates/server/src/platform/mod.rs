@@ -73,7 +73,7 @@ pub struct Stat {
     pub detail: Option<String>,
 }
 
-/// Sign in to a vCenter Server or SDDC Manager with a user name and password.
+/// Sign in to a vCenter, ESXi host or SDDC Manager with a user name and password.
 pub async fn authenticate(
     cloud: &Cloud,
     username: &str,
@@ -86,7 +86,18 @@ pub async fn authenticate(
         ));
     }
     match (&cloud.client, cloud.cfg.platform) {
-        (Client::Vsphere(c), _) => vsphere::login(c, username, password).await,
+        (Client::Vsphere(c), Platform::Esxi) => {
+            vsphere::login(c, rassvet_vsphere_client::Product::Esxi, username, password).await
+        }
+        (Client::Vsphere(c), _) => {
+            vsphere::login(
+                c,
+                rassvet_vsphere_client::Product::Vcenter,
+                username,
+                password,
+            )
+            .await
+        }
         (Client::Vcf(c), _) => vcf::login(cloud, c, username, password).await,
         _ => Err(ApiError::new(
             StatusCode::BAD_REQUEST,

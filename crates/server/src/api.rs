@@ -1,6 +1,6 @@
 //! Core JSON API: clouds, login/logout, session, cloud/project/region switching, navigation.
 //!
-//! Clouds are OpenStack (Keystone), VMware vCenter or VMware Cloud Foundation
+//! Clouds are OpenStack (Keystone), VMware vCenter / ESXi or VMware Cloud Foundation
 //! (`[[cloud]] platform`): sign-in goes to the cloud's platform; the platform-specific parts
 //! of other platforms live in `platform/`.
 //!
@@ -134,7 +134,7 @@ async fn session_layer_inner(
                         interface: cloud.cfg.interface,
                     });
                 }
-                // vCenter, VCF: no OpenStack API behind them. A clear answer instead of
+                // vCenter, ESXi, VCF: no OpenStack API behind them. A clear answer instead of
                 // the 401 a missing context would give (the UI reads 401 as "signed out").
                 None if !crate::platform::allowed_path(req.uri().path()) => {
                     return ApiError::new(
@@ -225,7 +225,7 @@ pub const VERSION: &str = match option_env!("RASSVET_VERSION") {
 struct CloudInfo<'a> {
     id: &'a str,
     name: &'a str,
-    /// Picks the sign-in form: openstack | vcenter | vcf.
+    /// Picks the sign-in form: openstack | vcenter | esxi | vcf.
     platform: Platform,
     default_domain: &'a str,
 }
@@ -342,7 +342,7 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
     };
     let platform = cloud_platform(st, cloud_id);
     let Some(l) = login.openstack() else {
-        // vCenter / VCF: no projects, regions or catalog.
+        // vCenter / ESXi / VCF: no projects, regions or catalog.
         return SessionInfo {
             cloud,
             platform,
@@ -590,7 +590,7 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
         .cloned()
         .ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "unknown cloud"))?;
     let Some(ks) = cloud.keystone() else {
-        // vCenter, VCF: user name and password, nothing else.
+        // vCenter, ESXi, VCF: user name and password, nothing else.
         return match req {
             LoginRequest::Password {
                 username, password, ..
@@ -1027,7 +1027,7 @@ async fn nav_items(
     platform: Option<axum::Extension<CloudPlatform>>,
 ) -> Result<Json<NavResponse>, ApiError> {
     let Some(axum::Extension(ctx)) = ctx else {
-        // vCenter / VCF: the overview (always in the menu) and the platform's pages.
+        // vCenter / ESXi / VCF: the overview (always in the menu) and the platform's pages.
         return match platform {
             Some(axum::Extension(CloudPlatform(p))) if p != Platform::Openstack => {
                 Ok(Json(NavResponse {

@@ -107,7 +107,7 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
   });
   const extRoutes = useExtensionRouteElements(exts.data ?? [], session.is_admin);
 
-  // vCenter, VCF: their own pages, none of OpenStack's.
+  // vCenter, ESXi, VCF: their own pages, none of OpenStack's.
   if (session.platform !== "openstack")
     return (
       <Routes>

@@ -8,7 +8,7 @@ use axum::{
     http::{Method, StatusCode, Uri},
 };
 use rassvet_ext_api::ApiError;
-use rassvet_vsphere_client::{Session, Vsphere};
+use rassvet_vsphere_client::{Product, Session, Vsphere};
 use serde::Serialize;
 
 use super::{api_error, resolve, signed_out_on_401};
@@ -49,13 +49,15 @@ fn host_of(url: &str) -> String {
 /// The vCenters of a login.
 fn list(cloud: &Cloud, login: &CloudLogin) -> Vec<VcenterInfo> {
     match (&cloud.client, login) {
-        (Client::Vsphere(c), CloudLogin::Vsphere(_)) => vec![VcenterInfo {
-            id: SINGLE.into(),
-            fqdn: host_of(c.base_url()),
-            domain_id: None,
-            connected: true,
-            error: None,
-        }],
+        (Client::Vsphere(c), CloudLogin::Vsphere(l)) if l.session.product == Product::Vcenter => {
+            vec![VcenterInfo {
+                id: SINGLE.into(),
+                fqdn: host_of(c.base_url()),
+                domain_id: None,
+                connected: true,
+                error: None,
+            }]
+        }
         (Client::Vcf(_), CloudLogin::Vcf(l)) => l
             .vcenters
             .iter()
@@ -74,7 +76,9 @@ fn list(cloud: &Cloud, login: &CloudLogin) -> Vec<VcenterInfo> {
 /// Client and session for vCenter `vc` of a login.
 fn target(cloud: &Cloud, login: &CloudLogin, vc: &str) -> Result<(Vsphere, Session), ApiError> {
     match (&cloud.client, login) {
-        (Client::Vsphere(c), CloudLogin::Vsphere(l)) if vc == SINGLE => {
+        (Client::Vsphere(c), CloudLogin::Vsphere(l))
+            if vc == SINGLE && l.session.product == Product::Vcenter =>
+        {
             Ok((c.clone(), l.session.clone()))
         }
         (Client::Vcf(_), CloudLogin::Vcf(l)) => {

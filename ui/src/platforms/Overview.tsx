@@ -3,7 +3,7 @@ import { locale, tr } from "@/lib/i18n";
 import { type SessionInfo, usePlatformSummary } from "@/lib/session";
 import { platformInfo } from ".";
 
-/** Home page of a vCenter or VCF cloud: what it is and how much it holds. */
+/** Home page of a vCenter, ESXi or VCF cloud: what it is and how much it holds. */
 export default function PlatformOverview({ session }: { session: SessionInfo }) {
   const summary = usePlatformSummary(session);
   const info = platformInfo(session.platform);

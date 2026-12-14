@@ -55,7 +55,7 @@ export default function Login() {
 }
 
 /**
- * Sign-in in two steps: the cloud platform (OpenStack, vCenter, VCF; skipped when only
+ * Sign-in in two steps: the cloud platform (OpenStack, vCenter, ESXi, VCF; skipped when only
  * one is configured), then that platform's own form (`platforms/<platform>/SignInForm.tsx`).
  * Used by the sign-in page and by "Sign in to another cloud" (`mutation` is then
  * `useAddCloud`), so both work the same way.
@@ -140,7 +140,7 @@ export function SignInForm({
           ) : platform === "vcf" ? (
             <VcfSignInForm key={platform} {...props} />
           ) : (
-            <VsphereSignInForm key={platform} {...props} />
+            <VsphereSignInForm key={platform} {...props} platform={platform} />
           )}
         </>
       )}
@@ -239,7 +239,7 @@ function RackPanel() {
           {tr("Run your OpenStack and VMware clouds from one place.")}
         </p>
         <p className="mt-3 text-sm text-rack-dim">
-          {tr("OpenStack, VMware vCenter and VMware Cloud Foundation: sign in to each and switch between them without signing in again.")}
+          {tr("OpenStack, VMware vCenter, ESXi and VMware Cloud Foundation: sign in to each and switch between them without signing in again.")}
         </p>
       </div>
     </aside>

@@ -47,7 +47,10 @@ pub async fn login(
                 let vs = rassvet_vsphere_client::Vsphere::new(cloud.http.clone(), &url);
                 let (user, pass) = (username.to_owned(), password.to_owned());
                 set.spawn(async move {
-                    let (session, error) = match vs.login(&user, &pass).await {
+                    let (session, error) = match vs
+                        .login(rassvet_vsphere_client::Product::Vcenter, &user, &pass)
+                        .await
+                    {
                         Ok(s) => (Some(s), None),
                         Err(e) => {
                             tracing::warn!(vcenter = %v.fqdn, error = %e, "vCenter sign-in failed");

@@ -1,5 +1,5 @@
 //! Server-side sessions. The browser only holds an opaque random id in an HttpOnly
-//! cookie; Keystone tokens (and vCenter sessions, SDDC Manager tokens) never leave
+//! cookie; Keystone tokens (and vCenter / ESXi sessions, SDDC Manager tokens) never leave
 //! the server.
 //!
 //! Sessions always live in this process's memory. When `[memcached]` is configured they
@@ -40,7 +40,7 @@ const TOUCH_EVERY_SECS: i64 = 60;
 #[derive(Clone)]
 pub enum CloudLogin {
     Openstack(OsLogin),
-    /// vCenter Server.
+    /// vCenter or standalone ESXi.
     Vsphere(VsphereLogin),
     Vcf(VcfLogin),
 }
@@ -55,7 +55,7 @@ pub struct OsLogin {
     pub region: Option<String>,
 }
 
-/// A vCenter session. Those end after some idle time on the endpoint's side (30
+/// A vCenter / ESXi session. Those end after some idle time on the endpoint's side (30
 /// minutes by default); a request that finds it gone signs this cloud out.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VsphereLogin {
@@ -822,9 +822,11 @@ mod tests {
             "vc".into(),
             CloudLogin::Vsphere(VsphereLogin {
                 session: rassvet_vsphere_client::Session {
+                    product: rassvet_vsphere_client::Product::Vcenter,
                     id: "vc-session-secret".into(),
                     user: "VSPHERE.LOCAL\\Administrator".into(),
                     about: Default::default(),
+                    session_manager: None,
                 },
                 expires_at: Utc::now() + chrono::Duration::hours(1),
             }),
