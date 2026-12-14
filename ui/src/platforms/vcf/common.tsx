@@ -1,11 +1,11 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Dialog } from "@/components/Dialog";
 import { useToast } from "@/components/Toast";
 import { Button, ErrorNotice, StatusDot } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
-import { statusTone, useVcfInvalidate, words } from "./api";
+import { statusTone, words } from "./api";
 
 export function VcfStatus({ status }: { status?: string }) {
   return <StatusDot status={statusTone(status)} label={words(status)} />;
@@ -43,8 +43,9 @@ export function mbOf(total?: number) {
 }
 
 /**
- * One SDDC Manager operation in a dialog (like ActionDialog, but refreshing the VCF lists).
- * Long operations answer with a task: the toast says so.
+ * One platform operation in a dialog (like ActionDialog, but refreshing the platform's cached
+ * lists: `["vcf"]` by default, `["vsphere"]` for vCenter). Long operations answer with a
+ * task: the toast says so.
  */
 export function VcfAction<R = unknown>({
   onClose,
@@ -57,7 +58,11 @@ export function VcfAction<R = unknown>({
   canSubmit = true,
   size = "sm",
   children,
+  scope = "vcf",
+  onDone,
 }: {
+  scope?: "vcf" | "vsphere";
+  onDone?: (r: R) => void;
   onClose: () => void;
   title: string;
   description?: ReactNode;
@@ -70,12 +75,13 @@ export function VcfAction<R = unknown>({
   children?: ReactNode;
 }) {
   const toast = useToast();
-  const invalidate = useVcfInvalidate();
+  const qc = useQueryClient();
   const m = useMutation({
     mutationFn: run,
-    onSuccess: () => {
+    onSuccess: (r) => {
       toast(done);
-      invalidate();
+      qc.invalidateQueries({ queryKey: [scope] });
+      onDone?.(r);
       onClose();
     },
   });
@@ -103,3 +109,5 @@ export function VcfAction<R = unknown>({
     </Dialog>
   );
 }
+
+export { VcfAction as PlatformAction };

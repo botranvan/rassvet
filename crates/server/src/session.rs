@@ -70,6 +70,24 @@ pub struct VcfLogin {
     pub user: String,
     pub tokens: rassvet_vcf_client::Tokens,
     pub expires_at: DateTime<Utc>,
+    /// The workload domains' vCenter Servers, signed in to with the same account at login
+    /// (virtual machines, networks and datastores live there).
+    #[serde(default)]
+    pub vcenters: Vec<LinkedVcenter>,
+}
+
+/// A vCenter Server of a VCF instance and Rassvet's session on it (none when the sign-in
+/// failed: `error` says why).
+#[derive(Clone, Serialize, Deserialize)]
+pub struct LinkedVcenter {
+    /// SDDC Manager id of the vCenter.
+    pub id: String,
+    pub fqdn: String,
+    pub domain_id: Option<String>,
+    /// Where Rassvet reaches it.
+    pub url: String,
+    pub session: Option<rassvet_vsphere_client::Session>,
+    pub error: Option<String>,
 }
 
 impl CloudLogin {
@@ -821,6 +839,7 @@ mod tests {
                     access_expires_at: Utc::now(),
                 },
                 expires_at: Utc::now() + chrono::Duration::hours(1),
+                vcenters: vec![],
             }),
         );
         let raw = r.encode(&key, &s).unwrap();

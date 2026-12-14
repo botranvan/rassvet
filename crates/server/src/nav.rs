@@ -128,8 +128,9 @@ pub fn core() -> Vec<CoreNav> {
     ]
 }
 
-/// Menu of a non-OpenStack cloud (besides its overview). VMware Cloud Foundation: the SDDC
-/// Manager's resources, in the project section (these clouds have no admin mode).
+/// Menu of a non-OpenStack cloud (besides its overview), in the project section (these clouds
+/// have no admin mode): virtual machines and their resources (vCenter), and for VMware Cloud
+/// Foundation the SDDC Manager's resources too.
 #[rustfmt::skip]
 pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
     use crate::config::Platform;
@@ -142,8 +143,16 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
         section: NavSection::Project,
         role: None,
     };
+    // Virtual machines and what they use, in vCenter (a VCF cloud's: every workload domain's).
+    let vsphere = || vec![
+        item("Compute", "vs-vms", "Virtual machines", "/vsphere/vms", "monitor"),
+        item("Compute", "vs-templates", "Templates", "/vsphere/templates", "disc-3"),
+        item("Storage", "vs-datastores", "Datastores", "/vsphere/datastores", "hard-drive"),
+        item("Network", "vs-networks", "VM networks", "/vsphere/networks", "waypoints"),
+    ];
     match p {
-        Platform::Vcf => vec![
+        Platform::Vcenter => vsphere(),
+        Platform::Vcf => [vsphere(), vec![
             item("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
             item("Inventory", "vcf-clusters", "Clusters", "/vcf/clusters", "layers"),
             item("Inventory", "vcf-hosts", "Hosts", "/vcf/hosts", "server"),
@@ -153,7 +162,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Management", "vcf-nsx", "NSX Managers", "/vcf/nsx-managers", "shield"),
             item("Lifecycle", "vcf-bundles", "Bundles", "/vcf/bundles", "package"),
             item("Operations", "vcf-tasks", "Tasks", "/vcf/tasks", "list-checks"),
-        ],
+        ]].concat(),
         _ => vec![],
     }
 }

@@ -1,0 +1,530 @@
+import { useMutation } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { Picker } from "@/components/Picker";
+import { useToast } from "@/components/Toast";
+import { Button, Card, ErrorNotice, Field, Icon, Input, PageHeader, Switch, Tabs } from "@/components/ui";
+import { tr } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import {
+  type Cluster,
+  type Datastore,
+  type Folder,
+  GUEST_OS,
+  NETWORK_TYPES,
+  type Network,
+  bytes,
+  guestLabel,
+  mib,
+  useLibraryItems,
+  useVcenters,
+  useVs,
+  useVsInvalidate,
+  vs,
+} from "./api";
+import { vmPath } from "./VirtualMachines";
+
+type Step = "details" | "source" | "size" | "placement" | "storage" | "network" | "review";
+
+const STEPS: { id: Step; label: string }[] = [
+  { id: "details", label: tr("Details") },
+  { id: "source", label: tr("Source") },
+  { id: "size", label: tr("Size") },
+  { id: "placement", label: tr("Placement") },
+  { id: "storage", label: tr("Disks & media") },
+  { id: "network", label: tr("Networks") },
+  { id: "review", label: tr("Review") },
+];
+
+/** Ready-made sizes, like OpenStack flavors. */
+const SIZES = [
+  { id: "xsmall", label: "x-small", cpu: 1, mem: 2 },
+  { id: "small", label: "small", cpu: 2, mem: 4 },
+  { id: "medium", label: "medium", cpu: 4, mem: 8 },
+  { id: "large", label: "large", cpu: 8, mem: 16 },
+  { id: "xlarge", label: "x-large", cpu: 8, mem: 32 },
+  { id: "2xlarge", label: "2x-large", cpu: 16, mem: 64 },
+];
+
+const GiB = 1024 ** 3;
+const enc = encodeURIComponent;
+
+export default function CreateVm() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const invalidate = useVsInvalidate();
+  const vcs = useVcenters();
+  const connected = (vcs.data ?? []).filter((v) => v.connected);
+
+  const [step, setStep] = useState<Step>("details");
+  const [name, setName] = useState("");
+  const [vc, setVc] = useState("");
+  const [guestOs, setGuestOs] = useState("UBUNTU_64");
+  const [firmware, setFirmware] = useState<"EFI" | "BIOS">("EFI");
+  const [source, setSource] = useState<"blank" | "template">("blank");
+  const [templateId, setTemplateId] = useState("");
+  const [size, setSize] = useState("small");
+  const [cpu, setCpu] = useState(2);
+  const [mem, setMem] = useState(4);
+  const [cluster, setCluster] = useState("");
+  const [folder, setFolder] = useState("");
+  const [datastore, setDatastore] = useState("");
+  const [disks, setDisks] = useState<number[]>([40]);
+  const [iso, setIso] = useState("");
+  const [nics, setNics] = useState<string[]>([""]);
+  const [powerOn, setPowerOn] = useState(true);
+
+  useEffect(() => {
+    // A VI workload domain rather than the management domain, which runs VCF itself.
+    const first = connected.find((v) => !v.management) ?? connected[0];
+    if (!vc && first && vcs.ready) setVc(first.id);
+  }, [vc, connected, vcs.ready]);
+
+  const clusters = useVs<Cluster[]>(vc, "vcenter/cluster");
+  const datastores = useVs<Datastore[]>(vc, "vcenter/datastore");
+  const networks = useVs<Network[]>(vc, "vcenter/network");
+  const folders = useVs<Folder[]>(vc, "vcenter/folder?type=VIRTUAL_MACHINE");
+  const items = useLibraryItems(vc);
+  const templates = (items.data ?? []).filter((i) => i.type === "vm-template" || i.type === "ovf");
+  const isos = (items.data ?? []).filter((i) => i.type === "iso");
+  const template = templates.find((t) => t.id === templateId);
+
+  // Sensible defaults once the vCenter's lists arrive (and again when the vCenter changes).
+  useEffect(() => {
+    setCluster(clusters.data?.[0]?.cluster ?? "");
+  }, [clusters.data]);
+  useEffect(() => {
+    const best = [...(datastores.data ?? [])].sort((a, b) => (b.free_space ?? 0) - (a.free_space ?? 0))[0];
+    setDatastore(best?.datastore ?? "");
+  }, [datastores.data]);
+  useEffect(() => {
+    setFolder((folders.data ?? []).find((f) => f.name === "vm" || f.name === "Discovered virtual machine")?.folder ?? folders.data?.[0]?.folder ?? "");
+  }, [folders.data]);
+  useEffect(() => {
+    setNics([networks.data?.[0]?.network ?? ""]);
+  }, [networks.data]);
+  useEffect(() => {
+    setTemplateId("");
+    setIso("");
+  }, [vc]);
+
+  const pickSize = (id: string) => {
+    setSize(id);
+    const s = SIZES.find((x) => x.id === id);
+    if (s) {
+      setCpu(s.cpu);
+      setMem(s.mem);
+    }
+  };
+
+  const problems = useMemo(() => {
+    const p: Partial<Record<Step, string>> = {};
+    if (!name.trim()) p.details = tr("Give the virtual machine a name.");
+    else if (name.length > 80) p.details = tr("The name is longer than 80 characters.");
+    else if (!vc) p.details = tr("No vCenter Server is signed in.");
+    if (source === "template" && !templateId) p.source = tr("Choose a template.");
+    if (cpu < 1 || mem <= 0) p.size = tr("Choose a size.");
+    if (!cluster || !datastore || !folder) p.placement = tr("Choose a cluster, a folder and a datastore.");
+    if (source === "blank" && (disks.length === 0 || disks.some((d) => !(d >= 1)))) p.storage = tr("Each disk needs at least 1 GiB.");
+    if (nics.some((n) => !n)) p.network = tr("Choose a network for each adapter.");
+    return p;
+  }, [name, vc, source, templateId, cpu, mem, cluster, datastore, folder, disks, nics]);
+  const ready = Object.keys(problems).length === 0;
+
+  const nicBacking = (id: string) => ({ type: networks.data?.find((n) => n.network === id)?.type ?? "STANDARD_PORTGROUP", network: id });
+
+  const create = useMutation({
+    mutationFn: async () => {
+      const memMiB = Math.round(mem * 1024);
+      let vm: string;
+      if (source === "blank") {
+        vm = await vs.post<string>(vc, "vcenter/vm", {
+          name: name.trim(),
+          guest_OS: guestOs,
+          boot: { type: firmware },
+          placement: { folder, cluster, datastore },
+          cpu: { count: cpu },
+          memory: { size_MiB: memMiB },
+          disks: disks.map((g) => ({ new_vmdk: { capacity: g * GiB } })),
+          nics: nics.map((n) => ({ backing: nicBacking(n), start_connected: true })),
+          ...(iso ? { cdroms: [{ start_connected: true, allow_guest_control: true }] } : {}),
+        });
+        if (iso) await vs.post(vc, "vcenter/iso/image?action=mount", { library_item: iso, vm });
+      } else if (template?.type === "vm-template") {
+        vm = await vs.post<string>(vc, `vcenter/vm-template/library-items/${enc(templateId)}?action=deploy`, {
+          name: name.trim(),
+          placement: { folder, cluster },
+          disk_storage: { datastore },
+          hardware_customization: { cpu_update: { num_cpus: cpu }, memory_update: { memory: memMiB } },
+          powered_on: false,
+        });
+      } else {
+        const c = await vs.get<{ resource_pool: string }>(vc, `vcenter/cluster/${enc(cluster)}`);
+        const r = await vs.post<{ succeeded: boolean; resource_id?: { id: string }; error?: { errors?: { message?: { default_message?: string } }[] } }>(
+          vc,
+          `vcenter/ovf/library-item/${enc(templateId)}?action=deploy`,
+          { target: { resource_pool_id: c.resource_pool, folder_id: folder }, deployment_spec: { name: name.trim(), accept_all_EULA: true, default_datastore_id: datastore } },
+        );
+        if (!r.succeeded || !r.resource_id) throw new Error(r.error?.errors?.[0]?.message?.default_message ?? tr("The OVF template could not be deployed."));
+        vm = r.resource_id.id;
+        await vs.patch(vc, `vcenter/vm/${enc(vm)}/hardware/cpu`, { count: cpu });
+        await vs.patch(vc, `vcenter/vm/${enc(vm)}/hardware/memory`, { size_MiB: memMiB });
+      }
+      if (source === "template" && nics[0]) {
+        // The template's first adapter goes on the chosen network.
+        const existing = await vs.get<{ nic: string }[]>(vc, `vcenter/vm/${enc(vm)}/hardware/ethernet`);
+        if (existing[0]) await vs.patch(vc, `vcenter/vm/${enc(vm)}/hardware/ethernet/${enc(existing[0].nic)}`, { backing: nicBacking(nics[0]) });
+      }
+      if (powerOn) await vs.post(vc, `vcenter/vm/${enc(vm)}/power?action=start`);
+      return vm;
+    },
+    onSuccess: (vm) => {
+      toast(tr("Virtual machine {name} created", { name: name.trim() }));
+      invalidate();
+      navigate(vmPath(vc, vm));
+    },
+  });
+
+  const idx = STEPS.findIndex((s) => s.id === step);
+  const nameOf = <T,>(list: T[] | undefined, key: keyof T, id: string) => (list?.find((x) => x[key] === id) as { name?: string } | undefined)?.name ?? "—";
+  const where = connected.find((v) => v.id === vc);
+
+  return (
+    <>
+      <Link to="/vsphere/vms" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <Icon name="arrow-left" className="size-3.5" />
+        {tr("Virtual machines")}
+      </Link>
+      <PageHeader title={tr("Create virtual machine")} description={where ? tr("On vCenter Server {fqdn}.", { fqdn: where.fqdn }) : undefined} />
+      <ErrorNotice error={vcs.error} className="mb-4" />
+
+      <div className="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label={tr("Steps")} className="flex gap-1 overflow-x-auto lg:sticky lg:top-4 lg:flex-col">
+          {STEPS.map((s, i) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setStep(s.id)}
+              aria-current={step === s.id ? "step" : undefined}
+              className={cn(
+                "flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm whitespace-nowrap transition-colors",
+                step === s.id ? "bg-cable-soft font-medium text-cable" : "text-muted hover:bg-ink/5 hover:text-ink",
+              )}
+            >
+              <span
+                className={cn(
+                  "grid size-5 shrink-0 place-items-center rounded-full border text-[11px] tabular-nums",
+                  problems[s.id] && i < idx ? "border-led-amber text-[#9a6412] dark:text-led-amber" : i < idx ? "border-cable bg-cable text-white" : "border-line",
+                )}
+              >
+                {i < idx && !problems[s.id] ? <Icon name="check" className="size-3" /> : i + 1}
+              </span>
+              {s.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="min-w-0 space-y-4">
+          {step === "details" && (
+            <Card title={tr("Details")}>
+              <div className="space-y-4">
+                <Field label={tr("Virtual machine name")}>
+                  {(id) => <Input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="web-01" />}
+                </Field>
+                {vcs.many && (
+                  <Field label={tr("Workload domain")} hint={tr("The virtual machine is created in this domain's vCenter Server.")}>
+                    {(id) => (
+                      <Picker
+                        id={id}
+                        value={vc}
+                        onChange={setVc}
+                        options={(vcs.data ?? []).map((v) => ({
+                          value: v.id,
+                          label: v.label,
+                          description: v.management ? tr("{fqdn} · management domain", { fqdn: v.fqdn }) : v.fqdn,
+                          disabled: v.connected ? false : (v.error ?? tr("not signed in")),
+                        }))}
+                      />
+                    )}
+                  </Field>
+                )}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label={tr("Guest OS")} hint={source === "template" ? tr("Templates bring their own.") : undefined}>
+                    {(id) => <Picker id={id} value={guestOs} onChange={setGuestOs} disabled={source === "template"} options={GUEST_OS.map((g) => ({ value: g.value, label: g.label, group: g.group }))} />}
+                  </Field>
+                  <Field label={tr("Firmware")}>
+                    {(id) => (
+                      <Picker
+                        id={id}
+                        value={firmware}
+                        onChange={(v) => setFirmware(v as "EFI" | "BIOS")}
+                        disabled={source === "template"}
+                        options={[
+                          { value: "EFI", label: "UEFI", description: tr("Recommended for current operating systems") },
+                          { value: "BIOS", label: "BIOS", description: tr("For old operating systems") },
+                        ]}
+                      />
+                    )}
+                  </Field>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {step === "source" && (
+            <Card title={tr("Source")}>
+              <Tabs
+                value={source}
+                onChange={setSource}
+                className="mb-4"
+                tabs={[
+                  { id: "blank", label: tr("New virtual machine") },
+                  { id: "template", label: tr("From a template ({n})", { n: templates.length }) },
+                ]}
+              />
+              {source === "blank" ? (
+                <p className="text-sm text-muted">{tr("An empty virtual machine: install its operating system from an ISO image (step Disks & media), or over the network.")}</p>
+              ) : templates.length === 0 ? (
+                <p className="text-sm text-muted">{items.isPending ? tr("Loading…") : tr("No templates in this vCenter's content libraries.")}</p>
+              ) : (
+                <ul className="divide-y divide-line rounded-md border border-line">
+                  {templates.map((t) => (
+                    <li key={t.id}>
+                      <label className={cn("flex cursor-pointer items-center gap-3 px-4 py-3 text-sm hover:bg-surface", templateId === t.id && "bg-cable-soft/60")}>
+                        <input type="radio" name="template" checked={templateId === t.id} onChange={() => setTemplateId(t.id)} className="accent-[var(--color-cable)]" />
+                        <Icon name="disc-3" className="text-muted" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{t.name}</span>
+                          {t.description && <span className="block truncate text-xs text-muted">{t.description}</span>}
+                        </span>
+                        <span className="text-xs text-muted">{t.type === "vm-template" ? tr("VM template") : tr("OVF template")}</span>
+                        <span className="w-20 text-right text-xs text-muted tabular-nums">{bytes(t.size)}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+
+          {step === "size" && (
+            <Card title={tr("Size")}>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {SIZES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => pickSize(s.id)}
+                    className={cn(
+                      "rounded-lg border px-4 py-3 text-left transition-colors",
+                      size === s.id ? "border-cable bg-cable-soft/60 ring-3 ring-cable/15" : "border-line hover:border-ink/25",
+                    )}
+                  >
+                    <span className="block text-sm font-medium">{s.label}</span>
+                    <span className="block text-xs text-muted">
+                      {tr("{cpu} vCPUs · {mem} GiB", { cpu: s.cpu, mem: s.mem })}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+                <Field label={tr("vCPUs")}>
+                  {(id) => <Input id={id} type="number" min={1} max={768} value={cpu} onChange={(e) => (setCpu(Math.max(1, Number(e.target.value) || 1)), setSize("custom"))} />}
+                </Field>
+                <Field label={tr("Memory (GiB)")}>
+                  {(id) => <Input id={id} type="number" min={0.25} step={0.25} value={mem} onChange={(e) => (setMem(Number(e.target.value) || 0), setSize("custom"))} />}
+                </Field>
+              </div>
+            </Card>
+          )}
+
+          {step === "placement" && (
+            <Card title={tr("Placement")}>
+              <div className="space-y-4">
+                <Field label={tr("Cluster")} hint={tr("DRS picks the host in the cluster.")}>
+                  {(id) => (
+                    <Picker
+                      id={id}
+                      value={cluster}
+                      onChange={setCluster}
+                      loading={clusters.isPending}
+                      options={(clusters.data ?? []).map((c) => ({ value: c.cluster, label: c.name, icon: "layers", description: [c.drs_enabled && "DRS", c.ha_enabled && "HA"].filter(Boolean).join(" · ") }))}
+                    />
+                  )}
+                </Field>
+                <Field label={tr("Folder")}>
+                  {(id) => <Picker id={id} value={folder} onChange={setFolder} loading={folders.isPending} options={(folders.data ?? []).map((f) => ({ value: f.folder, label: f.name, icon: "folder" }))} />}
+                </Field>
+                <Field label={tr("Datastore")}>
+                  {(id) => (
+                    <Picker
+                      id={id}
+                      value={datastore}
+                      onChange={setDatastore}
+                      loading={datastores.isPending}
+                      options={(datastores.data ?? []).map((d) => ({
+                        value: d.datastore,
+                        label: d.name,
+                        icon: "hard-drive",
+                        description: tr("{free} free of {total} · {type}", { free: bytes(d.free_space), total: bytes(d.capacity), type: d.type ?? "" }),
+                      }))}
+                    />
+                  )}
+                </Field>
+              </div>
+            </Card>
+          )}
+
+          {step === "storage" && (
+            <>
+              <Card title={tr("Disks")}>
+                {source === "template" ? (
+                  <p className="text-sm text-muted">{tr("The virtual machine gets the template's disks, on the chosen datastore.")}</p>
+                ) : (
+                  <div className="space-y-2">
+                    {disks.map((d, i) => (
+                      <div key={i} className="flex items-center gap-3">
+                        <span className="w-28 shrink-0 text-sm text-muted">{i === 0 ? tr("Boot disk") : tr("Data disk {n}", { n: i })}</span>
+                        <Input
+                          aria-label={tr("Size (GiB)")}
+                          type="number"
+                          min={1}
+                          className="w-32"
+                          value={d}
+                          onChange={(e) => setDisks((x) => x.map((v, j) => (j === i ? Number(e.target.value) : v)))}
+                        />
+                        <span className="text-sm text-muted">GiB</span>
+                        {i > 0 && (
+                          <Button type="button" variant="ghost" aria-label={tr("Remove")} onClick={() => setDisks((x) => x.filter((_, j) => j !== i))}>
+                            <Icon name="x" />
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                    <Button type="button" variant="ghost" onClick={() => setDisks((x) => [...x, 100])}>
+                      <Icon name="plus" />
+                      {tr("Add a data disk")}
+                    </Button>
+                  </div>
+                )}
+              </Card>
+              {source === "blank" && (
+                <Card title={tr("CD/DVD drive")}>
+                  <Field label={tr("ISO image")} hint={tr("From the vCenter's content libraries; mounted at first boot to install the operating system.")}>
+                    {(id) => (
+                      <Picker
+                        id={id}
+                        value={iso}
+                        onChange={setIso}
+                        loading={items.isPending}
+                        options={[{ value: "", label: tr("None") }, ...isos.map((i) => ({ value: i.id, label: i.name, icon: "disc-3", description: bytes(i.size) }))]}
+                      />
+                    )}
+                  </Field>
+                </Card>
+              )}
+            </>
+          )}
+
+          {step === "network" && (
+            <Card title={tr("Network adapters")}>
+              <div className="space-y-2">
+                {nics.map((n, i) => (
+                  <div key={i} className="flex items-center gap-3">
+                    <span className="w-28 shrink-0 text-sm text-muted">{tr("Adapter {n}", { n: i + 1 })}</span>
+                    <Picker
+                      className="flex-1"
+                      value={n}
+                      onChange={(v) => setNics((x) => x.map((y, j) => (j === i ? v : y)))}
+                      loading={networks.isPending}
+                      placeholder={tr("Choose a network")}
+                      options={(networks.data ?? []).map((x) => ({ value: x.network, label: x.name, icon: "waypoints", description: NETWORK_TYPES[x.type] ?? x.type }))}
+                    />
+                    {i > 0 && (
+                      <Button type="button" variant="ghost" aria-label={tr("Remove")} onClick={() => setNics((x) => x.filter((_, j) => j !== i))}>
+                        <Icon name="x" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                {source === "blank" && nics.length < 10 && (
+                  <Button type="button" variant="ghost" onClick={() => setNics((x) => [...x, networks.data?.[0]?.network ?? ""])}>
+                    <Icon name="plus" />
+                    {tr("Add an adapter")}
+                  </Button>
+                )}
+                {source === "template" && <p className="text-xs text-muted">{tr("The template's first adapter is connected to this network.")}</p>}
+              </div>
+            </Card>
+          )}
+
+          {step === "review" && (
+            <Card title={tr("Review")}>
+              <dl className="text-sm">
+                <Row label={tr("Name")} problem={problems.details} go={() => setStep("details")}>
+                  {name || "—"}
+                  {where && vcs.many ? ` · ${where.label}` : ""}
+                </Row>
+                <Row label={tr("Source")} problem={problems.source} go={() => setStep("source")}>
+                  {source === "blank" ? `${tr("New virtual machine")} · ${guestLabel(guestOs)} · ${firmware === "EFI" ? "UEFI" : "BIOS"}` : (template?.name ?? "—")}
+                </Row>
+                <Row label={tr("Size")} problem={problems.size} go={() => setStep("size")}>
+                  {tr("{cpu} vCPUs · {mem}", { cpu, mem: mib(Math.round(mem * 1024)) })}
+                  {size !== "custom" ? ` (${SIZES.find((s) => s.id === size)?.label})` : ""}
+                </Row>
+                <Row label={tr("Placement")} problem={problems.placement} go={() => setStep("placement")}>
+                  {[nameOf(clusters.data, "cluster", cluster), nameOf(folders.data, "folder", folder), nameOf(datastores.data, "datastore", datastore)].join(" · ")}
+                </Row>
+                <Row label={tr("Disks & media")} problem={problems.storage} go={() => setStep("storage")}>
+                  {source === "template" ? tr("From the template") : disks.map((d) => `${d} GiB`).join(" + ")}
+                  {iso ? ` · ISO ${isos.find((i) => i.id === iso)?.name}` : ""}
+                </Row>
+                <Row label={tr("Networks")} problem={problems.network} go={() => setStep("network")}>
+                  {nics.map((n) => nameOf(networks.data, "network", n)).join(", ")}
+                </Row>
+              </dl>
+              <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+                <Switch checked={powerOn} onChange={setPowerOn} label={tr("Power on after creation")} />
+              </div>
+              <ErrorNotice error={create.error} className="mt-4" />
+            </Card>
+          )}
+
+          <div className="flex items-center gap-2">
+            {problems[step] && step !== "review" && <p className="text-sm text-[#9a6412] dark:text-led-amber">{problems[step]}</p>}
+            <div className="ml-auto flex gap-2">
+              <Button onClick={() => setStep(STEPS[idx - 1].id)} disabled={idx === 0}>
+                {tr("Back")}
+              </Button>
+              {step !== "review" ? (
+                <Button variant="primary" onClick={() => setStep(STEPS[idx + 1].id)}>
+                  {tr("Next")}
+                </Button>
+              ) : (
+                <Button variant="primary" onClick={() => create.mutate()} busy={create.isPending} disabled={!ready}>
+                  <Icon name="power" />
+                  {tr("Create virtual machine")}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Row({ label, children, problem, go }: { label: string; children: ReactNode; problem?: string; go: () => void }) {
+  return (
+    <div className="grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-start gap-3 border-b border-line py-2.5 last:border-0">
+      <dt className="text-muted">{label}</dt>
+      <dd className="min-w-0">
+        <span className="block truncate">{children}</span>
+        {problem && <span className="block text-xs text-[#9a6412] dark:text-led-amber">{problem}</span>}
+      </dd>
+      <button type="button" onClick={go} className="text-xs text-cable hover:underline">
+        {tr("Change")}
+      </button>
+    </div>
+  );
+}

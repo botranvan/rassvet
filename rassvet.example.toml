@@ -90,3 +90,6 @@ insecure_tls = false
 # name = "VCF"
 # platform = "vcf"
 # url = "https://sddc-manager.example.com"
+# # Rassvet signs in to each workload domain's vCenter at https://<fqdn the SDDC Manager knows>;
+# # map an FQDN to another address when Rassvet reaches it differently (proxy, NAT):
+# # vcenter_urls = { "sfo-w01-vc01.example.com" = "https://10.0.0.5" }

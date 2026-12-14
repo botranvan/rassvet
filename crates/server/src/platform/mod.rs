@@ -2,6 +2,7 @@
 //! platform (each backed by its client crate under `crates/clients/`). OpenStack keeps its
 //! own handlers (`api.rs`, `gateway.rs`, …).
 
+pub mod vcenter;
 pub mod vcf;
 pub mod vsphere;
 
@@ -20,6 +21,11 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/summary", get(summary))
         .route("/vcf/{*path}", axum::routing::any(vcf::gateway))
+        .route("/vcenters", get(vcenter::vcenters))
+        .route(
+            "/vsphere/{vc}/{*path}",
+            axum::routing::any(vcenter::gateway),
+        )
 }
 
 /// API paths a non-OpenStack cloud may call; everything else is OpenStack's.
@@ -81,7 +87,7 @@ pub async fn authenticate(
     }
     match (&cloud.client, cloud.cfg.platform) {
         (Client::Vsphere(c), _) => vsphere::login(c, username, password).await,
-        (Client::Vcf(c), _) => vcf::login(c, username, password).await,
+        (Client::Vcf(c), _) => vcf::login(cloud, c, username, password).await,
         _ => Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "this cloud does not sign in with a user name and password here",
@@ -100,6 +106,14 @@ pub async fn revoke(cloud: &Cloud, login: &CloudLogin) {
         (Client::Vcf(c), CloudLogin::Vcf(l)) => {
             if let Err(e) = c.logout(&l.tokens).await {
                 tracing::debug!(error = %e, "SDDC Manager logout failed");
+            }
+            for v in &l.vcenters {
+                if let Some(s) = &v.session {
+                    let vs = rassvet_vsphere_client::Vsphere::new(cloud.http.clone(), &v.url);
+                    if let Err(e) = vs.logout(s).await {
+                        tracing::debug!(vcenter = %v.fqdn, error = %e, "vCenter logout failed");
+                    }
+                }
             }
         }
         _ => {}

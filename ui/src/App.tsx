@@ -73,6 +73,10 @@ import Metadefs, { MetadefDetail } from "@/pages/admin/compute/Metadefs";
 import NotBuilt from "@/pages/NotBuilt";
 import Overview from "@/pages/Overview";
 import PlatformOverview from "@/platforms/Overview";
+import VirtualMachines from "@/platforms/vsphere/VirtualMachines";
+import VmDetail from "@/platforms/vsphere/VmDetail";
+import CreateVm from "@/platforms/vsphere/CreateVm";
+import { Datastores as VsDatastores, Networks as VsNetworks, Templates as VsTemplates } from "@/platforms/vsphere/Resources";
 import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
 import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
 
@@ -109,6 +113,12 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
       <Routes>
         <Route element={<AppShell session={session} />}>
           <Route index element={<PlatformOverview session={session} />} />
+          <Route path="vsphere/vms" element={<VirtualMachines />} />
+          <Route path="vsphere/vms/new" element={<CreateVm />} />
+          <Route path="vsphere/vms/:vc/:vm" element={<VmDetail />} />
+          <Route path="vsphere/templates" element={<VsTemplates />} />
+          <Route path="vsphere/datastores" element={<VsDatastores />} />
+          <Route path="vsphere/networks" element={<VsNetworks />} />
           {session.platform === "vcf" && (
             <>
               <Route path="vcf/domains" element={<VcfDomains />} />

@@ -152,6 +152,11 @@ pub struct CloudConfig {
     pub insecure_tls: bool,
     #[serde(default)]
     pub ca_file: Option<String>,
+    /// VCF: how Rassvet reaches the vCenter Servers of the workload domains, by the FQDN the
+    /// SDDC Manager knows them by (default `https://<fqdn>`), e.g. when Rassvet goes through a
+    /// proxy or NAT: `vcenter_urls = { "vc01.example.com" = "https://10.0.0.5" }`.
+    #[serde(default)]
+    pub vcenter_urls: std::collections::BTreeMap<String, String>,
     /// Settings of compiled-in extensions for this cloud: `[cloud.extensions.<id>]` tables,
     /// read by each extension (e.g. `[cloud.extensions.monitors]` for its Prometheus).
     #[serde(default)]

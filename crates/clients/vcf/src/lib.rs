@@ -240,7 +240,7 @@ impl Vcf {
         Ok(self.get::<Page<_>>(t, "/v1/hosts").await?.elements)
     }
 
-    pub async fn vcenters(&self, t: &Tokens) -> Result<Vec<Named>> {
+    pub async fn vcenters(&self, t: &Tokens) -> Result<Vec<Vcenter>> {
         Ok(self.get::<Page<_>>(t, "/v1/vcenters").await?.elements)
     }
 
@@ -291,6 +291,26 @@ pub struct Host {
     /// `ASSIGNED`, `UNASSIGNED_USEABLE`, `UNASSIGNED_UNUSEABLE`.
     #[serde(default)]
     pub status: Option<String>,
+}
+
+/// A vCenter Server of a workload domain.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Vcenter {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub fqdn: String,
+    #[serde(default)]
+    pub ip_address: Option<String>,
+    #[serde(default)]
+    pub domain: Option<IdRef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IdRef {
+    #[serde(default)]
+    pub id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

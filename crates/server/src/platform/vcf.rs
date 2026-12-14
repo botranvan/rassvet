@@ -9,8 +9,8 @@ use super::{Product, Stat, Summary, api_error};
 use crate::api::{SelectedCloud, SessionId};
 use crate::{
     config::Platform,
-    session::{CloudLogin, VcfLogin},
-    state::AppState,
+    session::{CloudLogin, LinkedVcenter, VcfLogin},
+    state::{AppState, Cloud},
 };
 
 /// SDDC Manager refresh tokens last 24 hours by default: the login lasts as long.
@@ -23,7 +23,15 @@ fn err(e: Error) -> ApiError {
     }
 }
 
-pub async fn login(c: &Vcf, username: &str, password: &str) -> Result<CloudLogin, ApiError> {
+/// Sign in to the SDDC Manager, then with the same account to every workload domain's vCenter
+/// Server (the password is used here and not kept). A vCenter that refuses or can't be
+/// reached doesn't fail the sign-in: it is listed with its error.
+pub async fn login(
+    cloud: &Cloud,
+    c: &Vcf,
+    username: &str,
+    password: &str,
+) -> Result<CloudLogin, ApiError> {
     let tokens = c.login(username, password).await.map_err(|e| match e {
         Error::Unauthorized(_) => ApiError::new(
             StatusCode::UNAUTHORIZED,
@@ -31,11 +39,56 @@ pub async fn login(c: &Vcf, username: &str, password: &str) -> Result<CloudLogin
         ),
         other => err(other),
     })?;
+    let vcenters = match c.vcenters(&tokens).await {
+        Ok(list) => {
+            let mut set = tokio::task::JoinSet::new();
+            for v in list {
+                let url = vcenter_url(cloud, &v.fqdn);
+                let vs = rassvet_vsphere_client::Vsphere::new(cloud.http.clone(), &url);
+                let (user, pass) = (username.to_owned(), password.to_owned());
+                set.spawn(async move {
+                    let (session, error) = match vs.login(&user, &pass).await {
+                        Ok(s) => (Some(s), None),
+                        Err(e) => {
+                            tracing::warn!(vcenter = %v.fqdn, error = %e, "vCenter sign-in failed");
+                            (None, Some(e.to_string()))
+                        }
+                    };
+                    LinkedVcenter {
+                        id: v.id,
+                        fqdn: v.fqdn,
+                        domain_id: v.domain.map(|d| d.id),
+                        url,
+                        session,
+                        error,
+                    }
+                });
+            }
+            let mut out: Vec<LinkedVcenter> = set.join_all().await;
+            out.sort_by(|a, b| a.fqdn.cmp(&b.fqdn));
+            out
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "listing the vCenter Servers failed");
+            vec![]
+        }
+    };
     Ok(CloudLogin::Vcf(VcfLogin {
         user: username.to_owned(),
         tokens,
         expires_at: Utc::now() + Duration::hours(REFRESH_HOURS),
+        vcenters,
     }))
+}
+
+/// Where Rassvet reaches the vCenter known to the SDDC Manager as `fqdn`.
+fn vcenter_url(cloud: &Cloud, fqdn: &str) -> String {
+    cloud
+        .cfg
+        .vcenter_urls
+        .get(fqdn)
+        .cloned()
+        .unwrap_or_else(|| format!("https://{fqdn}"))
 }
 
 /// A valid access token: the session's, or a refreshed one (then saved in the session).
@@ -133,6 +186,14 @@ pub async fn summary(
             value: n.len() as u64,
             detail: None,
         });
+    }
+    for v in &l.vcenters {
+        if let Some(e) = &v.error {
+            warnings.push(format!(
+                "vCenter Server {}: not signed in ({e}); its virtual machines are not shown",
+                v.fqdn
+            ));
+        }
     }
     let manager = managers.and_then(|m| m.into_iter().next());
     Ok(Summary {
