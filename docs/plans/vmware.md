@@ -1,7 +1,7 @@
 # VMware Cloud Foundation in Rassvet — Phase 0
 
-Status: analysis and plan (Phase 0). Nothing in this file is implemented unless it says so
-under "Existing feature inventory".
+Status: Phase 0 (analysis) and Phase 1 (safety) are done; see "Phase log" at the end. Nothing
+else in this file is implemented unless it says so under "Existing feature inventory".
 
 ## 1. Architecture assessment
 
@@ -35,7 +35,9 @@ under "Existing feature inventory".
 - ESXi (SOAP `SessionManager.Login`, overview only).
 - VCF (SDDC Manager tokens, plus automatic sign-in to linked vCenters, with `vcenter_urls` overrides).
 
-**VCF pages** (all read-only today, SDDC Manager `/v1`):
+**VCF pages** (SDDC Manager `/v1`). Change actions: delete a workload domain, commission or
+decommission hosts, create or delete network pools, download bundles, retry or cancel tasks.
+Pages:
 - workload domains, clusters, hosts
 - network pools, edge clusters
 - vCenter Servers, NSX Managers
@@ -138,3 +140,30 @@ After every phase:
 - **Q1:** should `read_only` default to `true` for every VMware cloud? The VM create and delete actions you asked for would then need `read_only = false` in `rassvet.toml`. Or should it default to `false` only for `vcenter` and `vcf`?
 - **Q2:** are NSX Manager and VCF Operations reachable with the same SSO account as vCenter in your environment? That decides whether a VCF sign-in can cascade to them like it does to vCenters.
 - **Q3:** which VCF version do you run (5.2 or 9.x)? VCF 9 moves some functions from SDDC Manager to VCF Operations.
+
+## Phase log
+
+### Phase 1 — safety (done)
+- **Gateway rules** (`platform/rules.rs`): method + path rules, where `{id}` is one id-like
+  segment and the allowed `?action=` values are listed per rule. `platform/vcf.rs` and
+  `platform/vcenter.rs` forward only the calls in their `RULES` (the calls the pages make).
+  Anything else gets a 404 before any upstream request. Fixes R1 and R2.
+- **`[[cloud]] read_only`**, default `true` for VMware clouds:
+  - every non-GET call is refused with 403;
+  - `/api/session` reports `read_only`, and the UI disables change actions with the reason
+    (VM menus, bulk actions, create wizard, console, VCF domain/host/pool/bundle/task actions);
+  - Q1 was decided from the spec (read-only first release): set `read_only = false` to get
+    the VM create, power and delete actions back.
+- **Audit**: each change through a gateway is logged on target `rassvet::audit` (cloud, user,
+  method, path with query, status, error), inside the request's span (request id). No bodies.
+- **Size cap**: both clients read at most 32 MiB per answer (64 KiB for error bodies; SOAP
+  too). Larger answers become a 502.
+- **Linked vCenter sign-in (R4)**: only to FQDNs in `vcenter_domains` (default: the SDDC
+  Manager's own DNS domain) or listed in `vcenter_urls`. Others are listed with the reason.
+  `vcenter_urls` and `vcenter_domains` are validated when the config loads.
+- **Tests**:
+  - unit: rules (method, path, action, traversal), gateway rule tables, read-only default,
+    sign-in domain checks, size cap (wiremock);
+  - mock end-to-end: read-only refusals (403 / 404); with `read_only = false`, power, resize
+    and create-VM through the wizard; audit lines.
+- **Still open**: Q2 (NSX / Operations sign-in), Q3 (VCF version). Not tested against a real VCF.
