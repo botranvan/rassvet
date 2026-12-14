@@ -3,6 +3,7 @@
 //! own handlers (`api.rs`, `gateway.rs`, …).
 
 pub mod capabilities;
+pub mod ext;
 pub mod rules;
 pub mod vcenter;
 pub mod vcf;

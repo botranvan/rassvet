@@ -4959,6 +4959,15 @@ const vi: Record<string, string> = {
   "No clusters.": "Không có cụm.",
   "vCenter hosts": "Máy chủ vCenter",
   "All types": "Tất cả loại",
+  "Supervisors": "Supervisor",
+  "vSphere Namespaces": "vSphere Namespace",
+  "vSphere clusters with Workload Management enabled (vSphere Kubernetes Service). Read-only.": "Các cụm vSphere đã bật Workload Management (vSphere Kubernetes Service). Chỉ xem.",
+  "supervisors": "supervisor",
+  "No Supervisor: Workload Management is not enabled on these vCenter Servers.": "Không có Supervisor: Workload Management chưa được bật trên các vCenter Server này.",
+  "Supervisor": "Supervisor",
+  "Namespaces of the Supervisors: where VKS clusters and vSphere Pods run. Read-only.": "Namespace của các Supervisor: nơi chạy cụm VKS và vSphere Pod. Chỉ xem.",
+  "No vSphere Namespaces.": "Không có vSphere Namespace.",
+  "vSphere Kubernetes Service": "vSphere Kubernetes Service",
 };
 
 export default vi;

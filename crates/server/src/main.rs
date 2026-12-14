@@ -56,7 +56,12 @@ async fn main() -> anyhow::Result<()> {
     let mut api = api::router();
     for ext in &st.extensions {
         let id = ext.manifest().id;
-        api = api.nest(&format!("/ext/{id}"), ext.router().with_state(()));
+        // VMware extensions may only GET the vCenter paths they declare.
+        let scope = rassvet_ext_api::vmware::VcenterScope(ext.vcenter_paths());
+        api = api.nest(
+            &format!("/ext/{id}"),
+            ext.router().layer(axum::Extension(scope)).with_state(()),
+        );
     }
     let api = api.layer(middleware::from_fn_with_state(
         st.clone(),

@@ -7,6 +7,7 @@
 //! A session can be signed in to several clouds at once (`POST /session/clouds` adds one);
 //! each request names its cloud, so switching clouds needs no new sign-in.
 
+use rassvet_ext_api::vmware::Target;
 use std::{collections::BTreeMap, sync::Arc};
 
 use axum::{
@@ -133,6 +134,20 @@ async fn session_layer_inner(
                         region: l.region.clone(),
                         interface: cloud.cfg.interface,
                     });
+                }
+                // vCenter / VCF: extensions that serve VMware clouds get a VMware session
+                // (`rassvet_ext_api::vmware::VmwareContext`), never credentials.
+                None if req.uri().path().starts_with("/ext/")
+                    && let Some(vs) = req
+                        .uri()
+                        .path()
+                        .strip_prefix("/ext/")
+                        .and_then(|p| p.split('/').next())
+                        .and_then(|id| {
+                            crate::platform::ext::session_for(&st, &sid, cloud, login, id)
+                        }) =>
+                {
+                    req.extensions_mut().insert(vs);
                 }
                 // vCenter, ESXi, VCF: no OpenStack API behind them. A clear answer instead of
                 // the 401 a missing context would give (the UI reads 401 as "signed out").
@@ -1025,15 +1040,25 @@ async fn nav_items(
     State(st): State<AppState>,
     ctx: Option<axum::Extension<RequestContext>>,
     platform: Option<axum::Extension<CloudPlatform>>,
+    selected: Option<axum::Extension<SelectedCloud>>,
 ) -> Result<Json<NavResponse>, ApiError> {
     let Some(axum::Extension(ctx)) = ctx else {
         // vCenter / ESXi / VCF: the overview (always in the menu) and the platform's pages.
         return match platform {
             Some(axum::Extension(CloudPlatform(p))) if p != Platform::Openstack => {
-                Ok(Json(NavResponse {
-                    items: nav::platform(p),
-                    extensions: vec![],
-                }))
+                let mut items = nav::platform(p);
+                let mut extensions = Vec::new();
+                if let (Some(kind), Some(axum::Extension(SelectedCloud(cloud_id)))) =
+                    (crate::platform::ext::vmware_platform(p), selected)
+                {
+                    for ext in st.extensions.iter().filter(|e| {
+                        e.target() == Target::Vmware && e.is_available_on_vmware(&cloud_id, kind)
+                    }) {
+                        extensions.push(ext.manifest());
+                        items.extend(ext.nav());
+                    }
+                }
+                Ok(Json(NavResponse { items, extensions }))
             }
             _ => Err(ApiError::new(StatusCode::UNAUTHORIZED, "not logged in")),
         };
@@ -1058,6 +1083,7 @@ async fn nav_items(
     for ext in st
         .extensions
         .iter()
+        .filter(|e| e.target() == Target::Openstack)
         .filter(|e| e.is_available_in(&ctx.cloud_id, catalog, region))
     {
         extensions.push(ext.manifest());

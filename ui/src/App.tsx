@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { ErrorNotice } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 import { loadExtensionRoutes, useExtensionRouteElements } from "@/extensions";
 import AppShell from "@/layout/AppShell";
 import { useNav, useSession } from "@/lib/session";
@@ -123,6 +124,8 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/clusters" element={<VsClusters />} />
           <Route path="vsphere/hosts" element={<VsHosts />} />
           <Route path="vsphere/resource-pools" element={<VsResourcePools />} />
+          {/* Extensions that serve VMware clouds (e.g. vks). */}
+          {extRoutes}
           {session.platform === "vcf" && (
             <>
               <Route path="vcf/domains" element={<VcfDomains />} />
@@ -136,7 +139,8 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
               <Route path="vcf/tasks" element={<VcfTasks />} />
             </>
           )}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Unknown paths go home, but only once extension routes are known (an /ext/ link must not be lost). */}
+          <Route path="*" element={nav.isSuccess && exts.isSuccess ? <Navigate to="/" replace /> : <p className="text-sm text-muted">{tr("Loading…")}</p>} />
         </Route>
       </Routes>
     );

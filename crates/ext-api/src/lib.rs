@@ -24,6 +24,7 @@ use rassvet_os_client::{Catalog, Interface, Token};
 use serde::Serialize;
 
 pub mod gateway;
+pub mod vmware;
 
 pub use axum;
 pub use rassvet_os_client as os;
@@ -91,6 +92,30 @@ pub trait Extension: Send + Sync + 'static {
     fn is_available_in(&self, cloud_id: &str, catalog: &Catalog, region: Option<&str>) -> bool {
         let _ = cloud_id;
         self.is_available(catalog, region)
+    }
+
+    /// Which clouds the extension serves. VMware extensions take [`vmware::VmwareContext`]
+    /// in their handlers instead of [`RequestContext`].
+    fn target(&self) -> vmware::Target {
+        vmware::Target::Openstack
+    }
+
+    /// VMware extensions: the vCenter REST paths (under `/api/`, e.g.
+    /// `vcenter/namespace-management/clusters`) their routes may GET; nothing else is reachable.
+    fn vcenter_paths(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// VMware extensions: a vCenter path whose answer says whether the feature is deployed
+    /// (a non-empty list: available; empty: not installed). Shown in capability discovery.
+    fn vcenter_probe(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// VMware extensions: whether to show in cloud `cloud_id` of `platform` (`vcenter` | `vcf`).
+    fn is_available_on_vmware(&self, cloud_id: &str, platform: &str) -> bool {
+        let _ = (cloud_id, platform);
+        self.target() == vmware::Target::Vmware
     }
 }
 

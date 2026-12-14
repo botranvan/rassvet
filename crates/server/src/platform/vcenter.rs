@@ -86,7 +86,7 @@ fn host_of(url: &str) -> String {
 }
 
 /// The vCenters of a login.
-fn list(cloud: &Cloud, login: &CloudLogin) -> Vec<VcenterInfo> {
+pub(crate) fn list(cloud: &Cloud, login: &CloudLogin) -> Vec<VcenterInfo> {
     match (&cloud.client, login) {
         (Client::Vsphere(c), CloudLogin::Vsphere(l)) if l.session.product == Product::Vcenter => {
             vec![VcenterInfo {
@@ -113,7 +113,11 @@ fn list(cloud: &Cloud, login: &CloudLogin) -> Vec<VcenterInfo> {
 }
 
 /// Client and session for vCenter `vc` of a login.
-fn target(cloud: &Cloud, login: &CloudLogin, vc: &str) -> Result<(Vsphere, Session), ApiError> {
+pub(crate) fn target(
+    cloud: &Cloud,
+    login: &CloudLogin,
+    vc: &str,
+) -> Result<(Vsphere, Session), ApiError> {
     match (&cloud.client, login) {
         (Client::Vsphere(c), CloudLogin::Vsphere(l))
             if vc == SINGLE && l.session.product == Product::Vcenter =>

@@ -10,12 +10,13 @@ name = "rassvet"
 path = "src/main.rs"
 
 [features]
-default = ["ext-octavia", "ext-magnum", "ext-designate", "ext-monitors"]
+default = ["ext-octavia", "ext-magnum", "ext-designate", "ext-monitors", "ext-vks"]
 # One feature per extension crate under extensions/.
 ext-octavia = ["dep:rassvet-ext-octavia"]
 ext-magnum = ["dep:rassvet-ext-magnum"]
 ext-designate = ["dep:rassvet-ext-designate"]
 ext-monitors = ["dep:rassvet-ext-monitors"]
+ext-vks = ["dep:rassvet-ext-vks"]
 
 [dependencies]
 anyhow.workspace = true
@@ -32,6 +33,7 @@ rassvet-ext-octavia = { workspace = true, optional = true }
 rassvet-ext-magnum = { workspace = true, optional = true }
 rassvet-ext-designate = { workspace = true, optional = true }
 rassvet-ext-monitors = { workspace = true, optional = true }
+rassvet-ext-vks = { workspace = true, optional = true }
 rassvet-os-client.workspace = true
 rassvet-vsphere-client.workspace = true
 rassvet-vcf-client.workspace = true

@@ -223,3 +223,27 @@ After every phase:
 - **Not done, because there is no verified client or connection:** NSX segments and gateways
   (needs an NSX Manager client and sign-in, Q2), vSAN health (vSAN Management API, not
   vCenter Automation REST), storage policies.
+
+### Phase 5 — VMware extensions (done, first extension: VKS)
+- **Contract** (`crates/ext-api/src/vmware.rs`, default methods on `Extension`, so existing
+  OpenStack extensions are unchanged):
+  - `target()`: `Target::Openstack` (default) or `Target::Vmware`. VMware extensions are shown
+    only on vCenter / VCF clouds, OpenStack ones only on OpenStack clouds.
+  - `vcenter_paths()`: the vCenter Automation API paths the extension may read. The server puts
+    them in a `VcenterScope` layer on the extension's router; `VmwareContext::vcenter_get`
+    answers 403 for any other path. GET only: no change action reaches vCenter from an extension.
+  - `vcenter_probe()`: the path whose answer says whether the feature is enabled on a vCenter
+    (404 → not enabled). Used by the Components card ("Enabled on n of m vCenter Servers").
+  - `VmwareContext` (extractor): `vcenters()`, `vcenter_get(vc, path)`, `vcenter_get_all(path)`.
+    The vCenter sessions and tokens stay in the server (`platform/ext.rs`); a 401 signs out.
+- **`extensions/vks`** (feature `ext-vks`, on by default): read-only pages
+  - Supervisors: `GET /api/vcenter/namespace-management/clusters`;
+  - vSphere Namespaces: `GET /api/vcenter/namespaces/instances`;
+  merged across vCenters, a vCenter without Workload Management (404) is skipped, other errors
+  are listed per vCenter.
+- The two endpoints are from the vSphere Automation REST API (7.0 U2+, `/api`). Tested only
+  against the mock; still to check against a real vCenter with Workload Management.
+- The platform catch-all route now waits for nav and extension routes before redirecting home.
+- **Not built:** NSX, HCX, VCF Operations, VCF Automation extensions (no verified client or SSO
+  flow, Q2); VKS cluster (TanzuKubernetesCluster) listing needs the Supervisor's Kubernetes API,
+  not vCenter.

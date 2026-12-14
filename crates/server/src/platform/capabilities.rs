@@ -156,7 +156,63 @@ async fn vsan(targets: &[(String, Vsphere, Session)]) -> Module {
     }
 }
 
-async fn vcenter_cloud(c: &Vsphere, s: &Session) -> Vec<Module> {
+/// Compiled-in VMware extensions available in this cloud, with their probe's answer: a
+/// non-empty list on any vCenter means deployed.
+async fn extension_modules(
+    st: &AppState,
+    cloud_id: &str,
+    kind: &str,
+    targets: &[(String, Vsphere, Session)],
+) -> Vec<Module> {
+    use rassvet_ext_api::vmware::Target;
+    let mut out = Vec::new();
+    for e in st
+        .extensions
+        .iter()
+        .filter(|e| e.target() == Target::Vmware && e.is_available_on_vmware(cloud_id, kind))
+    {
+        let m = e.manifest();
+        let Some(probe) = e.vcenter_probe() else {
+            out.push(Module::new(m.id, m.name, State::Ok, ""));
+            continue;
+        };
+        let (mut found, mut empty, mut failed) = (0, 0, None);
+        for (name, c, s) in targets {
+            match c
+                .get::<serde_json::Value>(s, &format!("/api/{probe}"))
+                .await
+            {
+                Ok(v) if v.as_array().is_some_and(|a| !a.is_empty()) => found += 1,
+                Ok(_) => empty += 1,
+                Err(e) => failed = Some((State::from_status(e.status()), format!("{name}: {e}"))),
+            }
+        }
+        out.push(match (found, empty, failed) {
+            (n, _, _) if n > 0 => Module::new(
+                m.id,
+                m.name,
+                State::Ok,
+                format!("Enabled on {n} of {} vCenter Servers", targets.len()),
+            ),
+            (_, 0, Some((state, e))) => Module::new(m.id, m.name, state, e),
+            (_, 0, None) => Module::new(
+                m.id,
+                m.name,
+                State::ConnectionFailed,
+                "No vCenter Server is signed in to.",
+            ),
+            _ => Module::new(
+                m.id,
+                m.name,
+                State::NotInstalled,
+                "Not enabled on the vCenter Servers.",
+            ),
+        });
+    }
+    out
+}
+
+async fn vcenter_cloud(st: &AppState, cloud_id: &str, c: &Vsphere, s: &Session) -> Vec<Module> {
     if s.product == Product::Esxi {
         let mut esxi = Module::new("esxi", "ESXi host", State::Ok, "");
         esxi.version = version_of(s);
@@ -178,7 +234,8 @@ async fn vcenter_cloud(c: &Vsphere, s: &Session) -> Vec<Module> {
     }
     let mut vc = Module::new("vcenter", "vCenter Server", State::Ok, "");
     vc.version = version_of(s);
-    let vsan = vsan(&[("vCenter".into(), c.clone(), s.clone())]).await;
+    let targets = [("vCenter".to_owned(), c.clone(), s.clone())];
+    let vsan = vsan(&targets).await;
     let mut out = vec![
         vc,
         vsan,
@@ -196,6 +253,7 @@ async fn vcenter_cloud(c: &Vsphere, s: &Session) -> Vec<Module> {
         ),
     ];
     out.extend(not_connected());
+    out.extend(extension_modules(st, cloud_id, "vcenter", &targets).await);
     out
 }
 
@@ -296,6 +354,7 @@ async fn vcf_cloud(
     };
     let mut out = vec![sddc, vc, vsan, nsx];
     out.extend(not_connected());
+    out.extend(extension_modules(st, cloud_id, "vcf", &targets).await);
     Ok(out)
 }
 
@@ -307,7 +366,9 @@ pub async fn capabilities(
 ) -> Result<Json<Capabilities>, ApiError> {
     let (sid, cloud_id, cloud, login) = resolve(&st, sid_ext, selected).await?;
     let result = match (&cloud.client, &login) {
-        (Client::Vsphere(c), CloudLogin::Vsphere(l)) => Ok(vcenter_cloud(c, &l.session).await),
+        (Client::Vsphere(c), CloudLogin::Vsphere(l)) => {
+            Ok(vcenter_cloud(&st, &cloud_id, c, &l.session).await)
+        }
         (Client::Vcf(c), CloudLogin::Vcf(l)) => {
             vcf_cloud(&cloud.http, &st, &sid, &cloud_id, c, l).await
         }

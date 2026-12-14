@@ -42,6 +42,7 @@ crates/server        rassvet binary: config, sessions, core API, embedded UI
 crates/server/src/platform  Sign-in, sign-out and overview of non-OpenStack clouds (vsphere.rs, vcf.rs)
 extensions/octavia   Reference extension: Rust crate + ui/ (React pages)
 extensions/magnum    Kubernetes clusters (Magnum): gateway, kubeconfig signing + ui/
+extensions/vks       VMware: Supervisors and vSphere Namespaces (VKS), read-only + ui/
 extensions/designate DNS zones (Designate): gateway, zone file import / export + ui/
 extensions/monitors  Monitors: dashboards from Prometheus; panels/default.yaml = built-in panels + ui/
 ui/                  Host UI (Vite + React); `@rassvet/sdk` is the API exposed to extension UIs
@@ -184,6 +185,11 @@ cargo test && cargo clippy --all-targets
    and register it in `crates/server/src/extensions.rs`.
 
 An extension is shown only when all its service types have endpoints in the user's current region.
+
+A VMware extension returns `Target::Vmware` from `target()`, lists the vCenter API paths it reads in
+`vcenter_paths()` and takes `rassvet_ext_api::vmware::VmwareContext` in its handlers (GET only, scoped to
+those paths; credentials stay on the server). `vcenter_probe()` names the path that shows whether the
+feature is enabled, for the Components card. See `extensions/vks`.
 
 ### Plugging into host features
 

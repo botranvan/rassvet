@@ -1,0 +1,11 @@
+[package]
+name = "rassvet-ext-vks"
+description = "rassvet extension: vSphere Supervisors and vSphere Namespaces (vSphere Kubernetes Service), read-only"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rassvet-ext-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
