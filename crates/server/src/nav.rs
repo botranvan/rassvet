@@ -147,7 +147,10 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
     let vsphere = || vec![
         item("Compute", "vs-vms", "Virtual machines", "/vsphere/vms", "monitor"),
         item("Compute", "vs-templates", "Templates", "/vsphere/templates", "disc-3"),
+        item("Compute", "vs-customization", "Customization specs", "/vsphere/customization-specs", "settings"),
+        item("Compute", "vs-tags", "Tags", "/vsphere/tags", "tags"),
         item("Storage", "vs-datastores", "Datastores", "/vsphere/datastores", "hard-drive"),
+        item("Storage", "vs-storage-policies", "Storage policies", "/vsphere/storage-policies", "shield-check"),
         item("Network", "vs-networks", "VM networks", "/vsphere/networks", "waypoints"),
     ];
     match p {

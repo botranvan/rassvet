@@ -223,6 +223,83 @@ export function useAllLibraryItems() {
   };
 }
 
+/** `GET vcenter/vm/{vm}/tools`. */
+export interface ToolsInfo {
+  run_state?: "NOT_RUNNING" | "RUNNING" | "EXECUTING_SCRIPTS" | string;
+  version_status?: "NOT_INSTALLED" | "CURRENT" | "UNMANAGED" | "TOO_OLD_UNSUPPORTED" | "SUPPORTED_OLD" | "SUPPORTED_NEW" | "TOO_NEW" | "BLACKLISTED" | string;
+  version?: string;
+  install_type?: string;
+  upgrade_policy?: string;
+}
+
+/** `GET vcenter/storage/policies` item. */
+export interface StoragePolicy {
+  policy: string;
+  name: string;
+  description?: string;
+}
+
+/** `GET vcenter/vm/{vm}/storage/policy`. */
+export interface VmStoragePolicy {
+  vm_home?: string;
+  disks?: Record<string, string>;
+}
+
+/** `GET vcenter/guest/customization-specs` item. */
+export interface CustomizationSpec {
+  name: string;
+  description?: string;
+  os_type?: "WINDOWS" | "LINUX" | string;
+  last_modified?: string;
+}
+
+export interface TagCategory {
+  id: string;
+  name: string;
+  description?: string;
+  cardinality?: "SINGLE" | "MULTIPLE";
+  associable_types?: string[];
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  category_id: string;
+  description?: string;
+}
+
+/** Tag categories and tags of one vCenter (`cis/tagging`: ids, then each item). */
+async function tagging(vc: string): Promise<{ categories: TagCategory[]; tags: Tag[] }> {
+  const [cids, tids] = await Promise.all([vs.get<string[]>(vc, "cis/tagging/category"), vs.get<string[]>(vc, "cis/tagging/tag")]);
+  const [categories, tags] = await Promise.all([
+    Promise.all(cids.map((id) => vs.get<TagCategory>(vc, `cis/tagging/category/${encodeURIComponent(id)}`))),
+    Promise.all(tids.map((id) => vs.get<Tag>(vc, `cis/tagging/tag/${encodeURIComponent(id)}`))),
+  ]);
+  return { categories, tags };
+}
+
+export function useTagging(vc?: string) {
+  return useQuery({ queryKey: ["vsphere", vc, "tagging"], queryFn: () => tagging(vc!), enabled: !!vc });
+}
+
+/** Tags and categories of every connected vCenter. */
+export function useAllTagging() {
+  const vcs = useVcenters();
+  const connected = (vcs.data ?? []).filter((v) => v.connected);
+  const results = useQueries({ queries: connected.map((v) => ({ queryKey: ["vsphere", v.id, "tagging"], queryFn: () => tagging(v.id) })) });
+  const done = !!vcs.data && results.every((r) => !r.isPending);
+  return {
+    categories: done ? results.flatMap((r, i) => (r.data?.categories ?? []).map((x) => ({ ...x, vc: connected[i].id }))) : undefined,
+    tags: done ? results.flatMap((r, i) => (r.data?.tags ?? []).map((x) => ({ ...x, vc: connected[i].id }))) : undefined,
+    error: results.find((r) => r.error)?.error ?? vcs.error,
+    fetching: results.some((r) => r.isFetching),
+    refetch: () => results.forEach((r) => r.refetch()),
+    vcenters: vcs.data,
+    connected,
+    many: vcs.many,
+  };
+}
+
 // ------------------------------------------------------------------ Helpers
 
 export function powerTone(p: PowerState | undefined): Status {

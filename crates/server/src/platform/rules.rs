@@ -11,6 +11,8 @@ pub struct Rule {
     pub method: Method,
     pub path: &'static str,
     pub actions: &'static [&'static str],
+    /// A POST that only reads (vCenter list calls with a body): not audited.
+    pub reads: bool,
 }
 
 impl Rule {
@@ -19,6 +21,7 @@ impl Rule {
             method: Method::GET,
             path,
             actions: &[],
+            reads: false,
         }
     }
     pub const fn post(path: &'static str) -> Self {
@@ -26,6 +29,7 @@ impl Rule {
             method: Method::POST,
             path,
             actions: &[],
+            reads: false,
         }
     }
     pub const fn patch(path: &'static str) -> Self {
@@ -33,6 +37,7 @@ impl Rule {
             method: Method::PATCH,
             path,
             actions: &[],
+            reads: false,
         }
     }
     pub const fn delete(path: &'static str) -> Self {
@@ -40,10 +45,16 @@ impl Rule {
             method: Method::DELETE,
             path,
             actions: &[],
+            reads: false,
         }
     }
     pub const fn with_actions(mut self, actions: &'static [&'static str]) -> Self {
         self.actions = actions;
+        self
+    }
+    /// Marks a non-GET call that changes nothing (e.g. `?action=list-attached-tags`).
+    pub const fn reads_only(mut self) -> Self {
+        self.reads = true;
         self
     }
 }
@@ -98,7 +109,7 @@ pub fn check(
     shown: &str,
 ) -> Result<Kind, ApiError> {
     let acts = actions(query);
-    let ok = rules.iter().any(|r| {
+    let rule = rules.iter().find(|r| {
         r.method == *method
             && path_matches(r.path, path)
             && match acts.as_slice() {
@@ -107,13 +118,13 @@ pub fn check(
                 _ => false,
             }
     });
-    if !ok {
+    let Some(rule) = rule else {
         return Err(ApiError::new(
             StatusCode::NOT_FOUND,
             format!("{method} {shown} is not available through Rassvet"),
         ));
-    }
-    Ok(if *method == Method::GET {
+    };
+    Ok(if *method == Method::GET || rule.reads {
         Kind::Read
     } else {
         Kind::Change

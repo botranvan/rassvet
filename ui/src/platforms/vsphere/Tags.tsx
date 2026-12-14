@@ -1,0 +1,208 @@
+/**
+ * vSphere tags and tag categories (vSphere Automation `cis/tagging`), across the vCenters:
+ * create and delete. Tags are attached to virtual machines from the VM page.
+ */
+import { useState } from "react";
+import { type Column, DataTable } from "@/components/DataTable";
+import { Picker } from "@/components/Picker";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Tabs } from "@/components/ui";
+import { tr } from "@/lib/i18n";
+import { PlatformAction } from "../vcf/common";
+import { type At, type Tag, type TagCategory, useAllTagging, useTagging, vs } from "./api";
+
+const enc = encodeURIComponent;
+type Tab = "tags" | "categories";
+
+export default function Tags() {
+  const t = useAllTagging();
+  const [tab, setTab] = useState<Tab>("tags");
+  const [creating, setCreating] = useState<Tab | null>(null);
+  const [deleting, setDeleting] = useState<{ kind: Tab; vc: string; id: string; name: string } | null>(null);
+  const label = (vc: string) => t.vcenters?.find((v) => v.id === vc)?.label ?? vc;
+  const catName = (vc: string, id: string) => t.categories?.find((c) => c.vc === vc && c.id === id)?.name ?? id;
+  const domain = <T extends { vc: string }>(): Column<T>[] =>
+    t.many ? [{ key: "domain", header: tr("Workload domain"), hideBelow: "md", cell: (r: T) => label(r.vc), value: (r: T) => label(r.vc) }] : [];
+
+  const tagColumns: Column<At<Tag>>[] = [
+    { key: "name", header: tr("Tag"), cell: (x) => <span className="truncate font-medium">{x.name}</span>, value: (x) => x.name },
+    { key: "category", header: tr("Category"), width: "12rem", cell: (x) => <Badge>{catName(x.vc, x.category_id)}</Badge>, value: (x) => catName(x.vc, x.category_id) },
+    ...domain<At<Tag>>(),
+    { key: "desc", header: tr("Description"), hideBelow: "lg", cell: (x) => x.description || "—", value: (x) => x.description },
+  ];
+  const catColumns: Column<At<TagCategory>>[] = [
+    { key: "name", header: tr("Category"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
+    { key: "card", header: tr("Tags per object"), width: "10rem", cell: (c) => (c.cardinality === "SINGLE" ? tr("One") : tr("Many")), value: (c) => c.cardinality },
+    {
+      key: "types",
+      header: tr("Applies to"),
+      width: "12rem",
+      hideBelow: "md",
+      cell: (c) => (c.associable_types?.length ? c.associable_types.join(", ") : tr("All objects")),
+      value: (c) => c.associable_types?.join(","),
+    },
+    { key: "tags", header: tr("Tags"), width: "6rem", cell: (c) => t.tags?.filter((x) => x.vc === c.vc && x.category_id === c.id).length ?? 0, value: (c) => t.tags?.filter((x) => x.vc === c.vc && x.category_id === c.id).length },
+    ...domain<At<TagCategory>>(),
+  ];
+  return (
+    <>
+      <PageHeader
+        title={tr("Tags")}
+        description={tr("vSphere tags label virtual machines (owner, environment, backup policy…). Each tag belongs to a category.")}
+        actions={
+          <>
+            <Button onClick={() => setCreating("categories")}>
+              <Icon name="plus" />
+              {tr("Create category")}
+            </Button>
+            <Button variant="primary" onClick={() => setCreating("tags")} disabled={!t.categories?.length}>
+              <Icon name="plus" />
+              {tr("Create tag")}
+            </Button>
+          </>
+        }
+      />
+      <ErrorNotice error={t.error} className="mb-4" />
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        className="mb-5"
+        tabs={[
+          { id: "tags", label: tr("Tags ({n})", { n: t.tags?.length ?? 0 }) },
+          { id: "categories", label: tr("Categories ({n})", { n: t.categories?.length ?? 0 }) },
+        ]}
+      />
+      {tab === "tags" ? (
+        <DataTable
+          rows={t.tags}
+          columns={tagColumns}
+          rowKey={(x) => `${x.vc}/${x.id}`}
+          loading={!t.tags}
+          tableId="vs-tags"
+          noun={tr("tags")}
+          rowLabel={(x) => x.name}
+          empty={tr("No tags.")}
+          onRefresh={t.refetch}
+          refreshing={t.fetching}
+          rowActions={(x) => [{ label: tr("Delete tag"), icon: "trash", danger: true, onSelect: () => setDeleting({ kind: "tags", vc: x.vc, id: x.id, name: x.name }) }]}
+        />
+      ) : (
+        <DataTable
+          rows={t.categories}
+          columns={catColumns}
+          rowKey={(c) => `${c.vc}/${c.id}`}
+          loading={!t.categories}
+          tableId="vs-tag-categories"
+          noun={tr("categories")}
+          rowLabel={(c) => c.name}
+          empty={tr("No categories.")}
+          onRefresh={t.refetch}
+          refreshing={t.fetching}
+          rowActions={(c) => [{ label: tr("Delete category"), icon: "trash", danger: true, onSelect: () => setDeleting({ kind: "categories", vc: c.vc, id: c.id, name: c.name }) }]}
+        />
+      )}
+      {creating === "categories" && <CreateCategory vcs={t.connected} onClose={() => setCreating(null)} />}
+      {creating === "tags" && <CreateTag vcs={t.connected} onClose={() => setCreating(null)} />}
+      {deleting && (
+        <PlatformAction
+          scope="vsphere"
+          danger
+          onClose={() => setDeleting(null)}
+          title={tr("Delete {name}?", { name: deleting.name })}
+          submitLabel={deleting.kind === "tags" ? tr("Delete tag") : tr("Delete category")}
+          done={tr("{name} deleted", { name: deleting.name })}
+          run={() => vs.del(deleting.vc, `cis/tagging/${deleting.kind === "tags" ? "tag" : "category"}/${enc(deleting.id)}`)}
+        >
+          <p className="text-sm">
+            {deleting.kind === "tags"
+              ? tr("The tag is removed from every object it is attached to.")
+              : tr("Its tags are deleted with it and removed from every object they are attached to.")}
+          </p>
+        </PlatformAction>
+      )}
+    </>
+  );
+}
+
+function VcField({ vcs, value, onChange }: { vcs: { id: string; label: string }[]; value: string; onChange: (v: string) => void }) {
+  if (vcs.length < 2) return null;
+  return <Field label={tr("Workload domain")}>{(id) => <Picker id={id} value={value} onChange={onChange} options={vcs.map((v) => ({ value: v.id, label: v.label }))} />}</Field>;
+}
+
+const TYPES = [
+  { value: "", label: tr("All objects") },
+  { value: "VirtualMachine", label: tr("Virtual machines") },
+];
+
+function CreateCategory({ vcs, onClose }: { vcs: { id: string; label: string }[]; onClose: () => void }) {
+  const [vcPick, setVc] = useState("");
+  const vc = vcPick || vcs[0]?.id || "";
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [single, setSingle] = useState("MULTIPLE");
+  const [types, setTypes] = useState("");
+  const valid = !!vc && name.trim().length > 0 && name.trim().length <= 80;
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={onClose}
+      title={tr("Create category")}
+      submitLabel={tr("Create category")}
+      done={tr("{name} created", { name: name.trim() })}
+      canSubmit={valid}
+      run={() =>
+        vs.post<string>(vc, "cis/tagging/category", { name: name.trim(), description, cardinality: single, associable_types: types ? [types] : [] })
+      }
+    >
+      <div className="space-y-4">
+        <VcField vcs={vcs} value={vc} onChange={setVc} />
+        <Field label={tr("Name")}>{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />}</Field>
+        <Field label={tr("Tags per object")}>
+          {(id) => (
+            <Picker
+              id={id}
+              value={single}
+              onChange={setSingle}
+              options={[
+                { value: "MULTIPLE", label: tr("Many"), description: tr("An object can have several tags of this category") },
+                { value: "SINGLE", label: tr("One"), description: tr("An object has at most one tag of this category") },
+              ]}
+            />
+          )}
+        </Field>
+        <Field label={tr("Applies to")}>{(id) => <Picker id={id} value={types} onChange={setTypes} options={TYPES} />}</Field>
+        <Field label={tr("Description")}>{(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1024} />}</Field>
+      </div>
+    </PlatformAction>
+  );
+}
+
+function CreateTag({ vcs, onClose }: { vcs: { id: string; label: string }[]; onClose: () => void }) {
+  const [vcPick, setVc] = useState("");
+  const vc = vcPick || vcs[0]?.id || "";
+  const t = useTagging(vc || undefined);
+  const [catPick, setCat] = useState("");
+  const cat = catPick || t.data?.categories[0]?.id || "";
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const valid = !!vc && !!cat && name.trim().length > 0 && name.trim().length <= 80;
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={onClose}
+      title={tr("Create tag")}
+      submitLabel={tr("Create tag")}
+      done={tr("{name} created", { name: name.trim() })}
+      canSubmit={valid}
+      run={() => vs.post<string>(vc, "cis/tagging/tag", { name: name.trim(), description, category_id: cat })}
+    >
+      <div className="space-y-4">
+        <VcField vcs={vcs} value={vc} onChange={(v) => (setVc(v), setCat(""))} />
+        <Field label={tr("Category")} hint={t.data && !t.data.categories.length ? tr("This vCenter Server has no category yet.") : undefined}>
+          {(id) => <Picker id={id} value={cat} onChange={setCat} loading={t.isPending} options={(t.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name, icon: "tags" }))} />}
+        </Field>
+        <Field label={tr("Name")}>{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />}</Field>
+        <Field label={tr("Description")}>{(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1024} />}</Field>
+      </div>
+    </PlatformAction>
+  );
+}

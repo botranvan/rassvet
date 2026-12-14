@@ -1,36 +1,89 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ActionMenu, type MenuEntry } from "@/components/Menu";
-import { Badge, Button, Card, Detail, ErrorNotice, Icon, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Detail,
+  ErrorNotice,
+  Icon,
+  Mono,
+  PageHeader,
+  StatusDot,
+  Tabs,
+} from "@/components/ui";
 import { tr } from "@/lib/i18n";
-import { type GuestIdentity, type VmInfo, bytes, guestLabel, mib, powerLabel, powerTone, useVcenters, useVs, useVsInvalidate } from "./api";
+import {
+  type GuestIdentity,
+  type VmInfo,
+  bytes,
+  guestLabel,
+  mib,
+  powerLabel,
+  powerTone,
+  useVcenters,
+  useVs,
+  useVsInvalidate,
+} from "./api";
 import { useVmActions } from "./vmActions";
-import { AddDiskDialog, DeviceDialog, type DeviceOp, IsoDialog, NicDialog } from "./vmManage";
+import {
+  AddDiskDialog,
+  DeviceDialog,
+  type DeviceOp,
+  HardwareUpgradeDialog,
+  IsoDialog,
+  NicDialog,
+  StoragePolicyCard,
+  TagsCard,
+  ToolsCard,
+} from "./vmManage";
 
 type Tab = "overview" | "disks" | "nics" | "cdroms";
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
   const navigate = useNavigate();
-  const info = useVs<VmInfo>(vc, `vcenter/vm/${encodeURIComponent(vm)}`, { refetchInterval: 15_000 });
+  const info = useVs<VmInfo>(vc, `vcenter/vm/${encodeURIComponent(vm)}`, {
+    refetchInterval: 15_000,
+  });
   const on = info.data?.power_state === "POWERED_ON";
   // Needs VMware Tools in the guest; vCenter answers an error otherwise (not worth a retry).
-  const guest = useVs<GuestIdentity>(on ? vc : undefined, `vcenter/vm/${encodeURIComponent(vm)}/guest/identity`, { retry: false, refetchInterval: 30_000 });
+  const guest = useVs<GuestIdentity>(
+    on ? vc : undefined,
+    `vcenter/vm/${encodeURIComponent(vm)}/guest/identity`,
+    { retry: false, refetchInterval: 30_000 },
+  );
   const vcs = useVcenters();
   const invalidate = useVsInvalidate();
   const actions = useVmActions(() => navigate("/vsphere/vms"));
   const [tab, setTab] = useState<Tab>("overview");
-  const [hw, setHw] = useState<{ kind: "disk" | "nic" | "iso" } | { kind: "network"; nic: string; current?: string } | { kind: "device"; op: DeviceOp } | null>(null);
+  const [hw, setHw] = useState<
+    | { kind: "disk" | "nic" | "iso" | "upgrade" }
+    | { kind: "network"; nic: string; current?: string }
+    | { kind: "device"; op: DeviceOp }
+    | null
+  >(null);
   const v = info.data;
   const where = vcs.data?.find((x) => x.id === vc);
-  const ref = v && { vc, vm, name: v.name, power_state: v.power_state, cpu_count: v.cpu?.count, memory_size_MiB: v.memory?.size_MiB };
+  const ref = v && {
+    vc,
+    vm,
+    name: v.name,
+    power_state: v.power_state,
+    cpu_count: v.cpu?.count,
+    memory_size_MiB: v.memory?.size_MiB,
+  };
   const disks = Object.entries(v?.disks ?? {});
   const nics = Object.entries(v?.nics ?? {});
   const cdroms = Object.entries(v?.cdroms ?? {});
 
   return (
     <>
-      <Link to="/vsphere/vms" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+      <Link
+        to="/vsphere/vms"
+        className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"
+      >
         <Icon name="arrow-left" className="size-3.5" />
         {tr("Virtual machines")}
       </Link>
@@ -39,9 +92,14 @@ export default function VmDetail() {
         description={
           v && (
             <span className="inline-flex flex-wrap items-center gap-2">
-              <StatusDot status={powerTone(v.power_state)} label={powerLabel(v.power_state)} />
+              <StatusDot
+                status={powerTone(v.power_state)}
+                label={powerLabel(v.power_state)}
+              />
               <span>
-                · {guestLabel(v.guest_OS)} · {tr("{n} vCPUs", { n: v.cpu?.count ?? "—" })} · {mib(v.memory?.size_MiB)}
+                · {guestLabel(v.guest_OS)} ·{" "}
+                {tr("{n} vCPUs", { n: v.cpu?.count ?? "—" })} ·{" "}
+                {mib(v.memory?.size_MiB)}
                 {where && vcs.many ? ` · ${where.label}` : ""}
               </span>
             </span>
@@ -54,7 +112,21 @@ export default function VmDetail() {
                 <Icon name="monitor" />
                 {tr("Remote console")}
               </Button>
-              <ActionMenu variant="button" items={() => actions.menu(ref, invalidate)} />
+              <ActionMenu
+                variant="button"
+                items={() => [
+                  ...actions.menu(ref, invalidate),
+                  "-",
+                  {
+                    label: tr("Upgrade compatibility"),
+                    icon: "arrow-up",
+                    disabled:
+                      v?.power_state !== "POWERED_OFF" &&
+                      tr("Power off the virtual machine first"),
+                    onSelect: () => setHw({ kind: "upgrade" }),
+                  },
+                ]}
+              />
             </>
           )
         }
@@ -70,76 +142,150 @@ export default function VmDetail() {
             tabs={[
               { id: "overview", label: tr("Overview") },
               { id: "disks", label: tr("Disks ({n})", { n: disks.length }) },
-              { id: "nics", label: tr("Network adapters ({n})", { n: nics.length }) },
-              { id: "cdroms", label: tr("CD/DVD drives ({n})", { n: cdroms.length }) },
+              {
+                id: "nics",
+                label: tr("Network adapters ({n})", { n: nics.length }),
+              },
+              {
+                id: "cdroms",
+                label: tr("CD/DVD drives ({n})", { n: cdroms.length }),
+              },
             ]}
           />
           {tab === "overview" && (
             <section className="grid items-start gap-6 lg:grid-cols-2">
-              <Card title={tr("Details")}>
-                <dl>
-                  <Detail label={tr("Name")}>{v.name}</Detail>
-                  <Detail label={tr("ID")}>
-                    <Mono>{vm}</Mono>
-                  </Detail>
-                  <Detail label={tr("Guest OS")}>{guestLabel(v.guest_OS)}</Detail>
-                  <Detail label={tr("Firmware")}>{v.boot?.type ?? "—"}</Detail>
-                  <Detail label={tr("Hardware version")}>{v.hardware?.version?.replace("VMX_", "") ?? "—"}</Detail>
-                  <Detail label={tr("Instance UUID")}>
-                    <Mono>{v.identity?.instance_uuid ?? "—"}</Mono>
-                  </Detail>
-                  <Detail label={tr("vCenter Server")}>{where?.fqdn ?? vc}</Detail>
-                </dl>
-              </Card>
+              <div className="space-y-6">
+                <Card title={tr("Details")}>
+                  <dl>
+                    <Detail label={tr("Name")}>{v.name}</Detail>
+                    <Detail label={tr("ID")}>
+                      <Mono>{vm}</Mono>
+                    </Detail>
+                    <Detail label={tr("Guest OS")}>
+                      {guestLabel(v.guest_OS)}
+                    </Detail>
+                    <Detail label={tr("Firmware")}>
+                      {v.boot?.type ?? "—"}
+                    </Detail>
+                    <Detail label={tr("Hardware version")}>
+                      {v.hardware?.version?.replace("VMX_", "") ?? "—"}
+                    </Detail>
+                    <Detail label={tr("Instance UUID")}>
+                      <Mono>{v.identity?.instance_uuid ?? "—"}</Mono>
+                    </Detail>
+                    <Detail label={tr("vCenter Server")}>
+                      {where?.fqdn ?? vc}
+                    </Detail>
+                  </dl>
+                </Card>
+                {ref && <ToolsCard vm={ref} on={on} />}
+                {ref && <StoragePolicyCard vm={ref} diskLabels={Object.fromEntries(disks.map(([k, d]) => [k, d.label]))} />}
+              </div>
               <div className="space-y-6">
                 <Card title={tr("Guest")}>
                   {!on ? (
-                    <p className="text-sm text-muted">{tr("Shown while the virtual machine is powered on.")}</p>
+                    <p className="text-sm text-muted">
+                      {tr("Shown while the virtual machine is powered on.")}
+                    </p>
                   ) : guest.data ? (
                     <dl>
-                      <Detail label={tr("Host name")}>{guest.data.host_name ?? "—"}</Detail>
+                      <Detail label={tr("Host name")}>
+                        {guest.data.host_name ?? "—"}
+                      </Detail>
                       <Detail label={tr("IP address")}>
                         <Mono>{guest.data.ip_address ?? "—"}</Mono>
                       </Detail>
-                      <Detail label={tr("Operating system")}>{guest.data.full_name?.default_message ?? guest.data.family ?? "—"}</Detail>
+                      <Detail label={tr("Operating system")}>
+                        {guest.data.full_name?.default_message ??
+                          guest.data.family ??
+                          "—"}
+                      </Detail>
                     </dl>
                   ) : (
-                    <p className="text-sm text-muted">{guest.isPending ? tr("Loading…") : tr("Not reported: VMware Tools isn't running in the guest.")}</p>
+                    <p className="text-sm text-muted">
+                      {guest.isPending
+                        ? tr("Loading…")
+                        : tr(
+                            "Not reported: VMware Tools isn't running in the guest.",
+                          )}
+                    </p>
                   )}
                 </Card>
                 <Card title={tr("Hardware")}>
                   <dl>
                     <Detail label={tr("vCPUs")}>
                       {v.cpu?.count ?? "—"}
-                      {v.cpu?.cores_per_socket && v.cpu.cores_per_socket > 1 ? <span className="text-muted"> · {tr("{n} cores per socket", { n: v.cpu.cores_per_socket })}</span> : null}
+                      {v.cpu?.cores_per_socket && v.cpu.cores_per_socket > 1 ? (
+                        <span className="text-muted">
+                          {" "}
+                          ·{" "}
+                          {tr("{n} cores per socket", {
+                            n: v.cpu.cores_per_socket,
+                          })}
+                        </span>
+                      ) : null}
                     </Detail>
-                    <Detail label={tr("Memory")}>{mib(v.memory?.size_MiB)}</Detail>
+                    <Detail label={tr("Memory")}>
+                      {mib(v.memory?.size_MiB)}
+                    </Detail>
                     <Detail label={tr("Hot add")}>
-                      {[v.cpu?.hot_add_enabled && tr("CPU"), v.memory?.hot_add_enabled && tr("memory")].filter(Boolean).join(", ") || tr("Off")}
+                      {[
+                        v.cpu?.hot_add_enabled && tr("CPU"),
+                        v.memory?.hot_add_enabled && tr("memory"),
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || tr("Off")}
                     </Detail>
-                    <Detail label={tr("Disks")}>{bytes(disks.reduce((a, [, d]) => a + (d.capacity ?? 0), 0))}</Detail>
+                    <Detail label={tr("Disks")}>
+                      {bytes(
+                        disks.reduce((a, [, d]) => a + (d.capacity ?? 0), 0),
+                      )}
+                    </Detail>
                   </dl>
                 </Card>
+                {ref && <TagsCard vm={ref} />}
               </div>
             </section>
           )}
           {tab === "disks" && (
             <List
               empty={tr("No disks.")}
-              add={{ label: tr("Add disk"), onClick: () => setHw({ kind: "disk" }) }}
+              add={{
+                label: tr("Add disk"),
+                onClick: () => setHw({ kind: "disk" }),
+              }}
               rows={disks.map(([k, d]) => ({
                 key: k,
                 title: d.label ?? k,
                 meta: [d.type, bytes(d.capacity)],
                 detail: d.backing?.vmdk_file,
-                menu: [{ label: tr("Remove disk"), icon: "trash", danger: true, onSelect: () => setHw({ kind: "device", op: { op: "remove", kind: "disk", id: k, label: d.label ?? k } }) }],
+                menu: [
+                  {
+                    label: tr("Remove disk"),
+                    icon: "trash",
+                    danger: true,
+                    onSelect: () =>
+                      setHw({
+                        kind: "device",
+                        op: {
+                          op: "remove",
+                          kind: "disk",
+                          id: k,
+                          label: d.label ?? k,
+                        },
+                      }),
+                  },
+                ],
               }))}
             />
           )}
           {tab === "nics" && (
             <List
               empty={tr("No network adapters.")}
-              add={{ label: tr("Add network adapter"), onClick: () => setHw({ kind: "nic" }) }}
+              add={{
+                label: tr("Add network adapter"),
+                onClick: () => setHw({ kind: "nic" }),
+              }}
               rows={nics.map(([k, n]) => {
                 const label = n.label ?? k;
                 const connected = n.state === "CONNECTED";
@@ -150,10 +296,41 @@ export default function VmDetail() {
                   detail: n.mac_address,
                   badge: connected ? tr("Connected") : tr("Disconnected"),
                   menu: [
-                    { label: tr("Change network"), icon: "network", onSelect: () => setHw({ kind: "network", nic: k, current: n.backing?.network }) },
-                    on && { label: connected ? tr("Disconnect") : tr("Connect"), icon: connected ? "unplug" : "plug", onSelect: () => setHw({ kind: "device", op: { op: connected ? "disconnect" : "connect", kind: "ethernet", id: k, label } }) },
+                    {
+                      label: tr("Change network"),
+                      icon: "network",
+                      onSelect: () =>
+                        setHw({
+                          kind: "network",
+                          nic: k,
+                          current: n.backing?.network,
+                        }),
+                    },
+                    on && {
+                      label: connected ? tr("Disconnect") : tr("Connect"),
+                      icon: connected ? "unplug" : "plug",
+                      onSelect: () =>
+                        setHw({
+                          kind: "device",
+                          op: {
+                            op: connected ? "disconnect" : "connect",
+                            kind: "ethernet",
+                            id: k,
+                            label,
+                          },
+                        }),
+                    },
                     "-",
-                    { label: tr("Remove network adapter"), icon: "trash", danger: true, onSelect: () => setHw({ kind: "device", op: { op: "remove", kind: "ethernet", id: k, label } }) },
+                    {
+                      label: tr("Remove network adapter"),
+                      icon: "trash",
+                      danger: true,
+                      onSelect: () =>
+                        setHw({
+                          kind: "device",
+                          op: { op: "remove", kind: "ethernet", id: k, label },
+                        }),
+                    },
                   ],
                 };
               })}
@@ -162,7 +339,10 @@ export default function VmDetail() {
           {tab === "cdroms" && (
             <List
               empty={tr("No CD/DVD drives.")}
-              add={{ label: tr("Mount ISO image"), onClick: () => setHw({ kind: "iso" }) }}
+              add={{
+                label: tr("Mount ISO image"),
+                onClick: () => setHw({ kind: "iso" }),
+              }}
               rows={cdroms.map(([k, c]) => {
                 const label = c.label ?? k;
                 const connected = c.state === "CONNECTED";
@@ -173,9 +353,31 @@ export default function VmDetail() {
                   detail: c.backing?.iso_file,
                   badge: connected ? tr("Connected") : tr("Disconnected"),
                   menu: [
-                    on && { label: connected ? tr("Disconnect") : tr("Connect"), icon: connected ? "unplug" : "plug", onSelect: () => setHw({ kind: "device", op: { op: connected ? "disconnect" : "connect", kind: "cdrom", id: k, label } }) },
+                    on && {
+                      label: connected ? tr("Disconnect") : tr("Connect"),
+                      icon: connected ? "unplug" : "plug",
+                      onSelect: () =>
+                        setHw({
+                          kind: "device",
+                          op: {
+                            op: connected ? "disconnect" : "connect",
+                            kind: "cdrom",
+                            id: k,
+                            label,
+                          },
+                        }),
+                    },
                     on && "-",
-                    { label: tr("Remove CD/DVD drive"), icon: "trash", danger: true, onSelect: () => setHw({ kind: "device", op: { op: "remove", kind: "cdrom", id: k, label } }) },
+                    {
+                      label: tr("Remove CD/DVD drive"),
+                      icon: "trash",
+                      danger: true,
+                      onSelect: () =>
+                        setHw({
+                          kind: "device",
+                          op: { op: "remove", kind: "cdrom", id: k, label },
+                        }),
+                    },
                   ],
                 };
               })}
@@ -184,11 +386,33 @@ export default function VmDetail() {
         </>
       )}
       {actions.dialogs}
-      {ref && hw?.kind === "disk" && <AddDiskDialog vm={ref} onClose={() => setHw(null)} />}
-      {ref && hw?.kind === "nic" && <NicDialog vm={ref} onClose={() => setHw(null)} />}
-      {ref && hw?.kind === "network" && <NicDialog vm={ref} nic={hw.nic} current={hw.current} onClose={() => setHw(null)} />}
-      {ref && hw?.kind === "iso" && <IsoDialog vm={ref} onClose={() => setHw(null)} />}
-      {ref && hw?.kind === "device" && <DeviceDialog vm={ref} op={hw.op} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "disk" && (
+        <AddDiskDialog vm={ref} onClose={() => setHw(null)} />
+      )}
+      {ref && hw?.kind === "nic" && (
+        <NicDialog vm={ref} onClose={() => setHw(null)} />
+      )}
+      {ref && hw?.kind === "network" && (
+        <NicDialog
+          vm={ref}
+          nic={hw.nic}
+          current={hw.current}
+          onClose={() => setHw(null)}
+        />
+      )}
+      {ref && hw?.kind === "iso" && (
+        <IsoDialog vm={ref} onClose={() => setHw(null)} />
+      )}
+      {ref && hw?.kind === "upgrade" && (
+        <HardwareUpgradeDialog
+          vm={ref}
+          version={v?.hardware?.version}
+          onClose={() => setHw(null)}
+        />
+      )}
+      {ref && hw?.kind === "device" && (
+        <DeviceDialog vm={ref} op={hw.op} onClose={() => setHw(null)} />
+      )}
     </>
   );
 }
@@ -198,7 +422,14 @@ function List({
   empty,
   add,
 }: {
-  rows: { key: string; title: string; meta: (string | undefined)[]; detail?: string; badge?: string; menu?: MenuEntry[] }[];
+  rows: {
+    key: string;
+    title: string;
+    meta: (string | undefined)[];
+    detail?: string;
+    badge?: string;
+    menu?: MenuEntry[];
+  }[];
   empty: string;
   add?: { label: string; onClick: () => void };
 }) {
@@ -221,11 +452,22 @@ function List({
           {rows.map((r) => (
             <li key={r.key} className="flex items-center gap-4 px-5 py-3">
               <span className="w-36 shrink-0 font-medium">{r.title}</span>
-              <span className="w-64 shrink-0 truncate text-muted">{r.meta.filter(Boolean).join(" · ")}</span>
-              <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-muted" title={r.detail}>
+              <span className="w-64 shrink-0 truncate text-muted">
+                {r.meta.filter(Boolean).join(" · ")}
+              </span>
+              <span
+                className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-muted"
+                title={r.detail}
+              >
                 {r.detail}
               </span>
-              {r.badge && <Badge tone={r.badge === tr("Connected") ? "accent" : "neutral"}>{r.badge}</Badge>}
+              {r.badge && (
+                <Badge
+                  tone={r.badge === tr("Connected") ? "accent" : "neutral"}
+                >
+                  {r.badge}
+                </Badge>
+              )}
               {r.menu && <ActionMenu items={() => r.menu!} />}
             </li>
           ))}

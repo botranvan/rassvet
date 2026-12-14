@@ -274,3 +274,24 @@ After every phase:
   snapshots, folder / cluster / datastore / port group creation (vim25 or NSX only).
 - Tested against the mock vCenter (every action above went through the gateway and was
   audited); still to check against a real vCenter.
+
+### Phase 7 — tags, VMware Tools, storage policies, guest customization
+- New vCenter gateway `RULES` (vSphere Automation REST, 7.0 U2+ `/api`):
+  - **Tags:** `GET cis/tagging/category[/{id}]`, `GET cis/tagging/tag[/{id}]`,
+    `POST` / `DELETE` of both, `POST cis/tagging/tag-association/{tag}?action=attach|detach`,
+    and `POST cis/tagging/tag-association?action=list-attached-tags` — a POST that only
+    reads: `Rule::reads_only()` keeps it out of the audit log.
+  - **VMware Tools:** `GET vcenter/vm/{vm}/tools`, `POST .../tools?action=upgrade`.
+  - **Compatibility:** `POST vcenter/vm/{vm}/hardware?action=upgrade` (VM powered off).
+  - **Storage policies:** `GET vcenter/storage/policies`, `GET` / `PATCH
+    vcenter/vm/{vm}/storage/policy` (VM home and disks, `USE_SPECIFIED_POLICY`).
+  - **Guest customization:** `GET vcenter/guest/customization-specs`; VM template deploy sends
+    `guest_customization: {name}`.
+- **UI:** pages Tags (tags and categories, create / delete), Storage policies, Customization
+  specs; VM page cards VMware Tools (status, upgrade), Tags (assign / remove), Storage policy
+  (VM home and disks, change); VM menu "Upgrade compatibility"; create VM from a VM template
+  picks a customization spec.
+- Tested against the mock vCenter; to check on a real vCenter: the tagging object type
+  `VirtualMachine`, and that `list-attached-tags` answers a list of tag ids.
+- Still not offered (not in the Automation REST API): VM rename, disk resize, snapshots,
+  customization spec create / edit (the spec body is large; specs are managed in vCenter).

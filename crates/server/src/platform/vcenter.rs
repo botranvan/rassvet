@@ -25,7 +25,8 @@ const SINGLE: &str = "vc";
 /// The vCenter REST calls (`/api/<path>`) the pages make. Endpoints: vSphere Automation
 /// REST API (vSphere 7.0 U2+): `vcenter/*` (inventory, VM lifecycle, clone, relocate,
 /// hardware, power, guest power, console tickets, VM templates, OVF deploy, ISO mount,
-/// resource pools, host connection) and `content/*` (content libraries and items).
+/// Tools and hardware upgrades, storage policies, customization specs, resource pools, host
+/// connection), `content/*` (content libraries and items) and `cis/tagging/*` (tags).
 pub(crate) const RULES: &[Rule] = &[
     // Inventory (read).
     Rule::get("vcenter/vm"),
@@ -54,6 +55,17 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("content/library/{id}"),
     Rule::get("content/library/item"),
     Rule::get("content/library/item/{id}"),
+    Rule::get("vcenter/vm/{id}/tools"),
+    Rule::get("vcenter/vm/{id}/storage/policy"),
+    Rule::get("vcenter/storage/policies"),
+    Rule::get("vcenter/guest/customization-specs"),
+    Rule::get("cis/tagging/category"),
+    Rule::get("cis/tagging/category/{id}"),
+    Rule::get("cis/tagging/tag"),
+    Rule::get("cis/tagging/tag/{id}"),
+    Rule::post("cis/tagging/tag-association")
+        .with_actions(&["list-attached-tags"])
+        .reads_only(),
     // Virtual machine lifecycle: create, clone (7.0 U1+), relocate / migrate (7.0 U1+), delete.
     Rule::post("vcenter/vm"),
     Rule::post("vcenter/vm").with_actions(&["clone"]),
@@ -82,6 +94,16 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::post("vcenter/ovf/library-item/{id}").with_actions(&["deploy"]),
     Rule::post("content/local-library"),
     Rule::delete("content/library/item/{id}"),
+    // VMware Tools and virtual hardware (compatibility) upgrades; storage policies.
+    Rule::post("vcenter/vm/{id}/tools").with_actions(&["upgrade"]),
+    Rule::post("vcenter/vm/{id}/hardware").with_actions(&["upgrade"]),
+    Rule::patch("vcenter/vm/{id}/storage/policy"),
+    // Tags and categories (vSphere Automation `cis/tagging`), attached to VMs.
+    Rule::post("cis/tagging/category"),
+    Rule::delete("cis/tagging/category/{id}"),
+    Rule::post("cis/tagging/tag"),
+    Rule::delete("cis/tagging/tag/{id}"),
+    Rule::post("cis/tagging/tag-association/{id}").with_actions(&["attach", "detach"]),
     // Resource pools.
     Rule::post("vcenter/resource-pool"),
     Rule::patch("vcenter/resource-pool/{id}"),
@@ -273,6 +295,23 @@ mod tests {
         assert!(ok(Method::POST, "vcenter/resource-pool"));
         assert!(ok(Method::DELETE, "content/library/item/abc"));
         assert!(ok(Method::POST, "vcenter/host/host-1?action=connect"));
+        assert!(ok(Method::POST, "vcenter/vm/vm-1/tools?action=upgrade"));
+        assert!(ok(
+            Method::POST,
+            "cis/tagging/tag-association/urn:vmomi:InventoryServiceTag:abc:GLOBAL?action=attach"
+        ));
+        let (p, q) = (
+            "cis/tagging/tag-association",
+            Some("action=list-attached-tags"),
+        );
+        assert_eq!(
+            super::rules::check(super::RULES, &Method::POST, p, q, p).unwrap(),
+            super::rules::Kind::Read
+        );
+        assert!(!ok(
+            Method::POST,
+            "cis/tagging/tag-association?action=attach"
+        ));
         // Adding / removing hosts and clusters stays with vCenter and SDDC Manager.
         assert!(!ok(Method::DELETE, "vcenter/host/host-1"));
         assert!(!ok(Method::POST, "vcenter/host"));

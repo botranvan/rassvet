@@ -7,10 +7,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Picker } from "@/components/Picker";
-import { Field, Input, Switch } from "@/components/ui";
+import { Badge, Button, Card, Detail, Field, Input, StatusDot, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
-import { type Cluster, type Datastore, type Folder, type Host, type Network, bytes, useLibraryItems, useVs, vs } from "./api";
+import { type Cluster, type Datastore, type Folder, type Host, type Network, type StoragePolicy, type ToolsInfo, type VmStoragePolicy, bytes, useLibraryItems, useTagging, useVs, vs } from "./api";
 import type { VmRef } from "./vmActions";
 
 const enc = encodeURIComponent;
@@ -315,6 +315,232 @@ export function DeviceDialog({ vm, op, onClose }: { vm: VmRef; op: DeviceOp; onC
             ? tr("The disk is detached from the virtual machine. Its VMDK file stays on the datastore.")
             : tr("The device is removed from the virtual machine's configuration.")
           : tr("Works while the virtual machine is powered on.")}
+      </p>
+    </PlatformAction>
+  );
+}
+
+// ------------------------------------------------------------------ Tools, tags, storage policy
+
+const TOOLS: Record<string, { label: string; status: "ok" | "warn" | "error" | "off" }> = {
+  CURRENT: { label: "Current", status: "ok" },
+  UNMANAGED: { label: "Guest managed", status: "ok" },
+  SUPPORTED_OLD: { label: "Upgrade available", status: "warn" },
+  SUPPORTED_NEW: { label: "Newer than the host", status: "ok" },
+  TOO_OLD_UNSUPPORTED: { label: "Too old (unsupported)", status: "error" },
+  TOO_NEW: { label: "Too new (unsupported)", status: "error" },
+  BLACKLISTED: { label: "Known issue: upgrade", status: "error" },
+  NOT_INSTALLED: { label: "Not installed", status: "off" },
+};
+
+/** VMware Tools status, with an upgrade action when the host has a newer version. */
+export function ToolsCard({ vm, on }: { vm: VmRef; on: boolean }) {
+  const tools = useVs<ToolsInfo>(vm.vc, `vcenter/vm/${enc(vm.vm)}/tools`, { refetchInterval: 30_000, retry: false });
+  const [upgrading, setUpgrading] = useState(false);
+  const t = tools.data;
+  const s = TOOLS[t?.version_status ?? ""];
+  const canUpgrade = on && t?.run_state === "RUNNING" && (t.version_status === "SUPPORTED_OLD" || t.version_status === "TOO_OLD_UNSUPPORTED" || t.version_status === "BLACKLISTED");
+  return (
+    <Card
+      title={tr("VMware Tools")}
+      actions={
+        canUpgrade && (
+          <Button onClick={() => setUpgrading(true)}>
+            {tr("Upgrade")}
+          </Button>
+        )
+      }
+    >
+      {t ? (
+        <dl>
+          <Detail label={tr("Version")}>
+            <StatusDot status={s?.status ?? "off"} label={`${t.version ?? "—"} · ${tr(s?.label ?? t.version_status ?? "—")}`} />
+          </Detail>
+          <Detail label={tr("Running")}>{t.run_state === "RUNNING" ? tr("Yes") : tr("No")}</Detail>
+          <Detail label={tr("Installed as")}>{t.install_type?.replace(/_/g, " ").toLowerCase() ?? "—"}</Detail>
+        </dl>
+      ) : (
+        <p className="text-sm text-muted">{tools.isPending ? tr("Loading…") : tr("Not reported.")}</p>
+      )}
+      {upgrading && (
+        <PlatformAction
+          scope="vsphere"
+          onClose={() => setUpgrading(false)}
+          title={tr("Upgrade VMware Tools on {name}?", { name: vm.name })}
+          submitLabel={tr("Upgrade")}
+          done={tr("VMware Tools upgrade started on {name}", { name: vm.name })}
+          run={() => vs.post(vm.vc, `vcenter/vm/${enc(vm.vm)}/tools?action=upgrade`, {})}
+        >
+          <p className="text-sm">{tr("Installs the version the ESXi host ships. Some guests restart to finish.")}</p>
+        </PlatformAction>
+      )}
+    </Card>
+  );
+}
+
+/** Tags attached to the VM, with attach / detach. */
+export function TagsCard({ vm }: { vm: VmRef }) {
+  const all = useTagging(vm.vc);
+  const objectId = { type: "VirtualMachine", id: vm.vm };
+  const attached = useQuery({
+    queryKey: ["vsphere", vm.vc, "vm-tags", vm.vm],
+    queryFn: () => vs.post<string[]>(vm.vc, "cis/tagging/tag-association?action=list-attached-tags", { object_id: objectId }),
+  });
+  const [attaching, setAttaching] = useState(false);
+  const [detaching, setDetaching] = useState<{ id: string; name: string } | null>(null);
+  const tags = all.data?.tags ?? [];
+  const cat = (id: string) => all.data?.categories.find((c) => c.id === id)?.name ?? "";
+  const mine = (attached.data ?? []).map((id) => tags.find((t) => t.id === id) ?? { id, name: id, category_id: "" });
+  return (
+    <Card
+      title={tr("Tags")}
+      actions={
+        <Button onClick={() => setAttaching(true)} disabled={!tags.length}>
+          {tr("Assign tag")}
+        </Button>
+      }
+    >
+      {attached.isPending ? (
+        <p className="text-sm text-muted">{tr("Loading…")}</p>
+      ) : mine.length ? (
+        <div className="flex flex-wrap gap-2">
+          {mine.map((t) => (
+            <span key={t.id} className="inline-flex items-center gap-1">
+              <Badge tone="accent">{cat(t.category_id) ? `${cat(t.category_id)}: ${t.name}` : t.name}</Badge>
+              <button type="button" className="px-1 text-base leading-none text-muted hover:text-ink" aria-label={tr("Remove tag {name}", { name: t.name })} onClick={() => setDetaching({ id: t.id, name: t.name })}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted">{tags.length ? tr("No tags.") : tr("No tags on this vCenter Server: create them on the Tags page.")}</p>
+      )}
+      {attaching && <AttachTag vm={vm} attached={attached.data ?? []} onClose={() => setAttaching(false)} />}
+      {detaching && (
+        <PlatformAction
+          scope="vsphere"
+          onClose={() => setDetaching(null)}
+          title={tr("Remove tag {name} from {vm}?", { name: detaching.name, vm: vm.name })}
+          submitLabel={tr("Remove tag")}
+          done={tr("Tag {name} removed", { name: detaching.name })}
+          run={() => vs.post(vm.vc, `cis/tagging/tag-association/${enc(detaching.id)}?action=detach`, { object_id: objectId })}
+        />
+      )}
+    </Card>
+  );
+}
+
+function AttachTag({ vm, attached, onClose }: { vm: VmRef; attached: string[]; onClose: () => void }) {
+  const all = useTagging(vm.vc);
+  const free = (all.data?.tags ?? []).filter((t) => !attached.includes(t.id));
+  const [pick, setPick] = useState("");
+  const tag = pick || free[0]?.id || "";
+  const cat = (id: string) => all.data?.categories.find((c) => c.id === id);
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={onClose}
+      title={tr("Assign a tag to {name}", { name: vm.name })}
+      description={tr("In a category that allows one tag per object, the new tag replaces the old one.")}
+      submitLabel={tr("Assign tag")}
+      done={tr("Tag assigned to {name}", { name: vm.name })}
+      canSubmit={!!tag}
+      run={() => vs.post(vm.vc, `cis/tagging/tag-association/${enc(tag)}?action=attach`, { object_id: { type: "VirtualMachine", id: vm.vm } })}
+    >
+      <Field label={tr("Tag")}>
+        {(id) => (
+          <Picker
+            id={id}
+            value={tag}
+            onChange={setPick}
+            options={free.map((t) => ({ value: t.id, label: t.name, group: cat(t.category_id)?.name, icon: "tags" }))}
+          />
+        )}
+      </Field>
+    </PlatformAction>
+  );
+}
+
+/** The VM home's storage policy (and each disk's), with a change action. */
+export function StoragePolicyCard({ vm, diskLabels }: { vm: VmRef; diskLabels?: Record<string, string | undefined> }) {
+  const current = useVs<VmStoragePolicy>(vm.vc, `vcenter/vm/${enc(vm.vm)}/storage/policy`, { retry: false });
+  const policies = useVs<StoragePolicy[]>(vm.vc, "vcenter/storage/policies");
+  const [changing, setChanging] = useState(false);
+  const name = (id?: string) => (id ? (policies.data?.find((p) => p.policy === id)?.name ?? id) : tr("Datastore default"));
+  const disks = Object.entries(current.data?.disks ?? {});
+  return (
+    <Card
+      title={tr("Storage policy")}
+      actions={
+        <Button onClick={() => setChanging(true)} disabled={!policies.data?.length}>
+          {tr("Change")}
+        </Button>
+      }
+    >
+      {current.data ? (
+        <dl>
+          <Detail label={tr("VM home")}>{name(current.data.vm_home)}</Detail>
+          {disks.map(([k, p]) => (
+            <Detail key={k} label={diskLabels?.[k] ?? tr("Disk {id}", { id: k })}>
+              {name(p)}
+            </Detail>
+          ))}
+        </dl>
+      ) : (
+        <p className="text-sm text-muted">{current.isPending ? tr("Loading…") : tr("Not reported.")}</p>
+      )}
+      {changing && <ChangePolicy vm={vm} current={current.data} policies={policies.data ?? []} onClose={() => setChanging(false)} />}
+    </Card>
+  );
+}
+
+function ChangePolicy({ vm, current, policies, onClose }: { vm: VmRef; current?: VmStoragePolicy; policies: StoragePolicy[]; onClose: () => void }) {
+  const [policy, setPolicy] = useState(current?.vm_home ?? policies[0]?.policy ?? "");
+  const [withDisks, setWithDisks] = useState(true);
+  const disks = Object.keys(current?.disks ?? {});
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={onClose}
+      title={tr("Change the storage policy of {name}", { name: vm.name })}
+      description={tr("vCenter moves or reconfigures the VM's files to meet the policy's rules; this can take a while.")}
+      submitLabel={tr("Apply")}
+      done={tr("{name} changed", { name: vm.name })}
+      canSubmit={!!policy}
+      run={() =>
+        vs.patch(vm.vc, `vcenter/vm/${enc(vm.vm)}/storage/policy`, {
+          vm_home: { type: "USE_SPECIFIED_POLICY", policy },
+          ...(withDisks && disks.length ? { disks: Object.fromEntries(disks.map((d) => [d, { type: "USE_SPECIFIED_POLICY", policy }])) } : {}),
+        })
+      }
+    >
+      <div className="space-y-4">
+        <Field label={tr("Storage policy")}>
+          {(id) => <Picker id={id} value={policy} onChange={setPolicy} options={policies.map((p) => ({ value: p.policy, label: p.name, description: p.description }))} />}
+        </Field>
+        {disks.length > 0 && <Switch checked={withDisks} onChange={setWithDisks} label={tr("Apply to all disks too")} />}
+      </div>
+    </PlatformAction>
+  );
+}
+
+/** Virtual hardware (compatibility) upgrade to the newest version the host supports. */
+export function HardwareUpgradeDialog({ vm, version, onClose }: { vm: VmRef; version?: string; onClose: () => void }) {
+  return (
+    <PlatformAction
+      scope="vsphere"
+      danger
+      onClose={onClose}
+      title={tr("Upgrade the compatibility of {name}?", { name: vm.name })}
+      submitLabel={tr("Upgrade compatibility")}
+      done={tr("{name} upgraded", { name: vm.name })}
+      run={() => vs.post(vm.vc, `vcenter/vm/${enc(vm.vm)}/hardware?action=upgrade`, {})}
+    >
+      <p className="text-sm">
+        {tr("Now {v}. The virtual hardware goes to the newest version the ESXi hosts support; it can't be downgraded and the virtual machine must be powered off. Upgrade VMware Tools first.", {
+          v: version?.replace("VMX_", "") ?? "—",
+        })}
       </p>
     </PlatformAction>
   );

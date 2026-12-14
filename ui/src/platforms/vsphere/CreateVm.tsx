@@ -7,6 +7,7 @@ import { Button, Card, ErrorNotice, Field, Icon, Input, PageHeader, Switch, Tabs
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
+  type CustomizationSpec,
   type Cluster,
   type Datastore,
   type Folder,
@@ -63,6 +64,7 @@ export default function CreateVm() {
   const [firmware, setFirmware] = useState<"EFI" | "BIOS">("EFI");
   const [source, setSource] = useState<"blank" | "template">("blank");
   const [templateId, setTemplateId] = useState("");
+  const [spec, setSpec] = useState("");
   const [size, setSize] = useState("small");
   const [cpu, setCpu] = useState(2);
   const [mem, setMem] = useState(4);
@@ -88,6 +90,9 @@ export default function CreateVm() {
   const templates = (items.data ?? []).filter((i) => i.type === "vm-template" || i.type === "ovf");
   const isos = (items.data ?? []).filter((i) => i.type === "iso");
   const template = templates.find((t) => t.id === templateId);
+  const specs = useVs<CustomizationSpec[]>(vc, "vcenter/guest/customization-specs");
+  // Specs are per vCenter.
+  useEffect(() => setSpec(""), [vc]);
 
   // Sensible defaults once the vCenter's lists arrive (and again when the vCenter changes).
   useEffect(() => {
@@ -157,6 +162,7 @@ export default function CreateVm() {
           disk_storage: { datastore },
           hardware_customization: { cpu_update: { num_cpus: cpu }, memory_update: { memory: memMiB } },
           powered_on: false,
+          ...(spec ? { guest_customization: { name: spec } } : {}),
         });
       } else {
         const c = await vs.get<{ resource_pool: string }>(vc, `vcenter/cluster/${enc(cluster)}`);
@@ -303,6 +309,24 @@ export default function CreateVm() {
                     </li>
                   ))}
                 </ul>
+              )}
+              {source === "template" && template?.type === "vm-template" && (
+                <div className="mt-4">
+                  <Field label={tr("Guest customization")} hint={tr("Sets the host name, network and domain in the guest on first boot (needs VMware Tools in the template).")}>
+                    {(id) => (
+                      <Picker
+                        id={id}
+                        value={spec}
+                        onChange={setSpec}
+                        loading={specs.isPending}
+                        options={[
+                          { value: "", label: tr("None") },
+                          ...(specs.data ?? []).map((s) => ({ value: s.name, label: s.name, description: [s.os_type === "WINDOWS" ? "Windows" : s.os_type === "LINUX" ? "Linux" : s.os_type, s.description].filter(Boolean).join(" · "), icon: "settings" })),
+                        ]}
+                      />
+                    )}
+                  </Field>
+                </div>
               )}
             </Card>
           )}
@@ -466,7 +490,7 @@ export default function CreateVm() {
                   {where && vcs.many ? ` · ${where.label}` : ""}
                 </Row>
                 <Row label={tr("Source")} problem={problems.source} go={() => setStep("source")}>
-                  {source === "blank" ? `${tr("New virtual machine")} · ${guestLabel(guestOs)} · ${firmware === "EFI" ? "UEFI" : "BIOS"}` : (template?.name ?? "—")}
+                  {source === "blank" ? `${tr("New virtual machine")} · ${guestLabel(guestOs)} · ${firmware === "EFI" ? "UEFI" : "BIOS"}` : `${template?.name ?? "—"}${spec && template?.type === "vm-template" ? ` · ${tr("customized with {spec}", { spec })}` : ""}`}
                 </Row>
                 <Row label={tr("Size")} problem={problems.size} go={() => setStep("size")}>
                   {tr("{cpu} vCPUs · {mem}", { cpu, mem: mib(Math.round(mem * 1024)) })}
