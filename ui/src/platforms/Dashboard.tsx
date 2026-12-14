@@ -1,5 +1,5 @@
 /**
- * Unified VMware overview: capacity, health, recent tasks and the topology the SDDC Manager
+ * Unified VMware overview: capacity, health, triggered vCenter alarms, recent tasks and the topology the SDDC Manager
  * reports. Everything comes from the platform gateways (SDDC Manager `/v1`, vCenter `/api`);
  * nothing is estimated, and a part that can't be read says so.
  */
@@ -11,6 +11,7 @@ import { tr } from "@/lib/i18n";
 import type { SessionInfo } from "@/lib/session";
 import { type Cluster as VcfCluster, type Domain, type Host as VcfHost, type NsxCluster, type Task, type Vcenter as VcfVcenter, useVcfList } from "./vcf/api";
 import { Usage, VcfStatus } from "./vcf/common";
+import { AlarmsCard } from "./vsphere/Monitoring";
 import { type Datastore, type Host, type PowerState, type VmSummary, bytes, useAcross } from "./vsphere/api";
 
 /** Health words of the overview (one vocabulary for every component). */
@@ -264,6 +265,7 @@ export function VmwareDashboard({ session }: { session: SessionInfo }) {
     <div className="mb-6 grid items-start gap-6 lg:grid-cols-2">
       <CapacityCard vcf={vcf} />
       <HealthCard vcf={vcf} />
+      <AlarmsCard />
       {vcf && <TopologyCard />}
       {vcf && <TasksCard />}
     </div>

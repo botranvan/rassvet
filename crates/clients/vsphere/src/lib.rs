@@ -68,6 +68,11 @@ pub struct VimSession {
     pub property_collector: String,
     /// `about.apiVersion`, sent as the SOAPAction version.
     pub version: String,
+    /// The inventory root (`group-d1`), whose triggered alarms cover the whole vCenter.
+    #[serde(default)]
+    pub root_folder: Option<String>,
+    #[serde(default)]
+    pub alarm_manager: Option<String>,
 }
 
 /// Header carrying the vCenter REST session.
@@ -150,6 +155,8 @@ impl Vsphere {
                                     session_manager: sc.session_manager.clone(),
                                     property_collector: pc.clone(),
                                     version: sc.about.api_version.clone(),
+                                    root_folder: sc.root_folder.clone(),
+                                    alarm_manager: sc.alarm_manager.clone(),
                                 }))
                             }
                             Err(e) => {

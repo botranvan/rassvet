@@ -80,6 +80,7 @@ import CreateVm from "@/platforms/vsphere/CreateVm";
 import { Datastores as VsDatastores, Networks as VsNetworks, Templates as VsTemplates } from "@/platforms/vsphere/Resources";
 import { Clusters as VsClusters, Hosts as VsHosts, ResourcePools as VsResourcePools } from "@/platforms/vsphere/Inventory";
 import VsTags from "@/platforms/vsphere/Tags";
+import { Alarms as VsAlarms, SnapshotReport as VsSnapshotReport } from "@/platforms/vsphere/Monitoring";
 import { CustomizationSpecs as VsCustomizationSpecs, StoragePolicies as VsStoragePolicies } from "@/platforms/vsphere/Policies";
 import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
 import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
@@ -127,6 +128,8 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/hosts" element={<VsHosts />} />
           <Route path="vsphere/resource-pools" element={<VsResourcePools />} />
           <Route path="vsphere/tags" element={<VsTags />} />
+          <Route path="vsphere/alarms" element={<VsAlarms />} />
+          <Route path="vsphere/snapshots" element={<VsSnapshotReport />} />
           <Route path="vsphere/storage-policies" element={<VsStoragePolicies />} />
           <Route path="vsphere/customization-specs" element={<VsCustomizationSpecs />} />
           {/* Extensions that serve VMware clouds (e.g. vks). */}

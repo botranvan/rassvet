@@ -10,6 +10,11 @@
 //! * `POST   /api/platform/vim/{vc}/vms/{vm}/rename` `{name}`
 //! * `POST   /api/platform/vim/{vc}/vms/{vm}/disks/{disk}/extend` `{capacity}` (bytes)
 //! * `GET    /api/platform/vim/{vc}/tasks/{task}`
+//! * `GET    /api/platform/vim/{vc}/alarms` (triggered alarms)
+//! * `POST   /api/platform/vim/{vc}/alarms/acknowledge` `{alarm, entity_type, entity}`
+//! * `GET    /api/platform/vim/{vc}/hosts/maintenance` (`[{host, maintenance}]`)
+//! * `POST   /api/platform/vim/{vc}/hosts/{host}/maintenance` `{enter, evacuate_powered_off?}`
+//! * `GET    /api/platform/vim/{vc}/snapshots` (VMs with snapshots, with their age)
 //!
 //! Changes answer `{task}`; the page follows it with the tasks route.
 
@@ -22,7 +27,7 @@ use axum::{
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
     Session, Vsphere,
-    vim::{Snapshots, TaskInfo},
+    vim::{AlarmState, Snapshots, TaskInfo, VmSnapshotSummary},
 };
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +51,11 @@ pub fn router() -> Router<AppState> {
         .route("/{vc}/vms/{vm}/rename", post(rename))
         .route("/{vc}/vms/{vm}/disks/{disk}/extend", post(extend_disk))
         .route("/{vc}/tasks/{task}", get(task))
+        .route("/{vc}/alarms", get(alarms))
+        .route("/{vc}/alarms/acknowledge", post(acknowledge))
+        .route("/{vc}/hosts/maintenance", get(maintenance))
+        .route("/{vc}/hosts/{host}/maintenance", post(set_maintenance))
+        .route("/{vc}/snapshots", get(snapshot_summary))
 }
 
 #[derive(Serialize)]
@@ -287,6 +297,127 @@ async fn task(
 ) -> Result<Json<TaskInfo>, ApiError> {
     with(&st, sid, sel, &vc, None, async |c, s| {
         c.task(&s, &task).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn alarms(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+) -> Result<Json<Vec<AlarmState>>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| c.alarms(&s).await)
+        .await
+        .map(Json)
+}
+
+#[derive(Deserialize)]
+pub struct Acknowledge {
+    pub alarm: String,
+    pub entity_type: String,
+    pub entity: String,
+}
+
+async fn acknowledge(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+    Json(b): Json<Acknowledge>,
+) -> Result<StatusCode, ApiError> {
+    if !rassvet_vsphere_client::vim::ALARM_ENTITY_TYPES.contains(&b.entity_type.as_str()) {
+        return Err(bad("invalid entity type"));
+    }
+    let what = format!("AcknowledgeAlarm {} on {}", b.alarm, b.entity);
+    with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| {
+            c.acknowledge_alarm(&s, &b.alarm, &b.entity_type, &b.entity)
+                .await
+        },
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn maintenance(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+) -> Result<Json<Vec<HostMaintenance>>, ApiError> {
+    let found = with(&st, sid, sel, &vc, None, async |c, s| {
+        let hosts: Vec<String> = c.hosts(&s).await?.into_iter().map(|h| h.host).collect();
+        c.hosts_maintenance(&s, &hosts).await
+    })
+    .await?;
+    let mut rows: Vec<HostMaintenance> = found
+        .into_iter()
+        .map(|(host, maintenance)| HostMaintenance { host, maintenance })
+        .collect();
+    rows.sort_by(|a, b| a.host.cmp(&b.host));
+    Ok(Json(rows))
+}
+
+#[derive(Serialize)]
+pub struct HostMaintenance {
+    pub host: String,
+    pub maintenance: bool,
+}
+
+#[derive(Deserialize)]
+pub struct Maintenance {
+    pub enter: bool,
+    /// Also move powered-off VMs away (vSAN and DRS clusters).
+    #[serde(default)]
+    pub evacuate_powered_off: bool,
+}
+
+async fn set_maintenance(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, host)): Path<(String, String)>,
+    Json(b): Json<Maintenance>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    let what = if b.enter {
+        format!(
+            "EnterMaintenanceMode_Task {host} evacuate_powered_off={}",
+            b.evacuate_powered_off
+        )
+    } else {
+        format!("ExitMaintenanceMode_Task {host}")
+    };
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| {
+            c.set_maintenance(&s, &host, b.enter, b.evacuate_powered_off)
+                .await
+        },
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn snapshot_summary(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+) -> Result<Json<Vec<VmSnapshotSummary>>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        let vms: Vec<String> = c.vms(&s).await?.into_iter().map(|v| v.vm).collect();
+        c.snapshot_summary(&s, &vms).await
     })
     .await
     .map(Json)

@@ -1,15 +1,16 @@
 /**
- * vCenter inventory: clusters, ESXi hosts (connect / disconnect) and resource pools (create,
+ * vCenter inventory: clusters, ESXi hosts (connect / disconnect, maintenance mode through
+ * vim25) and resource pools (create,
  * rename, delete) of every vCenter the cloud reaches (vSphere Automation REST
  * `vcenter/cluster`, `vcenter/host`, `vcenter/resource-pool`).
  */
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot } from "@/components/ui";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
-import { type At, type Cluster, type Host, useAcross, useVcenters, useVs, vs } from "./api";
+import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
 
 const enc = encodeURIComponent;
 
@@ -65,6 +66,11 @@ export function Hosts() {
   const label = useLabel(list.vcenters);
   const [state, setState] = useState("");
   const [op, setOp] = useState<{ host: At<Host>; action: "connect" | "disconnect" } | null>(null);
+  const [mm, setMm] = useState<{ host: At<Host>; enter: boolean } | null>(null);
+  const [evacuate, setEvacuate] = useState(false);
+  const maint = useAcross<HostMaintenance>("hosts/maintenance", { vim: true, refetchInterval: 30_000 });
+  // undefined: not known (no vim25 session, or not read yet).
+  const inMaintenance = (h: At<Host>) => maint.rows?.find((m) => m.vc === h.vc && m.host === h.host)?.maintenance;
   const rows = list.rows?.filter((h) => !state || h.connection_state === state);
   const columns: Column<At<Host>>[] = [
     { key: "name", header: tr("Host"), cell: (h) => <span className="truncate font-medium">{h.name}</span>, value: (h) => h.name },
@@ -77,6 +83,17 @@ export function Hosts() {
         return <StatusDot status={c?.status ?? "off"} label={c?.label ?? h.connection_state ?? "—"} />;
       },
       value: (h) => h.connection_state,
+    },
+    {
+      key: "maintenance",
+      header: tr("Maintenance"),
+      width: "10rem",
+      hideBelow: "sm",
+      cell: (h) => {
+        const m = inMaintenance(h);
+        return m === undefined ? "—" : m ? <Badge tone="warn">{tr("In maintenance")}</Badge> : <span className="text-muted">{tr("No")}</span>;
+      },
+      value: (h) => (inMaintenance(h) ? 1 : 0),
     },
     { key: "power", header: tr("Power"), width: "9rem", hideBelow: "sm", cell: (h) => (h.power_state ? tr(h.power_state === "POWERED_ON" ? "Powered on" : h.power_state === "STANDBY" ? "Standby" : "Powered off") : "—"), value: (h) => h.power_state },
     ...domainColumn<At<Host>>(list.many, label),
@@ -102,6 +119,20 @@ export function Hosts() {
           h.connection_state === "CONNECTED"
             ? { label: tr("Disconnect host"), icon: "unplug", danger: true, onSelect: () => setOp({ host: h, action: "disconnect" }) }
             : { label: tr("Connect host"), icon: "plug", onSelect: () => setOp({ host: h, action: "connect" }) },
+          ...(h.connection_state === "CONNECTED" && inMaintenance(h) !== undefined
+            ? [
+                inMaintenance(h)
+                  ? { label: tr("Exit maintenance mode"), icon: "log-out", onSelect: () => setMm({ host: h, enter: false }) }
+                  : {
+                      label: tr("Enter maintenance mode"),
+                      icon: "wrench",
+                      onSelect: () => {
+                        setEvacuate(false);
+                        setMm({ host: h, enter: true });
+                      },
+                    },
+              ]
+            : []),
         ]}
       />
       {op && (
@@ -119,6 +150,33 @@ export function Hosts() {
               ? tr("vCenter connects to the host again with the credentials it already has.")
               : tr("vCenter stops managing the host: its virtual machines keep running but can't be managed, and vSphere HA no longer protects them.")}
           </p>
+        </PlatformAction>
+      )}
+      {mm && (
+        <PlatformAction
+          scope="vsphere"
+          danger={mm.enter}
+          onClose={() => setMm(null)}
+          title={mm.enter ? tr("Put {name} in maintenance mode?", { name: mm.host.name }) : tr("Take {name} out of maintenance mode?", { name: mm.host.name })}
+          submitLabel={mm.enter ? tr("Enter maintenance mode") : tr("Exit maintenance mode")}
+          done={(r: "done" | "running") => {
+            const d = mm.enter ? tr("{name} is in maintenance mode", { name: mm.host.name }) : tr("{name} left maintenance mode", { name: mm.host.name });
+            return r === "done" ? d : tr("Still running in vCenter: {what}", { what: d });
+          }}
+          run={async () =>
+            waitTask(mm.host.vc, await vim.post<{ task: string }>(mm.host.vc, `hosts/${enc(mm.host.host)}/maintenance`, { enter: mm.enter, evacuate_powered_off: mm.enter && evacuate }), 300_000)
+          }
+        >
+          {mm.enter ? (
+            <>
+              <p className="text-sm">
+                {tr("Running virtual machines must move to other hosts first: in a DRS cluster in fully automated mode vCenter migrates them, otherwise migrate or power them off yourself. The task waits until the host is empty.")}
+              </p>
+              <Switch checked={evacuate} onChange={setEvacuate} label={tr("Also move powered-off virtual machines")} className="mt-4" />
+            </>
+          ) : (
+            <p className="text-sm">{tr("The host can run virtual machines again, and DRS may move some back to it.")}</p>
+          )}
         </PlatformAction>
       )}
     </>

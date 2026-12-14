@@ -318,3 +318,27 @@ After every phase:
   the vCenter task (`GET .../tasks/{task}`) until it ends, or say it is still running.
 - Tested against the mock vCenter (SOAP); to check on a real vCenter: the edit spec accepted
   as sent, and the task errors (e.g. extending a disk with snapshots) shown as written.
+
+### Phase 9 — alarms, host maintenance mode, snapshot report (vim25)
+- **Client** (`vim.rs`): `properties_many` reads several objects in one `RetrievePropertiesEx`
+  (500 per request, `maxObjects`) and follows `token` with `ContinueRetrievePropertiesEx`
+  (bounded); unreadable objects come back without properties. ServiceContent now also gives
+  `rootFolder` and `alarmManager` (kept in `Session.vim`, serde defaults for older sessions).
+  - Alarms: root folder `triggeredAlarmState` (`AlarmState`: key, entity, alarm,
+    overallStatus, time, acknowledged, acknowledgedByUser); alarm `info.name` and entity
+    `name` resolved in one more call. `AlarmManager.AcknowledgeAlarm(alarm, entity)`, entity
+    type checked against a list of ManagedEntity types.
+  - Hosts: `runtime.inMaintenanceMode`; `EnterMaintenanceMode_Task(timeout=0,
+    evacuatePoweredOffVms)`, `ExitMaintenanceMode_Task(timeout=0)`.
+  - Snapshot summary: VM `name` + `snapshot` of every VM the REST list returns (REST lists at
+    most 4000 VMs per vCenter), count / oldest / newest.
+- **Server** (`platform/vim.rs`): `GET alarms`, `POST alarms/acknowledge`,
+  `GET hosts/maintenance` (`[{host, maintenance}]`), `POST hosts/{host}/maintenance`
+  `{enter, evacuate_powered_off}` (task), `GET snapshots`. Changes audited.
+- **UI:** `/vsphere/alarms` (Inventory menu: severity, object with link, acknowledge,
+  filter), Alarms card on the overview, Maintenance column + Enter / Exit maintenance mode on
+  the hosts page, `/vsphere/snapshots` Snapshot report (Compute menu: age, old ones flagged at
+  3 / 7 / 30 days, delete all snapshots of a VM).
+- Tested against the mock vCenter; to check on a real vCenter: the root folder's
+  `triggeredAlarmState` covering descendants as documented, and maintenance tasks on a
+  DRS cluster.

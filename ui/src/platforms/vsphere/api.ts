@@ -108,13 +108,13 @@ export type At<T> = T & { vc: string };
  * The same list from every connected vCenter, merged. `errors` names the vCenters that
  * failed, so one unreachable domain doesn't hide the others.
  */
-export function useAcross<T>(path: string, opts?: { refetchInterval?: number; enabled?: boolean }) {
+export function useAcross<T>(path: string, opts?: { refetchInterval?: number; enabled?: boolean; vim?: boolean }) {
   const vcs = useVcenters();
   const connected = (vcs.data ?? []).filter((v) => v.connected);
   const results = useQueries({
     queries: connected.map((v) => ({
-      queryKey: ["vsphere", v.id, path],
-      queryFn: () => vs.get<T[]>(v.id, path),
+      queryKey: ["vsphere", v.id, opts?.vim ? `vim:${path}` : path],
+      queryFn: () => (opts?.vim ? vim.get<T[]>(v.id, path) : vs.get<T[]>(v.id, path)),
       refetchInterval: opts?.refetchInterval,
       enabled: opts?.enabled ?? true,
     })),
@@ -399,3 +399,23 @@ export function guestLabel(id?: string) {
   if (!id) return "—";
   return GUEST_OS.find((g) => g.value === id)?.label ?? id.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 }
+
+/** A triggered vCenter alarm (vim25 `AlarmState`), names resolved by the server. */
+export type AlarmState = {
+  key: string;
+  alarm: string;
+  alarm_name: string;
+  entity_type: string;
+  entity: string;
+  entity_name: string;
+  /** `red`, `yellow`, `green` or `gray`. */
+  status: string;
+  time: string;
+  acknowledged: boolean;
+  acknowledged_by: string | null;
+};
+
+export type HostMaintenance = { host: string; maintenance: boolean };
+
+/** A VM that has snapshots: how many, and the oldest and newest creation times. */
+export type VmSnapshotSummary = { vm: string; name: string; count: number; oldest: string; newest: string };
