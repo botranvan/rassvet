@@ -2,6 +2,7 @@ import { Button, Card, Detail, ErrorNotice, Icon, PageHeader } from "@/component
 import { locale, tr } from "@/lib/i18n";
 import { type SessionInfo, usePlatformSummary } from "@/lib/session";
 import { platformInfo } from ".";
+import { ComponentsCard } from "./Components";
 
 /** Home page of a vCenter, ESXi or VCF cloud: what it is and how much it holds. */
 export default function PlatformOverview({ session }: { session: SessionInfo }) {
@@ -42,6 +43,10 @@ export default function PlatformOverview({ session }: { session: SessionInfo }) 
       )}
 
       {summary.isPending && <p className="mb-6 text-sm text-muted">{tr("Loading…")}</p>}
+
+      <div className="mb-6">
+        <ComponentsCard session={session} />
+      </div>
 
       <section className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
         <Card title={tr("Endpoint")}>

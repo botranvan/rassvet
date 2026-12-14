@@ -2,6 +2,7 @@
 //! platform (each backed by its client crate under `crates/clients/`). OpenStack keeps its
 //! own handlers (`api.rs`, `gateway.rs`, …).
 
+pub mod capabilities;
 pub mod rules;
 pub mod vcenter;
 pub mod vcf;
@@ -23,6 +24,7 @@ pub fn router() -> Router<AppState> {
         .route("/summary", get(summary))
         .route("/vcf/{*path}", axum::routing::any(vcf::gateway))
         .route("/vcenters", get(vcenter::vcenters))
+        .route("/capabilities", get(capabilities::capabilities))
         .route(
             "/vsphere/{vc}/{*path}",
             axum::routing::any(vcenter::gateway),

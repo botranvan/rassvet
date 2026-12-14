@@ -174,3 +174,20 @@ After every phase:
   audited). `read_only`, `SessionInfo.read_only` and `ui/src/platforms/readOnly.tsx` are gone.
   Q1 and R5 are closed by this decision. Read-only stays the rule for new modules (Phases 2–4
   add reads only).
+
+### Phase 2 — capability discovery (done)
+- `GET /api/platform/capabilities` (`platform/capabilities.rs`): one module per component with
+  a state `ok | not_configured | not_installed | unsupported | unauthorized | connection_failed`,
+  a version and a detail, plus instances (each vCenter, each NSX Manager cluster).
+  - VCF: SDDC Manager (`/v1/sddc-managers`), vCenter (each linked vCenter; why a sign-in failed is
+    kept in `LinkedVcenter.error_kind`), vSAN (a `VSAN` datastore on any vCenter), NSX
+    (`/v1/nsxt-clusters`: listed, `not_configured` because Rassvet has no NSX client yet),
+    VCF Operations / Automation (`not_configured`: no connection settings exist).
+  - vCenter cloud: vCenter, vSAN, NSX (`not_configured`), SDDC Manager (`unsupported`).
+  - ESXi: ESXi host; the rest `unsupported`.
+  - HTTP status → state: 401/403 unauthorized, 404/501 unsupported, no answer / 5xx
+    connection failed. An SDDC Manager 401 signs the cloud out like other platform calls.
+- UI: "Components" card on the overview (`ui/src/platforms/Components.tsx`, `useCapabilities`,
+  5-minute cache). No horizontal overflow at 390 px.
+- Tests: state mapping unit test; mock end-to-end (all modules; a vCenter outside
+  `vcenter_domains` shows `not_configured` with the reason).

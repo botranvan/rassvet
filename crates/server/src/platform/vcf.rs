@@ -5,6 +5,7 @@ use chrono::{Duration, Utc};
 use rassvet_ext_api::ApiError;
 use rassvet_vcf_client::{Error, Tokens, Vcf};
 
+use super::capabilities::State;
 use super::rules::{self, Kind, Rule};
 use super::{Product, Stat, Summary, api_error, audit};
 use crate::api::{SelectedCloud, SessionId};
@@ -40,36 +41,38 @@ pub async fn login(
         ),
         other => err(other),
     })?;
-    let vcenters = match c.vcenters(&tokens).await {
-        Ok(list) => {
-            let mut set = tokio::task::JoinSet::new();
-            for v in list {
-                if let Err(why) = cloud.cfg.may_sign_in_to(&v.fqdn) {
-                    tracing::warn!(vcenter = %v.fqdn, "vCenter not signed in to: {why}");
+    let vcenters =
+        match c.vcenters(&tokens).await {
+            Ok(list) => {
+                let mut set = tokio::task::JoinSet::new();
+                for v in list {
+                    if let Err(why) = cloud.cfg.may_sign_in_to(&v.fqdn) {
+                        tracing::warn!(vcenter = %v.fqdn, "vCenter not signed in to: {why}");
+                        set.spawn(async move {
+                            LinkedVcenter {
+                                id: v.id,
+                                url: String::new(),
+                                fqdn: v.fqdn,
+                                domain_id: v.domain.map(|d| d.id),
+                                session: None,
+                                error: Some(why),
+                                error_kind: Some(State::NotConfigured),
+                            }
+                        });
+                        continue;
+                    }
+                    let url = vcenter_url(cloud, &v.fqdn);
+                    let vs = rassvet_vsphere_client::Vsphere::new(cloud.http.clone(), &url);
+                    let (user, pass) = (username.to_owned(), password.to_owned());
                     set.spawn(async move {
-                        LinkedVcenter {
-                            id: v.id,
-                            url: String::new(),
-                            fqdn: v.fqdn,
-                            domain_id: v.domain.map(|d| d.id),
-                            session: None,
-                            error: Some(why),
-                        }
-                    });
-                    continue;
-                }
-                let url = vcenter_url(cloud, &v.fqdn);
-                let vs = rassvet_vsphere_client::Vsphere::new(cloud.http.clone(), &url);
-                let (user, pass) = (username.to_owned(), password.to_owned());
-                set.spawn(async move {
-                    let (session, error) = match vs
+                    let (session, error, error_kind) = match vs
                         .login(rassvet_vsphere_client::Product::Vcenter, &user, &pass)
                         .await
                     {
-                        Ok(s) => (Some(s), None),
+                        Ok(s) => (Some(s), None, None),
                         Err(e) => {
                             tracing::warn!(vcenter = %v.fqdn, error = %e, "vCenter sign-in failed");
-                            (None, Some(e.to_string()))
+                            (None, Some(e.to_string()), Some(State::from_status(e.status())))
                         }
                     };
                     LinkedVcenter {
@@ -79,18 +82,19 @@ pub async fn login(
                         url,
                         session,
                         error,
+                        error_kind,
                     }
                 });
+                }
+                let mut out: Vec<LinkedVcenter> = set.join_all().await;
+                out.sort_by(|a, b| a.fqdn.cmp(&b.fqdn));
+                out
             }
-            let mut out: Vec<LinkedVcenter> = set.join_all().await;
-            out.sort_by(|a, b| a.fqdn.cmp(&b.fqdn));
-            out
-        }
-        Err(e) => {
-            tracing::warn!(error = %e, "listing the vCenter Servers failed");
-            vec![]
-        }
-    };
+            Err(e) => {
+                tracing::warn!(error = %e, "listing the vCenter Servers failed");
+                vec![]
+            }
+        };
     Ok(CloudLogin::Vcf(VcfLogin {
         user: username.to_owned(),
         tokens,
@@ -110,7 +114,7 @@ fn vcenter_url(cloud: &Cloud, fqdn: &str) -> String {
 }
 
 /// A valid access token: the session's, or a refreshed one (then saved in the session).
-async fn access(
+pub(crate) async fn access(
     st: &AppState,
     sid: &str,
     cloud_id: &str,

@@ -88,6 +88,9 @@ pub struct LinkedVcenter {
     pub url: String,
     pub session: Option<rassvet_vsphere_client::Session>,
     pub error: Option<String>,
+    /// Why there is no session, as a capability state (unauthorized, connection failed, …).
+    #[serde(default)]
+    pub error_kind: Option<crate::platform::capabilities::State>,
 }
 
 impl CloudLogin {

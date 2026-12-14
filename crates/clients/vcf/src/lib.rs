@@ -232,7 +232,7 @@ impl Vcf {
         Ok(self.get::<Page<_>>(t, "/v1/vcenters").await?.elements)
     }
 
-    pub async fn nsxt_clusters(&self, t: &Tokens) -> Result<Vec<Named>> {
+    pub async fn nsxt_clusters(&self, t: &Tokens) -> Result<Vec<NsxtCluster>> {
         Ok(self.get::<Page<_>>(t, "/v1/nsxt-clusters").await?.elements)
     }
 }
@@ -299,6 +299,18 @@ pub struct Vcenter {
 pub struct IdRef {
     #[serde(default)]
     pub id: String,
+}
+
+/// An NSX Manager cluster (`/v1/nsxt-clusters`): its VIP FQDN and version.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NsxtCluster {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub vip_fqdn: Option<String>,
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

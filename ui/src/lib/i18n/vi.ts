@@ -4911,6 +4911,18 @@ const vi: Record<string, string> = {
   "Flavor's disk": "Đĩa của flavor",
   "A local disk always goes with the instance.": "Đĩa cục bộ luôn bị xoá cùng máy ảo.",
   "With the instance": "Cùng máy ảo",
+  "Components": "Thành phần",
+  "Not configured": "Chưa cấu hình",
+  "Not installed": "Chưa cài đặt",
+  "Unsupported": "Không hỗ trợ",
+  "Unauthorized": "Không có quyền",
+  "Connection failed": "Lỗi kết nối",
+  "SDDC Manager": "SDDC Manager",
+  "vSAN": "vSAN",
+  "NSX": "NSX",
+  "ESXi host": "Máy chủ ESXi",
+  "VCF Operations": "VCF Operations",
+  "VCF Automation": "VCF Automation",
 };
 
 export default vi;
