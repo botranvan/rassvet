@@ -11,7 +11,7 @@ pub enum Error {
     #[error("{0}")]
     Unauthorized(String),
 
-    /// Any other error answer of vCenter / ESXi.
+    /// Any other error answer of vCenter.
     #[error("vSphere API error {status}: {message}")]
     Api { status: StatusCode, message: String },
 

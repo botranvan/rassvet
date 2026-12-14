@@ -1,8 +1,8 @@
-//! VMware vCenter and standalone ESXi hosts (client: `crates/clients/vsphere`).
+//! VMware vCenter Server (client: `crates/clients/vsphere`).
 
 use chrono::{Duration, Utc};
 use rassvet_ext_api::ApiError;
-use rassvet_vsphere_client::{Error, Product as VsProduct, Session, Vsphere};
+use rassvet_vsphere_client::{Error, Session, Vsphere};
 
 use super::{Product, Stat, Summary, api_error, bytes};
 use crate::{
@@ -18,17 +18,12 @@ fn err(e: Error) -> ApiError {
     api_error(e.status(), e.to_string())
 }
 
-pub async fn login(
-    c: &Vsphere,
-    product: VsProduct,
-    username: &str,
-    password: &str,
-) -> Result<CloudLogin, ApiError> {
+pub async fn login(c: &Vsphere, username: &str, password: &str) -> Result<CloudLogin, ApiError> {
     let session = c
-        .login(product, username, password)
+        .login(username, password)
         .await
         .map_err(|e| match e {
-            // vCenter and ESXi word this differently; say it the same way for both.
+            // Said the same way for every platform.
             Error::Unauthorized(_) => ApiError::new(
                 axum::http::StatusCode::UNAUTHORIZED,
                 "the user name or password was not accepted",
@@ -52,18 +47,6 @@ pub async fn summary(c: &Vsphere, s: &Session) -> Result<Summary, ApiError> {
         version: (!about.version.is_empty()).then(|| about.version.clone()),
         build: (!about.build.is_empty()).then(|| about.build.clone()),
     });
-    if s.product == VsProduct::Esxi {
-        return Ok(Summary {
-            platform: Platform::Esxi,
-            product,
-            stats: vec![],
-            warnings: vec![],
-            notes: vec![
-                "Standalone ESXi hosts are signed in through the vim25 SOAP API; their inventory pages come in a later version. Manage the host through its vCenter for the full inventory.".into(),
-            ],
-        });
-    }
-
     let (dcs, clusters, hosts, vms, datastores, networks) = tokio::join!(
         c.datacenters(s),
         c.clusters(s),

@@ -1,6 +1,6 @@
 [package]
 name = "rassvet"
-description = "Next-gen cloud dashboard (OpenStack, VMware vCenter / ESXi, VMware Cloud Foundation) — single binary server with embedded UI"
+description = "Next-gen cloud dashboard (OpenStack, VMware vCenter, VMware Cloud Foundation) — single binary server with embedded UI"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

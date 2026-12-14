@@ -19,7 +19,7 @@ pub struct Cloud {
 /// How Rassvet talks to a cloud, by platform.
 pub enum Client {
     Openstack(Keystone),
-    /// vCenter and standalone ESXi.
+    /// vCenter Server.
     Vsphere(rassvet_vsphere_client::Vsphere),
     Vcf(rassvet_vcf_client::Vcf),
 }
@@ -62,7 +62,7 @@ pub fn build(config: Config, extensions: Vec<Arc<dyn Extension>>) -> anyhow::Res
             .with_context(|| format!("HTTP client for cloud '{}'", c.id))?;
         let client = match c.platform {
             Platform::Openstack => Client::Openstack(Keystone::new(http.clone(), &c.auth_url)),
-            Platform::Vcenter | Platform::Esxi => Client::Vsphere(
+            Platform::Vcenter => Client::Vsphere(
                 rassvet_vsphere_client::Vsphere::new(http.clone(), &c.auth_url),
             ),
             Platform::Vcf => Client::Vcf(rassvet_vcf_client::Vcf::new(http.clone(), &c.auth_url)),

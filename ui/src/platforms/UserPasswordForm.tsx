@@ -5,7 +5,7 @@ import { CloudField, useCloudChoice } from "./CloudField";
 import type { PlatformSignInProps } from "./types";
 
 /**
- * User name + password sign-in, for platforms that sign in with nothing else (vCenter, ESXi,
+ * User name + password sign-in, for platforms that sign in with nothing else (vCenter,
  * SDDC Manager). The server sends it to the platform's own client.
  */
 export function UserPasswordForm({

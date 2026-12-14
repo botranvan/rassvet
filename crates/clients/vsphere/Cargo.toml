@@ -1,6 +1,6 @@
 [package]
 name = "rassvet-vsphere-client"
-description = "VMware vSphere client: vCenter (Automation REST API) and ESXi (vim25 SOAP) sign-in and inventory"
+description = "VMware vCenter Server client: Automation REST API sign-in, inventory and virtual machines"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

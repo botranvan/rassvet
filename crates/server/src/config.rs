@@ -111,8 +111,6 @@ pub enum Platform {
     Openstack,
     /// VMware vCenter Server: the vSphere Automation REST API at `auth_url`.
     Vcenter,
-    /// A standalone VMware ESXi host: the vim25 SOAP API at `auth_url`.
-    Esxi,
     /// VMware Cloud Foundation: the SDDC Manager API at `auth_url`.
     Vcf,
 }
@@ -122,7 +120,6 @@ impl Platform {
         match self {
             Platform::Openstack => "OpenStack",
             Platform::Vcenter => "VMware vCenter",
-            Platform::Esxi => "VMware ESXi",
             Platform::Vcf => "VMware Cloud Foundation",
         }
     }
@@ -133,10 +130,10 @@ impl Platform {
 pub struct CloudConfig {
     pub id: String,
     pub name: String,
-    /// openstack (default) | vcenter | esxi | vcf.
+    /// openstack (default) | vcenter | vcf.
     #[serde(default)]
     pub platform: Platform,
-    /// Where users sign in: Keystone (OpenStack), the vCenter / ESXi host, or the SDDC
+    /// Where users sign in: Keystone (OpenStack), the vCenter Server, or the SDDC
     /// Manager (VCF). `url` is accepted as well.
     #[serde(alias = "url")]
     pub auth_url: String,

@@ -40,7 +40,7 @@ max_files = 14            # rotated files kept, oldest deleted (0 = keep all)
 # # allow_unencrypted = false          # true stores tokens in plain text (not recommended)
 
 # One block per cloud the dashboard can log in to. `platform` picks how Rassvet talks to it
-# (and the sign-in form): openstack (default) | vcenter | esxi | vcf.
+# (and the sign-in form): openstack (default) | vcenter | vcf.
 [[cloud]]
 id = "lab"
 name = "Lab cloud"           # shown in the cloud picker and as the browser tab's title
@@ -83,13 +83,6 @@ insecure_tls = false
 # url = "https://vcenter.example.com"
 # # ca_file = "/etc/ssl/certs/vmca-root.pem"   # the VMCA root of a self-signed vCenter
 # insecure_tls = false
-
-# A standalone VMware ESXi host (local account, e.g. root).
-# [[cloud]]
-# id = "esx01"
-# name = "esx01"
-# platform = "esxi"
-# url = "https://esx01.example.com"
 
 # VMware Cloud Foundation: the SDDC Manager of the instance.
 # [[cloud]]

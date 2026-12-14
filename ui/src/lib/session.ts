@@ -10,7 +10,7 @@ export interface ProjectRef extends IdName {
 }
 
 /** Kind of cloud (`[[cloud]] platform` in rassvet.toml): picks the sign-in form and the pages. */
-export type Platform = "openstack" | "vcenter" | "esxi" | "vcf";
+export type Platform = "openstack" | "vcenter" | "vcf";
 
 export interface SessionInfo {
   cloud: IdName;
@@ -190,7 +190,7 @@ export const useSwitchProject = () =>
 export const useSwitchRegion = () =>
   useSessionMutation((region: string) => api.post<SessionInfo>("/session/region", { region }));
 
-/** Overview of a vCenter, ESXi or VCF cloud (`GET /api/platform/summary`). */
+/** Overview of a vCenter or VCF cloud (`GET /api/platform/summary`). */
 export interface PlatformSummary {
   platform: Platform;
   product: { name: string; version?: string | null; build?: string | null } | null;
