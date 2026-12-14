@@ -12,8 +12,10 @@ Single-binary dashboard for OpenStack (and VMware vCenter / ESXi / Cloud Foundat
 - **Cloud platforms**: each `[[cloud]]` has a `platform`: `openstack` (default), `vcenter`, `esxi` or `vcf`.
   Signing in is two steps: pick the platform, then fill in that platform's form (Keystone password / TOTP /
   application credential for OpenStack; user name and password for VMware). Each platform has its own client
-  crate under `crates/clients/`. VMware clouds show an overview (product, VMs, hosts, clusters, datastores…)
-  for now; their resource pages come next.
+  crate under `crates/clients/`. VMware clouds show an overview (product, VMs, hosts, clusters, datastores…).
+  VMware Cloud Foundation also has resource pages (workload domains, clusters, hosts, network pools,
+  edge clusters, vCenter Servers, NSX Managers, bundles, tasks) backed by the SDDC Manager API through
+  `/api/platform/vcf/…`; vCenter / ESXi resource pages come next.
 
 ## Documentation
 

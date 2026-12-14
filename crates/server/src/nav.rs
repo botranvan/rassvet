@@ -127,3 +127,33 @@ pub fn core() -> Vec<CoreNav> {
         entry("compute", Admin, "Operations", "admin-cleanup", "Cleanup", "/admin/operations/cleanup", "eraser", admin),
     ]
 }
+
+/// Menu of a non-OpenStack cloud (besides its overview). VMware Cloud Foundation: the SDDC
+/// Manager's resources, in the project section (these clouds have no admin mode).
+#[rustfmt::skip]
+pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
+    use crate::config::Platform;
+    let item = |group: &str, id: &str, label: &str, path: &str, icon: &str| NavItem {
+        id: id.into(),
+        group: group.into(),
+        label: label.into(),
+        path: path.into(),
+        icon: icon.into(),
+        section: NavSection::Project,
+        role: None,
+    };
+    match p {
+        Platform::Vcf => vec![
+            item("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
+            item("Inventory", "vcf-clusters", "Clusters", "/vcf/clusters", "layers"),
+            item("Inventory", "vcf-hosts", "Hosts", "/vcf/hosts", "server"),
+            item("Network", "vcf-network-pools", "Network pools", "/vcf/network-pools", "network"),
+            item("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),
+            item("Management", "vcf-vcenters", "vCenter Servers", "/vcf/vcenters", "server-cog"),
+            item("Management", "vcf-nsx", "NSX Managers", "/vcf/nsx-managers", "shield"),
+            item("Lifecycle", "vcf-bundles", "Bundles", "/vcf/bundles", "package"),
+            item("Operations", "vcf-tasks", "Tasks", "/vcf/tasks", "list-checks"),
+        ],
+        _ => vec![],
+    }
+}

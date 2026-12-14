@@ -6,6 +6,7 @@ use rassvet_ext_api::ApiError;
 use rassvet_vcf_client::{Error, Tokens, Vcf};
 
 use super::{Product, Stat, Summary, api_error};
+use crate::api::{SelectedCloud, SessionId};
 use crate::{
     config::Platform,
     session::{CloudLogin, VcfLogin},
@@ -163,6 +164,93 @@ fn take<T>(
         Err(e) => {
             warnings.push(format!("{label}: {e}"));
             Ok(None)
+        }
+    }
+}
+
+/// SDDC Manager resources the VCF pages may reach through [`gateway`] (first segment after
+/// `/v1/`). Tokens and credentials (which hold passwords) are not among them.
+const RESOURCES: &[&str] = &[
+    "sddc-managers",
+    "domains",
+    "clusters",
+    "hosts",
+    "network-pools",
+    "vcenters",
+    "nsxt-clusters",
+    "edge-clusters",
+    "tasks",
+    "bundles",
+    "releases",
+    "upgradables",
+    "upgrades",
+    "personalities",
+    "avns",
+    "system",
+];
+
+/// Whether `path` (after `/api/platform/vcf/`) may be forwarded.
+pub(crate) fn allowed(path: &str) -> bool {
+    let first = path.split('/').next().unwrap_or_default();
+    !path.contains("..") && RESOURCES.contains(&first)
+}
+
+/// `ANY /api/platform/vcf/{*path}`: forwards to the SDDC Manager's `/v1/{path}` with the
+/// session's access token (refreshed when needed). The answer's JSON is passed through.
+pub async fn gateway(
+    axum::extract::State(st): axum::extract::State<AppState>,
+    sid_ext: Option<axum::Extension<SessionId>>,
+    selected: Option<axum::Extension<SelectedCloud>>,
+    method: axum::http::Method,
+    axum::extract::Path(path): axum::extract::Path<String>,
+    uri: axum::http::Uri,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, axum::Json<serde_json::Value>), ApiError> {
+    if !allowed(&path) {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            format!("/v1/{path} is not available through Rassvet"),
+        ));
+    }
+    let (sid, cloud_id, cloud, login) = super::resolve(&st, sid_ext, selected).await?;
+    let (crate::state::Client::Vcf(c), CloudLogin::Vcf(l)) = (&cloud.client, &login) else {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "this is not a VMware Cloud Foundation cloud",
+        ));
+    };
+    let body = if body.is_empty() {
+        None
+    } else {
+        Some(serde_json::from_slice(&body).map_err(|e| {
+            ApiError::new(StatusCode::BAD_REQUEST, format!("invalid JSON body: {e}"))
+        })?)
+    };
+    let target = match uri.query() {
+        Some(q) => format!("/v1/{path}?{q}"),
+        None => format!("/v1/{path}"),
+    };
+    let method = reqwest::Method::from_bytes(method.as_str().as_bytes())
+        .map_err(|_| ApiError::new(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"))?;
+    let result = async {
+        let t = access(&st, &sid, &cloud_id, c, l).await?;
+        let (status, value) = c.send(&t, method, &target, body).await.map_err(err)?;
+        let status = StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::OK);
+        Ok((status, axum::Json(value)))
+    }
+    .await;
+    super::signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn gateway_allowlist() {
+        for ok in ["domains", "hosts/abc", "network-pools/1/networks", "tasks/x", "system/ntp-configuration"] {
+            assert!(super::allowed(ok), "{ok}");
+        }
+        for no in ["tokens", "credentials", "credentials/x", "domains/../tokens", ""] {
+            assert!(!super::allowed(no), "{no}");
         }
     }
 }

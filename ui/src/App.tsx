@@ -73,6 +73,8 @@ import Metadefs, { MetadefDetail } from "@/pages/admin/compute/Metadefs";
 import NotBuilt from "@/pages/NotBuilt";
 import Overview from "@/pages/Overview";
 import PlatformOverview from "@/platforms/Overview";
+import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
+import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
 
 export default function App() {
   const session = useSession();
@@ -101,12 +103,25 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
   });
   const extRoutes = useExtensionRouteElements(exts.data ?? [], session.is_admin);
 
-  // vCenter, ESXi, VCF: their own pages (an overview for now), none of OpenStack's.
+  // vCenter, ESXi, VCF: their own pages, none of OpenStack's.
   if (session.platform !== "openstack")
     return (
       <Routes>
         <Route element={<AppShell session={session} />}>
           <Route index element={<PlatformOverview session={session} />} />
+          {session.platform === "vcf" && (
+            <>
+              <Route path="vcf/domains" element={<VcfDomains />} />
+              <Route path="vcf/clusters" element={<VcfClusters />} />
+              <Route path="vcf/hosts" element={<VcfHosts />} />
+              <Route path="vcf/network-pools" element={<VcfNetworkPools />} />
+              <Route path="vcf/edge-clusters" element={<VcfEdgeClusters />} />
+              <Route path="vcf/vcenters" element={<VcfVcenters />} />
+              <Route path="vcf/nsx-managers" element={<VcfNsx />} />
+              <Route path="vcf/bundles" element={<VcfBundles />} />
+              <Route path="vcf/tasks" element={<VcfTasks />} />
+            </>
+          )}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

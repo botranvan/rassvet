@@ -1027,11 +1027,11 @@ async fn nav_items(
     platform: Option<axum::Extension<CloudPlatform>>,
 ) -> Result<Json<NavResponse>, ApiError> {
     let Some(axum::Extension(ctx)) = ctx else {
-        // vCenter / ESXi / VCF: only the overview for now (always in the menu).
+        // vCenter / ESXi / VCF: the overview (always in the menu) and the platform's pages.
         return match platform {
             Some(axum::Extension(CloudPlatform(p))) if p != Platform::Openstack => {
                 Ok(Json(NavResponse {
-                    items: vec![],
+                    items: nav::platform(p),
                     extensions: vec![],
                 }))
             }

@@ -17,7 +17,9 @@ use crate::{
 };
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/summary", get(summary))
+    Router::new()
+        .route("/summary", get(summary))
+        .route("/vcf/{*path}", axum::routing::any(vcf::gateway))
 }
 
 /// API paths a non-OpenStack cloud may call; everything else is OpenStack's.
@@ -122,6 +124,26 @@ async fn summary(
     sid_ext: Option<axum::Extension<SessionId>>,
     selected: Option<axum::Extension<SelectedCloud>>,
 ) -> Result<Json<Summary>, ApiError> {
+    let (sid, cloud_id, cloud, login) = resolve(&st, sid_ext, selected).await?;
+    let result = match (&cloud.client, &login) {
+        (Client::Vsphere(c), CloudLogin::Vsphere(l)) => vsphere::summary(c, &l.session).await,
+        (Client::Vcf(c), CloudLogin::Vcf(l)) => vcf::summary(&st, &sid, &cloud_id, c, l).await,
+        _ => {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "this is an OpenStack cloud: use its own pages",
+            ));
+        }
+    };
+    signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await.map(Json)
+}
+
+/// The session, cloud and login a platform request is for (the tab's cloud, else the active one).
+pub(crate) async fn resolve(
+    st: &AppState,
+    sid_ext: Option<axum::Extension<SessionId>>,
+    selected: Option<axum::Extension<SelectedCloud>>,
+) -> Result<(String, String, std::sync::Arc<Cloud>, CloudLogin), ApiError> {
     let sid = sid_ext
         .map(|e| e.0.0)
         .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "not logged in"))?;
@@ -139,26 +161,32 @@ async fn summary(
         .get(&cloud_id)
         .cloned()
         .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "not logged in"))?;
-    let result = match (&cloud.client, &s.logins[&cloud_id]) {
-        (Client::Vsphere(c), CloudLogin::Vsphere(l)) => vsphere::summary(c, &l.session).await,
-        (Client::Vcf(c), CloudLogin::Vcf(l)) => vcf::summary(&st, &sid, &cloud_id, c, l).await,
-        _ => {
-            return Err(ApiError::new(
-                StatusCode::CONFLICT,
-                "this is an OpenStack cloud: use its own pages",
-            ));
-        }
-    };
+    let login = s
+        .logins
+        .get(&cloud_id)
+        .cloned()
+        .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "not logged in"))?;
+    Ok((sid, cloud_id, cloud, login))
+}
+
+/// When the platform says the session is gone, sign that cloud out and answer 401.
+pub(crate) async fn signed_out_on_401<T>(
+    st: &AppState,
+    sid: &str,
+    cloud_id: &str,
+    cloud: &Cloud,
+    result: Result<T, ApiError>,
+) -> Result<T, ApiError> {
     match result {
         Err(e) if e.status == StatusCode::UNAUTHORIZED => {
             tracing::info!(cloud = %cloud_id, "platform session ended; cloud signed out");
-            crate::api::drop_cloud(&st, &sid, &cloud_id, false).await;
+            crate::api::drop_cloud(st, sid, cloud_id, false).await;
             Err(ApiError::new(
                 StatusCode::UNAUTHORIZED,
                 format!("your session on {} ended: sign in again", cloud.cfg.name),
             ))
         }
-        other => other.map(Json),
+        other => other,
     }
 }
 
@@ -200,6 +228,7 @@ mod tests {
             "/session/prefs/x",
             "/nav",
             "/platform/summary",
+            "/platform/vcf/domains",
             "/auth/logout",
         ] {
             assert!(allowed_path(ok), "{ok}");

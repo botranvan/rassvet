@@ -196,6 +196,35 @@ impl Vcf {
             .map_err(|e| Error::InvalidResponse(format!("{path}: {e}")))
     }
 
+    /// Any call to the SDDC Manager API (`path` includes `/v1` and the query string). The
+    /// answer's body is returned as JSON (`null` when empty); errors are mapped as usual.
+    pub async fn send(
+        &self,
+        t: &Tokens,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<(StatusCode, serde_json::Value)> {
+        let mut req = self
+            .http
+            .request(method, format!("{}{path}", self.base))
+            .bearer_auth(&t.access_token)
+            .header(header::ACCEPT, "application/json");
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        let resp = check(req.send().await?).await?;
+        let status = resp.status();
+        let text = resp.text().await?;
+        let value = if text.trim().is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_str(&text)
+                .unwrap_or(serde_json::Value::String(text))
+        };
+        Ok((status, value))
+    }
+
     pub async fn sddc_managers(&self, t: &Tokens) -> Result<Vec<SddcManager>> {
         Ok(self.get::<Page<_>>(t, "/v1/sddc-managers").await?.elements)
     }

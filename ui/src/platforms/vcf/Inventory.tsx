@@ -1,0 +1,322 @@
+import { useMemo, useState } from "react";
+import { type Column, DataTable } from "@/components/DataTable";
+import { Dialog } from "@/components/Dialog";
+import { Picker } from "@/components/Picker";
+import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader } from "@/components/ui";
+import { tr } from "@/lib/i18n";
+import { type Cluster, type Domain, type Host, type NetworkPool, pct, useVcfList, vcf, words } from "./api";
+import { Usage, VcfAction, VcfStatus, mbOf, mbText } from "./common";
+
+/** id → name lookups for references (`{"id": …}`) in other lists. */
+function useNames() {
+  const domains = useVcfList<Domain>("domains");
+  const clusters = useVcfList<Cluster>("clusters");
+  return useMemo(() => {
+    const d = new Map((domains.data ?? []).map((x) => [x.id, x.name]));
+    const c = new Map((clusters.data ?? []).map((x) => [x.id, x.name]));
+    return { domain: (id?: string) => (id ? (d.get(id) ?? id) : "—"), cluster: (id?: string) => (id ? (c.get(id) ?? id) : "—") };
+  }, [domains.data, clusters.data]);
+}
+
+// ------------------------------------------------------------------ Workload domains
+
+export function Domains() {
+  const domains = useVcfList<Domain>("domains");
+  const [viewing, setViewing] = useState<Domain | null>(null);
+  const [deleting, setDeleting] = useState<Domain | null>(null);
+
+  const columns: Column<Domain>[] = [
+    {
+      key: "name",
+      header: tr("Name"),
+      cell: (d) => (
+        <button onClick={() => setViewing(d)} className="truncate font-medium text-cable hover:underline">
+          {d.name}
+        </button>
+      ),
+      value: (d) => d.name,
+    },
+    { key: "type", header: tr("Type"), width: "9rem", cell: (d) => <Badge tone={d.type === "MANAGEMENT" ? "accent" : "neutral"}>{words(d.type)}</Badge>, value: (d) => d.type },
+    { key: "status", header: tr("Status"), width: "9rem", cell: (d) => <VcfStatus status={d.status} />, value: (d) => d.status },
+    { key: "clusters", header: tr("Clusters"), width: "6rem", cell: (d) => d.clusters?.length ?? 0, value: (d) => d.clusters?.length ?? 0 },
+    { key: "vcenter", header: tr("vCenter Server"), hideBelow: "md", mono: true, cell: (d) => d.vcenters?.[0]?.fqdn ?? "—", value: (d) => d.vcenters?.[0]?.fqdn },
+    { key: "nsx", header: tr("NSX Manager"), hideBelow: "lg", mono: true, cell: (d) => d.nsxtCluster?.vipFqdn ?? "—", value: (d) => d.nsxtCluster?.vipFqdn },
+    { key: "sso", header: tr("SSO domain"), hideBelow: "xl", cell: (d) => d.ssoName ?? "—", value: (d) => d.ssoName },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title={tr("Workload domains")}
+        description={tr("The management domain runs the SDDC Manager, its vCenter Server and NSX; VI workload domains run your workloads, each with its own vCenter Server.")}
+      />
+      <ErrorNotice error={domains.error} className="mb-4" />
+      <DataTable
+        rows={domains.data}
+        columns={columns}
+        rowKey={(d) => d.id}
+        loading={domains.isPending}
+        tableId="vcf-domains"
+        noun={tr("workload domains")}
+        rowLabel={(d) => d.name}
+        empty={tr("No workload domains.")}
+        onRefresh={() => domains.refetch()}
+        refreshing={domains.isFetching}
+        rowActions={(d) => [
+          { label: tr("View details"), icon: "eye", onSelect: () => setViewing(d) },
+          d.type !== "MANAGEMENT" && "-",
+          d.type !== "MANAGEMENT" && { label: tr("Delete workload domain"), icon: "trash", danger: true, onSelect: () => setDeleting(d) },
+        ]}
+      />
+      {viewing && <DomainDialog domain={viewing} onClose={() => setViewing(null)} />}
+      {deleting && <DeleteDomain domain={deleting} onClose={() => setDeleting(null)} />}
+    </>
+  );
+}
+
+function DomainDialog({ domain, onClose }: { domain: Domain; onClose: () => void }) {
+  const clusters = useVcfList<Cluster>("clusters");
+  const mine = (clusters.data ?? []).filter((c) => c.domain?.id === domain.id);
+  return (
+    <Dialog open onClose={onClose} size="lg" title={domain.name} description={<Mono>{domain.id}</Mono>}>
+      <dl>
+        <Detail label={tr("Type")}>{words(domain.type)}</Detail>
+        <Detail label={tr("Status")}><VcfStatus status={domain.status} /></Detail>
+        <Detail label={tr("vCenter Server")}>{domain.vcenters?.map((v) => v.fqdn).join(", ") || "—"}</Detail>
+        <Detail label={tr("NSX Manager")}>{domain.nsxtCluster?.vipFqdn ?? "—"}</Detail>
+        <Detail label={tr("SSO domain")}>{domain.ssoName ?? "—"}</Detail>
+      </dl>
+      <Card title={tr("Clusters")} flush>
+        {mine.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-muted">{clusters.isPending ? tr("Loading…") : tr("No clusters.")}</p>
+        ) : (
+          <ul className="divide-y divide-line text-sm">
+            {mine.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 px-5 py-2.5">
+                <Icon name="layers" className="text-muted" />
+                <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
+                <span className="text-muted">{tr("{n} hosts", { n: c.hosts?.length ?? 0 })}</span>
+                <span className="text-muted">{c.primaryDatastoreType ?? ""}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </Dialog>
+  );
+}
+
+function DeleteDomain({ domain, onClose }: { domain: Domain; onClose: () => void }) {
+  const [confirm, setConfirm] = useState("");
+  return (
+    <VcfAction
+      onClose={onClose}
+      danger
+      title={tr("Delete workload domain {name}?", { name: domain.name })}
+      submitLabel={tr("Delete workload domain")}
+      done={tr("Deleting workload domain {name}: follow it in Tasks", { name: domain.name })}
+      canSubmit={confirm === domain.name}
+      run={async () => {
+        await vcf.patch(`domains/${domain.id}`, { markForDeletion: true });
+        return vcf.del(`domains/${domain.id}`);
+      }}
+    >
+      <p className="text-sm">
+        {tr("Its clusters, vCenter Server and virtual machines are removed and its hosts go back to the free pool, where they must be decommissioned and re-imaged before reuse.")}
+      </p>
+      <Field label={tr("Type {name} to confirm", { name: domain.name })}>
+        {(id) => <Input id={id} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />}
+      </Field>
+    </VcfAction>
+  );
+}
+
+// ------------------------------------------------------------------ Clusters
+
+export function Clusters() {
+  const clusters = useVcfList<Cluster>("clusters");
+  const names = useNames();
+  const columns: Column<Cluster>[] = [
+    { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
+    { key: "domain", header: tr("Workload domain"), cell: (c) => names.domain(c.domain?.id), value: (c) => names.domain(c.domain?.id) },
+    { key: "status", header: tr("Status"), width: "9rem", cell: (c) => <VcfStatus status={c.status} />, value: (c) => c.status },
+    { key: "hosts", header: tr("Hosts"), width: "6rem", cell: (c) => c.hosts?.length ?? 0, value: (c) => c.hosts?.length ?? 0 },
+    {
+      key: "datastore",
+      header: tr("Primary datastore"),
+      hideBelow: "md",
+      cell: (c) => (c.primaryDatastoreName ? `${c.primaryDatastoreName} (${c.primaryDatastoreType ?? "?"})` : "—"),
+      value: (c) => c.primaryDatastoreName,
+    },
+    { key: "stretched", header: tr("Stretched"), width: "7rem", hideBelow: "lg", cell: (c) => (c.isStretched ? tr("Yes") : tr("No")), value: (c) => (c.isStretched ? 1 : 0) },
+  ];
+  return (
+    <>
+      <PageHeader title={tr("Clusters")} description={tr("vSphere clusters of every workload domain, with the hosts and the primary datastore each one has.")} />
+      <ErrorNotice error={clusters.error} className="mb-4" />
+      <DataTable
+        rows={clusters.data}
+        columns={columns}
+        rowKey={(c) => c.id}
+        loading={clusters.isPending}
+        tableId="vcf-clusters"
+        noun={tr("clusters")}
+        rowLabel={(c) => c.name}
+        empty={tr("No clusters.")}
+        onRefresh={() => clusters.refetch()}
+        refreshing={clusters.isFetching}
+      />
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ Hosts
+
+const HOST_FILTERS = [
+  { value: "", label: tr("All hosts") },
+  { value: "ASSIGNED", label: tr("Assigned") },
+  { value: "UNASSIGNED_USEABLE", label: tr("Free (commissioned)") },
+  { value: "UNASSIGNED_UNUSEABLE", label: tr("Unusable") },
+];
+
+export function Hosts() {
+  const hosts = useVcfList<Host>("hosts");
+  const names = useNames();
+  const [filter, setFilter] = useState("");
+  const [commissioning, setCommissioning] = useState(false);
+  const [decommissioning, setDecommissioning] = useState<Host[] | null>(null);
+  const rows = filter ? hosts.data?.filter((h) => h.status === filter) : hosts.data;
+
+  const columns: Column<Host>[] = [
+    { key: "fqdn", header: tr("Host"), cell: (h) => <span className="truncate font-medium">{h.fqdn ?? h.id}</span>, value: (h) => h.fqdn },
+    { key: "status", header: tr("Status"), width: "10rem", cell: (h) => <VcfStatus status={h.status} />, value: (h) => h.status },
+    { key: "domain", header: tr("Domain / cluster"), hideBelow: "md", cell: (h) => (h.domain ? `${names.domain(h.domain.id)} / ${names.cluster(h.cluster?.id)}` : "—"), value: (h) => names.domain(h.domain?.id) },
+    { key: "ip", header: tr("IP address"), width: "9rem", hideBelow: "lg", mono: true, cell: (h) => h.ipAddresses?.[0]?.ipAddress ?? "—", value: (h) => h.ipAddresses?.[0]?.ipAddress },
+    { key: "version", header: tr("ESXi"), width: "7rem", hideBelow: "xl", cell: (h) => h.esxiVersion ?? "—", value: (h) => h.esxiVersion },
+    {
+      key: "cpu",
+      header: tr("CPU"),
+      width: "9rem",
+      hideBelow: "lg",
+      cell: (h) => <Usage pct={h.cpu?.frequencyMHz ? Math.round(((h.cpu.usedFrequencyMHz ?? 0) / h.cpu.frequencyMHz) * 100) : null} text={h.cpu?.cores ? tr("{n} cores", { n: h.cpu.cores }) : ""} />,
+      wrap: true,
+    },
+    { key: "memory", header: tr("Memory"), width: "10rem", hideBelow: "md", cell: (h) => <Usage pct={pct(h.memory)} text={mbOf(h.memory?.totalCapacityMB)} title={mbText(h.memory?.usedCapacityMB, h.memory?.totalCapacityMB)} />, wrap: true },
+    { key: "storage", header: tr("Storage"), width: "10rem", hideBelow: "2xl", cell: (h) => <Usage pct={pct(h.storage)} text={mbOf(h.storage?.totalCapacityMB)} title={mbText(h.storage?.usedCapacityMB, h.storage?.totalCapacityMB)} />, wrap: true },
+    { key: "pool", header: tr("Network pool"), hideBelow: "2xl", cell: (h) => h.networkPool?.name ?? "—", value: (h) => h.networkPool?.name },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title={tr("Hosts")}
+        description={tr("ESXi hosts known to the SDDC Manager. Commission a host to add it to the free pool; decommission free hosts to remove them.")}
+        actions={
+          <Button variant="primary" onClick={() => setCommissioning(true)}>
+            <Icon name="plus" />
+            {tr("Commission hosts")}
+          </Button>
+        }
+      />
+      <ErrorNotice error={hosts.error} className="mb-4" />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(h) => h.id}
+        loading={hosts.isPending}
+        tableId="vcf-hosts"
+        noun={tr("hosts")}
+        rowLabel={(h) => h.fqdn ?? h.id}
+        empty={tr("No hosts.")}
+        onRefresh={() => hosts.refetch()}
+        refreshing={hosts.isFetching}
+        toolbar={<Picker value={filter} onChange={setFilter} options={HOST_FILTERS} size="sm" aria-label={tr("Status")} className="w-48" />}
+        rowActions={(h) => [
+          h.status !== "ASSIGNED" && { label: tr("Decommission host"), icon: "trash", danger: true, onSelect: () => setDecommissioning([h]) },
+        ]}
+      />
+      {commissioning && <CommissionHosts onClose={() => setCommissioning(false)} />}
+      {decommissioning && <DecommissionHosts hosts={decommissioning} onClose={() => setDecommissioning(null)} />}
+    </>
+  );
+}
+
+const STORAGE_TYPES = [
+  { value: "VSAN", label: "vSAN" },
+  { value: "VSAN_ESA", label: tr("vSAN ESA") },
+  { value: "NFS", label: "NFS" },
+  { value: "VMFS_FC", label: tr("VMFS on Fibre Channel") },
+  { value: "VVOL", label: "vVols" },
+];
+
+interface HostRow {
+  fqdn: string;
+  username: string;
+  password: string;
+}
+
+function CommissionHosts({ onClose }: { onClose: () => void }) {
+  const pools = useVcfList<NetworkPool>("network-pools");
+  const [rows, setRows] = useState<HostRow[]>([{ fqdn: "", username: "root", password: "" }]);
+  const [poolId, setPoolId] = useState("");
+  const [storage, setStorage] = useState("VSAN");
+  const pool = pools.data?.find((p) => p.id === poolId);
+  const set = (i: number, patch: Partial<HostRow>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const valid = poolId && rows.every((r) => r.fqdn.trim() && r.username.trim() && r.password);
+  return (
+    <VcfAction
+      onClose={onClose}
+      size="lg"
+      title={tr("Commission hosts")}
+      description={tr("The SDDC Manager checks each host (reachable, ESXi version, network pool, storage) and adds it to the free pool for new clusters and domains.")}
+      submitLabel={rows.length === 1 ? tr("Commission host") : tr("Commission {n} hosts", { n: rows.length })}
+      done={tr("Commissioning {n} hosts: follow it in Tasks", { n: rows.length })}
+      canSubmit={!!valid}
+      run={() =>
+        vcf.post(
+          "hosts",
+          rows.map((r) => ({ fqdn: r.fqdn.trim(), username: r.username.trim(), password: r.password, networkPoolId: poolId, networkPoolName: pool?.name, storageType: storage })),
+        )
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={tr("Network pool")}>
+          {(id) => <Picker id={id} value={poolId} onChange={setPoolId} loading={pools.isPending} placeholder={tr("Choose a network pool")} options={(pools.data ?? []).map((p) => ({ value: p.id, label: p.name, description: p.networks?.map((n) => n.type).join(", ") }))} />}
+        </Field>
+        <Field label={tr("Storage type")}>{(id) => <Picker id={id} value={storage} onChange={setStorage} options={STORAGE_TYPES} />}</Field>
+      </div>
+      <div className="space-y-2">
+        <p className="text-sm font-medium">{tr("Hosts")}</p>
+        {rows.map((r, i) => (
+          <div key={i} className="grid grid-cols-[1fr_8rem_10rem_auto] gap-2">
+            <Input aria-label={tr("Host FQDN")} placeholder="esxi-05.example.com" value={r.fqdn} onChange={(e) => set(i, { fqdn: e.target.value })} />
+            <Input aria-label={tr("User name")} value={r.username} onChange={(e) => set(i, { username: e.target.value })} />
+            <Input aria-label={tr("Password")} type="password" placeholder={tr("Password")} value={r.password} onChange={(e) => set(i, { password: e.target.value })} autoComplete="new-password" />
+            <Button type="button" variant="ghost" aria-label={tr("Remove")} disabled={rows.length === 1} onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
+              <Icon name="x" />
+            </Button>
+          </div>
+        ))}
+        <Button type="button" variant="ghost" onClick={() => setRows((x) => [...x, { fqdn: "", username: x[x.length - 1]?.username ?? "root", password: x[x.length - 1]?.password ?? "" }])} disabled={rows.length >= 50}>
+          <Icon name="plus" />
+          {tr("Add a host")}
+        </Button>
+      </div>
+    </VcfAction>
+  );
+}
+
+function DecommissionHosts({ hosts, onClose }: { hosts: Host[]; onClose: () => void }) {
+  return (
+    <VcfAction
+      onClose={onClose}
+      danger
+      title={hosts.length === 1 ? tr("Decommission {name}?", { name: hosts[0].fqdn ?? hosts[0].id }) : tr("Decommission {n} hosts?", { n: hosts.length })}
+      submitLabel={tr("Decommission")}
+      done={tr("Decommissioning: follow it in Tasks")}
+      run={() => vcf.del("hosts", hosts.map((h) => ({ fqdn: h.fqdn })))}
+    >
+      <p className="text-sm">{tr("The host leaves the SDDC Manager inventory. To use it again, re-image it and commission it anew.")}</p>
+    </VcfAction>
+  );
+}
