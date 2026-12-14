@@ -98,10 +98,7 @@ impl Vsphere {
             .send()
             .await?;
         let resp = error::check(resp).await?;
-        let id: String = resp
-            .json()
-            .await
-            .map_err(|e| Error::InvalidResponse(format!("session id: {e}")))?;
+        let id: String = error::read_json(resp, "session id").await?;
         let mut session = Session {
             product: Product::Vcenter,
             id,
@@ -187,7 +184,7 @@ impl Vsphere {
         }
         let resp = error::check(req.send().await?).await?;
         let status = resp.status();
-        let text = resp.text().await?;
+        let text = error::read_text(resp, error::MAX_BODY).await?;
         let value = if text.trim().is_empty() {
             serde_json::Value::Null
         } else {
@@ -211,11 +208,7 @@ impl Vsphere {
             .header(header::ACCEPT, "application/json")
             .send()
             .await?;
-        error::check(resp)
-            .await?
-            .json()
-            .await
-            .map_err(|e| Error::InvalidResponse(format!("{path}: {e}")))
+        error::read_json(error::check(resp).await?, path).await
     }
 
     pub async fn vms(&self, s: &Session) -> Result<Vec<VmSummary>> {

@@ -160,6 +160,16 @@ pub struct CloudConfig {
     /// proxy or NAT: `vcenter_urls = { "vc01.example.com" = "https://10.0.0.5" }`.
     #[serde(default)]
     pub vcenter_urls: std::collections::BTreeMap<String, String>,
+    /// VCF: the DNS domains whose vCenter Servers Rassvet signs in to with the user's
+    /// password (an FQDN the SDDC Manager lists outside them, and not in `vcenter_urls`, is
+    /// not signed in to). Default: the SDDC Manager's own domain (`sddc.example.com` →
+    /// `example.com`).
+    #[serde(default)]
+    pub vcenter_domains: Option<Vec<String>>,
+    /// VMware clouds: refuse every change (create, power, delete, …) through Rassvet.
+    /// Default `true`; set `false` to allow the change actions. Ignored for OpenStack.
+    #[serde(default)]
+    pub read_only: Option<bool>,
     /// Settings of compiled-in extensions for this cloud: `[cloud.extensions.<id>]` tables,
     /// read by each extension (e.g. `[cloud.extensions.monitors]` for its Prometheus).
     #[serde(default)]
@@ -168,6 +178,71 @@ pub struct CloudConfig {
 
 fn default_domain() -> String {
     "Default".into()
+}
+
+/// A DNS name: labels of letters, digits and '-', at least one dot.
+pub(crate) fn is_fqdn(s: &str) -> bool {
+    s.len() <= 253
+        && s.contains('.')
+        && s.split('.').all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
+impl CloudConfig {
+    /// Whether changes through Rassvet are refused (VMware clouds unless `read_only = false`).
+    pub fn read_only(&self) -> bool {
+        self.platform != Platform::Openstack && self.read_only.unwrap_or(true)
+    }
+
+    /// The domains of [`CloudConfig::vcenter_domains`], or the SDDC Manager's own domain.
+    fn vcenter_domains(&self) -> Vec<String> {
+        if let Some(d) = &self.vcenter_domains {
+            return d
+                .iter()
+                .map(|x| x.trim_matches('.').to_ascii_lowercase())
+                .collect();
+        }
+        let host = reqwest::Url::parse(&self.auth_url)
+            .ok()
+            .and_then(|u| match u.host() {
+                Some(url::Host::Domain(d)) => Some(d.to_ascii_lowercase()),
+                _ => None,
+            });
+        host.and_then(|h| h.split_once('.').map(|(_, d)| d.to_owned()))
+            .filter(|d| d.contains('.'))
+            .into_iter()
+            .collect()
+    }
+
+    /// Whether Rassvet may sign in, with the user's password, to the vCenter the SDDC
+    /// Manager lists as `fqdn`; `Err` says why not.
+    pub fn may_sign_in_to(&self, fqdn: &str) -> Result<(), String> {
+        if self.vcenter_urls.contains_key(fqdn) {
+            return Ok(());
+        }
+        let f = fqdn.to_ascii_lowercase();
+        if !is_fqdn(&f) {
+            return Err(format!("{fqdn:?} is not a host name"));
+        }
+        let domains = self.vcenter_domains();
+        if domains.iter().any(|d| f.ends_with(&format!(".{d}"))) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{fqdn} is outside the domains Rassvet signs in to ({}); add it to vcenter_urls or vcenter_domains in rassvet.toml",
+                if domains.is_empty() {
+                    "none".to_owned()
+                } else {
+                    domains.join(", ")
+                }
+            ))
+        }
+    }
 }
 
 impl Config {
@@ -229,6 +304,25 @@ impl Config {
             }
             if !(c.auth_url.starts_with("https://") || c.auth_url.starts_with("http://")) {
                 bail!("[[cloud]] {:?}: url must start with https://", c.id);
+            }
+            if let Some((k, _)) = c.vcenter_urls.iter().find(|(k, v)| {
+                !is_fqdn(k) || !(v.starts_with("https://") || v.starts_with("http://"))
+            }) {
+                bail!(
+                    "[[cloud]] {:?}: vcenter_urls {k:?} must map an FQDN to an https:// URL",
+                    c.id
+                );
+            }
+            if let Some(bad) = c
+                .vcenter_domains
+                .iter()
+                .flatten()
+                .find(|d| !is_fqdn(d.trim_matches('.')))
+            {
+                bail!(
+                    "[[cloud]] {:?}: vcenter_domains entry {bad:?} must be a DNS domain such as \"example.com\"",
+                    c.id
+                );
             }
         }
         cfg.log.validate()?;
@@ -326,5 +420,44 @@ auth_url = "https://sddc-manager.example.com"
         assert_eq!(m.key_prefix, "rassvet");
         assert_eq!(m.timeout_ms, 500);
         assert!(m.secret().unwrap().is_some());
+    }
+
+    fn vmware(extra: &str) -> CloudConfig {
+        let cfg: Config = toml::from_str(&format!(
+            "[[cloud]]\nid = \"vcf\"\nname = \"VCF\"\nplatform = \"vcf\"\nurl = \"https://sddc.example.com\"\n{extra}"
+        ))
+        .unwrap();
+        cfg.clouds.into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn vmware_clouds_are_read_only_by_default() {
+        assert!(vmware("").read_only());
+        assert!(!vmware("read_only = false").read_only());
+        let os: Config =
+            toml::from_str("[[cloud]]\nid = \"os\"\nname = \"OS\"\nauth_url = \"http://k/v3\"\n")
+                .unwrap();
+        assert!(!os.clouds[0].read_only());
+    }
+
+    #[test]
+    fn linked_vcenter_sign_in_stays_in_known_domains() {
+        let c = vmware("");
+        assert!(c.may_sign_in_to("w01-vc01.example.com").is_ok());
+        assert!(c.may_sign_in_to("W01-VC01.Example.com").is_ok());
+        assert!(c.may_sign_in_to("vc.attacker.test").is_err());
+        assert!(c.may_sign_in_to("example.com.attacker.test").is_err());
+        assert!(c.may_sign_in_to("evil.test/x@w01.example.com").is_err());
+        assert!(c.may_sign_in_to("10.0.0.5").is_err());
+        let c = vmware(
+            "vcenter_domains = [\"corp.test\"]\nvcenter_urls = { \"vc9.other.test\" = \"https://10.0.0.9\" }",
+        );
+        assert!(c.may_sign_in_to("vc1.corp.test").is_ok());
+        assert!(c.may_sign_in_to("vc1.example.com").is_err());
+        assert!(c.may_sign_in_to("vc9.other.test").is_ok());
+        // An SDDC Manager reached by IP address has no domain to default to.
+        let mut c = vmware("");
+        c.auth_url = "https://10.0.0.1".into();
+        assert!(c.may_sign_in_to("vc1.example.com").is_err());
     }
 }

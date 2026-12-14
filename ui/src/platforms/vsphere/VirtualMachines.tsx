@@ -60,7 +60,7 @@ export default function VirtualMachines() {
         title={tr("Virtual machines")}
         description={list.many ? tr("Virtual machines of every workload domain's vCenter Server.") : tr("Virtual machines of the vCenter Server.")}
         actions={
-          <Button variant="primary" onClick={() => navigate("/vsphere/vms/new")}>
+          <Button variant="primary" onClick={() => navigate("/vsphere/vms/new")} disabled={!!actions.readOnly} title={actions.readOnly || undefined}>
             <Icon name="plus" />
             {tr("Create virtual machine")}
           </Button>
@@ -95,7 +95,7 @@ export default function VirtualMachines() {
           </>
         }
         rowActions={(v) => actions.menu(v, invalidate)}
-        bulkActions={[
+        bulkActions={actions.readOnly ? undefined : [
           { ...bulk(tr("Power on"), tr("powered on"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/power?action=start`)), icon: "play", check: (v) => v.power_state !== "POWERED_ON" || tr("already powered on") },
           { ...bulk(tr("Shut down"), tr("shut down"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/guest/power?action=shutdown`)), icon: "power", check: (v) => v.power_state === "POWERED_ON" || tr("not running") },
           {

@@ -34,7 +34,7 @@ pub(crate) async fn call(
     let resp = req.send().await?;
     let status = resp.status();
     let headers = resp.headers().clone();
-    let text = resp.text().await?;
+    let text = crate::error::read_text(resp, crate::error::MAX_BODY).await?;
     if status.is_success() {
         return Ok((headers, text));
     }

@@ -37,7 +37,7 @@ pub(crate) async fn check(resp: reqwest::Response) -> Result<reqwest::Response> 
     if status.is_success() {
         return Ok(resp);
     }
-    let body = resp.text().await.unwrap_or_default();
+    let body = read_text(resp, 64 * 1024).await.unwrap_or_default();
     let message = serde_json::from_str::<serde_json::Value>(&body)
         .ok()
         .and_then(|v| {
@@ -58,4 +58,33 @@ pub(crate) async fn check(resp: reqwest::Response) -> Result<reqwest::Response> 
         StatusCode::UNAUTHORIZED => Error::Unauthorized(message),
         _ => Error::Api { status, message },
     })
+}
+
+/// Largest answer body read from the endpoint: a bigger one is an error, not a memory spike.
+pub const MAX_BODY: usize = 32 * 1024 * 1024;
+
+/// The body of `resp` as text, at most `max` bytes.
+pub(crate) async fn read_text(mut resp: reqwest::Response, max: usize) -> Result<String> {
+    let too_big =
+        || Error::InvalidResponse(format!("the answer is larger than {} KiB", max / 1024));
+    if resp.content_length().is_some_and(|n| n > max as u64) {
+        return Err(too_big());
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if buf.len() + chunk.len() > max {
+            return Err(too_big());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// The JSON body of `resp` (at most [`MAX_BODY`]); `what` names it in errors.
+pub(crate) async fn read_json<T: serde::de::DeserializeOwned>(
+    resp: reqwest::Response,
+    what: &str,
+) -> Result<T> {
+    let text = read_text(resp, MAX_BODY).await?;
+    serde_json::from_str(&text).map_err(|e| Error::InvalidResponse(format!("{what}: {e}")))
 }

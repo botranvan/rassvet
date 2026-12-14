@@ -270,6 +270,9 @@ pub struct SessionInfo {
     cloud: IdName,
     /// Platform of `cloud`: the UI shows OpenStack pages only for `openstack`.
     platform: Platform,
+    /// VMware clouds: Rassvet refuses changes (`[[cloud]] read_only`, default true); the UI
+    /// disables its change actions.
+    read_only: bool,
     user: ProjectRef,
     project: Option<ProjectRef>,
     roles: Vec<IdName>,
@@ -341,11 +344,13 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
         name: cloud_name(st, cloud_id),
     };
     let platform = cloud_platform(st, cloud_id);
+    let read_only = st.by_id.get(cloud_id).is_some_and(|c| c.cfg.read_only());
     let Some(l) = login.openstack() else {
         // vCenter / ESXi / VCF: no projects, regions or catalog.
         return SessionInfo {
             cloud,
             platform,
+            read_only,
             user: login_user(login),
             project: None,
             roles: vec![],
@@ -364,6 +369,7 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
     SessionInfo {
         cloud,
         platform,
+        read_only,
         user: l.token.user.clone(),
         project: l.token.project.clone(),
         roles: l.token.roles.clone(),

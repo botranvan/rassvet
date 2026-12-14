@@ -11,7 +11,8 @@ use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{Product, Session, Vsphere};
 use serde::Serialize;
 
-use super::{api_error, resolve, signed_out_on_401};
+use super::rules::{self, Kind, Rule};
+use super::{api_error, audit, resolve, signed_out_on_401};
 use crate::{
     api::{SelectedCloud, SessionId},
     session::CloudLogin,
@@ -21,13 +22,51 @@ use crate::{
 /// Id of the single vCenter of a `vcenter` cloud.
 const SINGLE: &str = "vc";
 
-/// First segments of `/api/...` the pages may reach.
-const RESOURCES: &[&str] = &["vcenter", "content"];
-
-pub(crate) fn allowed(path: &str) -> bool {
-    let first = path.split('/').next().unwrap_or_default();
-    !path.contains("..") && RESOURCES.contains(&first)
-}
+/// The vCenter REST calls (`/api/<path>`) the pages make. Endpoints: vSphere Automation
+/// REST API (vSphere 7.0 U2+): `vcenter/*` (inventory, VM lifecycle, hardware, power,
+/// guest power, console tickets, VM template and OVF deploy, ISO mount) and `content/*`
+/// (content libraries).
+pub(crate) const RULES: &[Rule] = &[
+    // Inventory (read).
+    Rule::get("vcenter/vm"),
+    Rule::get("vcenter/vm/{id}"),
+    Rule::get("vcenter/vm/{id}/power"),
+    Rule::get("vcenter/vm/{id}/guest/identity"),
+    Rule::get("vcenter/vm/{id}/hardware/ethernet"),
+    Rule::get("vcenter/vm/{id}/hardware/ethernet/{id}"),
+    Rule::get("vcenter/vm/{id}/hardware/disk"),
+    Rule::get("vcenter/vm/{id}/hardware/disk/{id}"),
+    Rule::get("vcenter/vm/{id}/hardware/cdrom"),
+    Rule::get("vcenter/vm/{id}/hardware/cdrom/{id}"),
+    Rule::get("vcenter/datacenter"),
+    Rule::get("vcenter/datacenter/{id}"),
+    Rule::get("vcenter/cluster"),
+    Rule::get("vcenter/cluster/{id}"),
+    Rule::get("vcenter/host"),
+    Rule::get("vcenter/host/{id}"),
+    Rule::get("vcenter/resource-pool"),
+    Rule::get("vcenter/resource-pool/{id}"),
+    Rule::get("vcenter/folder"),
+    Rule::get("vcenter/datastore"),
+    Rule::get("vcenter/datastore/{id}"),
+    Rule::get("vcenter/network"),
+    Rule::get("content/library"),
+    Rule::get("content/library/{id}"),
+    Rule::get("content/library/item"),
+    Rule::get("content/library/item/{id}"),
+    // Virtual machine changes (refused on read-only clouds).
+    Rule::post("vcenter/vm"),
+    Rule::delete("vcenter/vm/{id}"),
+    Rule::post("vcenter/vm/{id}/power").with_actions(&["start", "stop", "suspend", "reset"]),
+    Rule::post("vcenter/vm/{id}/guest/power").with_actions(&["shutdown", "reboot", "standby"]),
+    Rule::patch("vcenter/vm/{id}/hardware/cpu"),
+    Rule::patch("vcenter/vm/{id}/hardware/memory"),
+    Rule::patch("vcenter/vm/{id}/hardware/ethernet/{id}"),
+    Rule::post("vcenter/vm/{id}/console/tickets"),
+    Rule::post("vcenter/iso/image").with_actions(&["mount"]),
+    Rule::post("vcenter/vm-template/library-items/{id}").with_actions(&["deploy"]),
+    Rule::post("vcenter/ovf/library-item/{id}").with_actions(&["deploy"]),
+];
 
 #[derive(Debug, Serialize)]
 pub struct VcenterInfo {
@@ -126,13 +165,11 @@ pub async fn gateway(
     uri: Uri,
     body: Bytes,
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
-    if !allowed(&path) {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            format!("/api/{path} is not available through Rassvet"),
-        ));
-    }
+    let kind = rules::check(RULES, &method, &path, uri.query(), &format!("/api/{path}"))?;
     let (sid, cloud_id, cloud, login) = resolve(&st, sid_ext, selected).await?;
+    if kind == Kind::Change && cloud.cfg.read_only() {
+        return Err(rules::read_only_error());
+    }
     let (client, session) = target(&cloud, &login, &vc)?;
     let body = if body.is_empty() {
         None
@@ -145,6 +182,8 @@ pub async fn gateway(
         Some(q) => format!("/api/{path}?{q}"),
         None => format!("/api/{path}"),
     };
+    let shown = format!("vCenter {vc} {target}");
+    let verb = method.clone();
     let method = reqwest::Method::from_bytes(method.as_str().as_bytes())
         .map_err(|_| ApiError::new(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"))?;
     let result = client
@@ -162,23 +201,50 @@ pub async fn gateway(
             }
             other => api_error(other.status(), other.to_string()),
         });
+    if kind == Kind::Change {
+        audit(&cloud_id, login.user_name(), &verb, &shown, &result);
+    }
     signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await
 }
 
 #[cfg(test)]
 mod tests {
+    use axum::http::Method;
+
+    fn ok(m: Method, p: &str) -> bool {
+        let (path, q) = p.split_once('?').map_or((p, None), |(a, b)| (a, Some(b)));
+        super::rules::check(super::RULES, &m, path, q, p).is_ok()
+    }
+
     #[test]
-    fn gateway_allowlist() {
-        for ok in [
+    fn gateway_rules() {
+        for p in [
             "vcenter/vm",
-            "vcenter/vm/vm-1/power",
-            "content/library/item",
+            "vcenter/vm/vm-1",
+            "vcenter/folder?type=VIRTUAL_MACHINE",
+            "content/library/item?library_id=abc",
         ] {
-            assert!(super::allowed(ok), "{ok}");
+            assert!(ok(Method::GET, p), "{p}");
         }
-        for no in ["session", "appliance/access/ssh", "vcenter/../session", ""] {
-            assert!(!super::allowed(no), "{no}");
+        assert!(ok(Method::POST, "vcenter/vm/vm-1/power?action=start"));
+        assert!(ok(
+            Method::POST,
+            "vcenter/vm/vm-1/guest/power?action=shutdown"
+        ));
+        assert!(ok(Method::DELETE, "vcenter/vm/vm-1"));
+        assert!(ok(
+            Method::POST,
+            "vcenter/ovf/library-item/abc?action=deploy"
+        ));
+        for p in ["session", "appliance/access/ssh", "vcenter/../session", ""] {
+            assert!(!ok(Method::GET, p), "{p}");
         }
+        // Host, cluster and library changes are not exposed.
+        assert!(!ok(Method::DELETE, "vcenter/host/host-1"));
+        assert!(!ok(Method::POST, "vcenter/host"));
+        assert!(!ok(Method::DELETE, "vcenter/cluster/domain-c1"));
+        assert!(!ok(Method::POST, "vcenter/vm/vm-1/power?action=reboot"));
+        assert!(!ok(Method::DELETE, "content/library/lib-1"));
         assert_eq!(
             super::host_of("https://vc.example.com:443"),
             "vc.example.com"

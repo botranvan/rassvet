@@ -4911,6 +4911,8 @@ const vi: Record<string, string> = {
   "Flavor's disk": "Đĩa của flavor",
   "A local disk always goes with the instance.": "Đĩa cục bộ luôn bị xoá cùng máy ảo.",
   "With the instance": "Cùng máy ảo",
+  "This cloud is read-only in Rassvet": "Cloud này chỉ được xem trong Rassvet",
+  "An administrator can allow changes by setting read_only = false for this cloud in rassvet.toml.": "Quản trị viên có thể cho phép thay đổi bằng cách đặt read_only = false cho cloud này trong rassvet.toml.",
 };
 
 export default vi;

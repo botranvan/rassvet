@@ -44,7 +44,7 @@ async fn check(resp: reqwest::Response) -> Result<reqwest::Response> {
     if status.is_success() {
         return Ok(resp);
     }
-    let body = resp.text().await.unwrap_or_default();
+    let body = read_text(resp, 64 * 1024).await.unwrap_or_default();
     let message = serde_json::from_str::<serde_json::Value>(&body)
         .ok()
         .and_then(|v| {
@@ -133,11 +133,7 @@ impl Vcf {
             .json(&serde_json::json!({ "username": username, "password": password }))
             .send()
             .await?;
-        let pair: TokenPair = check(resp)
-            .await?
-            .json()
-            .await
-            .map_err(|e| Error::InvalidResponse(format!("tokens: {e}")))?;
+        let pair: TokenPair = read_json(check(resp).await?, "tokens").await?;
         Ok(Tokens {
             access_expires_at: jwt_expiry(&pair.access_token)
                 .unwrap_or_else(|| Utc::now() + Duration::hours(1)),
@@ -154,11 +150,7 @@ impl Vcf {
             .json(&t.refresh_token)
             .send()
             .await?;
-        let access: String = check(resp)
-            .await?
-            .json()
-            .await
-            .map_err(|e| Error::InvalidResponse(format!("refreshed token: {e}")))?;
+        let access: String = read_json(check(resp).await?, "refreshed token").await?;
         Ok(Tokens {
             access_expires_at: jwt_expiry(&access)
                 .unwrap_or_else(|| Utc::now() + Duration::hours(1)),
@@ -189,11 +181,7 @@ impl Vcf {
             .header(header::ACCEPT, "application/json")
             .send()
             .await?;
-        check(resp)
-            .await?
-            .json()
-            .await
-            .map_err(|e| Error::InvalidResponse(format!("{path}: {e}")))
+        read_json(check(resp).await?, path).await
     }
 
     /// Any call to the SDDC Manager API (`path` includes `/v1` and the query string). The
@@ -215,7 +203,7 @@ impl Vcf {
         }
         let resp = check(req.send().await?).await?;
         let status = resp.status();
-        let text = resp.text().await?;
+        let text = read_text(resp, MAX_BODY).await?;
         let value = if text.trim().is_empty() {
             serde_json::Value::Null
         } else {
@@ -323,6 +311,35 @@ pub struct Named {
     pub fqdn: Option<String>,
 }
 
+/// Largest answer body read from the endpoint: a bigger one is an error, not a memory spike.
+pub const MAX_BODY: usize = 32 * 1024 * 1024;
+
+/// The body of `resp` as text, at most `max` bytes.
+pub(crate) async fn read_text(mut resp: reqwest::Response, max: usize) -> Result<String> {
+    let too_big =
+        || Error::InvalidResponse(format!("the answer is larger than {} KiB", max / 1024));
+    if resp.content_length().is_some_and(|n| n > max as u64) {
+        return Err(too_big());
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if buf.len() + chunk.len() > max {
+            return Err(too_big());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// The JSON body of `resp` (at most [`MAX_BODY`]); `what` names it in errors.
+pub(crate) async fn read_json<T: serde::de::DeserializeOwned>(
+    resp: reqwest::Response,
+    what: &str,
+) -> Result<T> {
+    let text = read_text(resp, MAX_BODY).await?;
+    serde_json::from_str(&text).map_err(|e| Error::InvalidResponse(format!("{what}: {e}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,6 +421,23 @@ mod tests {
         assert_eq!(
             jwt_expiry(&jwt(1_900_000_000)).unwrap().timestamp(),
             1_900_000_000
+        );
+    }
+
+    #[tokio::test]
+    async fn answers_are_size_capped() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/big"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("x".repeat(4096)))
+            .mount(&s)
+            .await;
+        let get = || reqwest::get(format!("{}/big", s.uri()));
+        let small = read_text(get().await.unwrap(), 1024).await;
+        assert!(matches!(small, Err(Error::InvalidResponse(m)) if m.contains("larger than 1 KiB")));
+        assert_eq!(
+            read_text(get().await.unwrap(), 8192).await.unwrap().len(),
+            4096
         );
     }
 }

@@ -5,7 +5,8 @@ use chrono::{Duration, Utc};
 use rassvet_ext_api::ApiError;
 use rassvet_vcf_client::{Error, Tokens, Vcf};
 
-use super::{Product, Stat, Summary, api_error};
+use super::rules::{self, Kind, Rule};
+use super::{Product, Stat, Summary, api_error, audit};
 use crate::api::{SelectedCloud, SessionId};
 use crate::{
     config::Platform,
@@ -43,6 +44,20 @@ pub async fn login(
         Ok(list) => {
             let mut set = tokio::task::JoinSet::new();
             for v in list {
+                if let Err(why) = cloud.cfg.may_sign_in_to(&v.fqdn) {
+                    tracing::warn!(vcenter = %v.fqdn, "vCenter not signed in to: {why}");
+                    set.spawn(async move {
+                        LinkedVcenter {
+                            id: v.id,
+                            url: String::new(),
+                            fqdn: v.fqdn,
+                            domain_id: v.domain.map(|d| d.id),
+                            session: None,
+                            error: Some(why),
+                        }
+                    });
+                    continue;
+                }
                 let url = vcenter_url(cloud, &v.fqdn);
                 let vs = rassvet_vsphere_client::Vsphere::new(cloud.http.clone(), &url);
                 let (user, pass) = (username.to_owned(), password.to_owned());
@@ -232,32 +247,42 @@ fn take<T>(
     }
 }
 
-/// SDDC Manager resources the VCF pages may reach through [`gateway`] (first segment after
-/// `/v1/`). Tokens and credentials (which hold passwords) are not among them.
-const RESOURCES: &[&str] = &[
-    "sddc-managers",
-    "domains",
-    "clusters",
-    "hosts",
-    "network-pools",
-    "vcenters",
-    "nsxt-clusters",
-    "edge-clusters",
-    "tasks",
-    "bundles",
-    "releases",
-    "upgradables",
-    "upgrades",
-    "personalities",
-    "avns",
-    "system",
+/// SDDC Manager calls (`/v1/<path>`) the VCF pages make (VMware Cloud Foundation API
+/// reference). Tokens and credentials (which hold passwords) are not among them.
+pub(crate) const RULES: &[Rule] = &[
+    Rule::get("sddc-managers"),
+    Rule::get("sddc-managers/{id}"),
+    Rule::get("domains"),
+    Rule::get("domains/{id}"),
+    Rule::get("clusters"),
+    Rule::get("clusters/{id}"),
+    Rule::get("hosts"),
+    Rule::get("hosts/{id}"),
+    Rule::get("network-pools"),
+    Rule::get("network-pools/{id}"),
+    Rule::get("network-pools/{id}/networks"),
+    Rule::get("vcenters"),
+    Rule::get("vcenters/{id}"),
+    Rule::get("nsxt-clusters"),
+    Rule::get("nsxt-clusters/{id}"),
+    Rule::get("edge-clusters"),
+    Rule::get("edge-clusters/{id}"),
+    Rule::get("tasks"),
+    Rule::get("tasks/{id}"),
+    Rule::get("bundles"),
+    Rule::get("bundles/{id}"),
+    // Changes (refused on read-only clouds): delete a workload domain (mark, then delete),
+    // commission / decommission hosts, network pools, bundle download, task retry / cancel.
+    Rule::patch("domains/{id}"),
+    Rule::delete("domains/{id}"),
+    Rule::post("hosts"),
+    Rule::delete("hosts"),
+    Rule::post("network-pools"),
+    Rule::delete("network-pools/{id}"),
+    Rule::patch("bundles/{id}"),
+    Rule::patch("tasks/{id}"),
+    Rule::delete("tasks/{id}"),
 ];
-
-/// Whether `path` (after `/api/platform/vcf/`) may be forwarded.
-pub(crate) fn allowed(path: &str) -> bool {
-    let first = path.split('/').next().unwrap_or_default();
-    !path.contains("..") && RESOURCES.contains(&first)
-}
 
 /// `ANY /api/platform/vcf/{*path}`: forwards to the SDDC Manager's `/v1/{path}` with the
 /// session's access token (refreshed when needed). The answer's JSON is passed through.
@@ -270,13 +295,11 @@ pub async fn gateway(
     uri: axum::http::Uri,
     body: axum::body::Bytes,
 ) -> Result<(StatusCode, axum::Json<serde_json::Value>), ApiError> {
-    if !allowed(&path) {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            format!("/v1/{path} is not available through Rassvet"),
-        ));
-    }
+    let kind = rules::check(RULES, &method, &path, uri.query(), &format!("/v1/{path}"))?;
     let (sid, cloud_id, cloud, login) = super::resolve(&st, sid_ext, selected).await?;
+    if kind == Kind::Change && cloud.cfg.read_only() {
+        return Err(rules::read_only_error());
+    }
     let (crate::state::Client::Vcf(c), CloudLogin::Vcf(l)) = (&cloud.client, &login) else {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
@@ -294,6 +317,8 @@ pub async fn gateway(
         Some(q) => format!("/v1/{path}?{q}"),
         None => format!("/v1/{path}"),
     };
+    let shown = format!("SDDC Manager {target}");
+    let verb = method.clone();
     let method = reqwest::Method::from_bytes(method.as_str().as_bytes())
         .map_err(|_| ApiError::new(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"))?;
     let result = async {
@@ -303,30 +328,47 @@ pub async fn gateway(
         Ok((status, axum::Json(value)))
     }
     .await;
+    if kind == Kind::Change {
+        audit(&cloud_id, &l.user, &verb, &shown, &result);
+    }
     super::signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await
 }
 
 #[cfg(test)]
 mod tests {
+    use axum::http::Method;
+
+    fn ok(m: Method, p: &str) -> bool {
+        super::rules::check(super::RULES, &m, p, None, p).is_ok()
+    }
+
     #[test]
-    fn gateway_allowlist() {
-        for ok in [
+    fn gateway_rules() {
+        for p in [
             "domains",
             "hosts/abc",
             "network-pools/1/networks",
             "tasks/x",
-            "system/ntp-configuration",
         ] {
-            assert!(super::allowed(ok), "{ok}");
+            assert!(ok(Method::GET, p), "{p}");
         }
-        for no in [
+        for p in [
             "tokens",
             "credentials",
             "credentials/x",
             "domains/../tokens",
+            "system/ntp-configuration",
             "",
         ] {
-            assert!(!super::allowed(no), "{no}");
+            assert!(!ok(Method::GET, p), "{p}");
         }
+        assert!(ok(Method::DELETE, "tasks/t-1"));
+        assert!(ok(Method::POST, "hosts"));
+        // Not exposed: creating domains or clusters, changing hosts, credentials.
+        assert!(!ok(Method::POST, "domains"));
+        assert!(!ok(Method::POST, "clusters"));
+        assert!(!ok(Method::PATCH, "hosts/h-1"));
+        assert!(!ok(Method::PATCH, "credentials"));
+        assert!(!ok(Method::DELETE, "domains"));
     }
 }

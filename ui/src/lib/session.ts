@@ -16,6 +16,8 @@ export interface SessionInfo {
   cloud: IdName;
   /** Platform of `cloud`: OpenStack pages are only shown for "openstack". */
   platform: Platform;
+  /** VMware clouds where Rassvet refuses changes (`[[cloud]] read_only`, default true). */
+  read_only?: boolean;
   user: ProjectRef;
   project: ProjectRef | null;
   roles: IdName[];

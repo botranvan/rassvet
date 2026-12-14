@@ -2,6 +2,7 @@
 //! platform (each backed by its client crate under `crates/clients/`). OpenStack keeps its
 //! own handlers (`api.rs`, `gateway.rs`, …).
 
+pub mod rules;
 pub mod vcenter;
 pub mod vcf;
 pub mod vsphere;
@@ -183,6 +184,30 @@ pub(crate) async fn resolve(
         .cloned()
         .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "not logged in"))?;
     Ok((sid, cloud_id, cloud, login))
+}
+
+/// Audit record of a change made through a VMware gateway: who, which cloud, what, and the
+/// outcome, on the `rassvet::audit` log target (never request or response bodies, which can
+/// hold passwords).
+pub(crate) fn audit<T>(
+    cloud_id: &str,
+    user: &str,
+    method: &axum::http::Method,
+    what: &str,
+    result: &Result<(StatusCode, T), ApiError>,
+) {
+    match result {
+        Ok((status, _)) => tracing::info!(
+            target: "rassvet::audit",
+            cloud = %cloud_id, user = %user, method = %method, path = %what,
+            status = status.as_u16(), "change accepted"
+        ),
+        Err(e) => tracing::warn!(
+            target: "rassvet::audit",
+            cloud = %cloud_id, user = %user, method = %method, path = %what,
+            status = e.status.as_u16(), error = %e.message, "change refused or failed"
+        ),
+    }
 }
 
 /// When the platform says the session is gone, sign that cloud out and answer 401.
