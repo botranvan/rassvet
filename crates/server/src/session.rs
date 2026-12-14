@@ -830,6 +830,7 @@ mod tests {
                     user: "VSPHERE.LOCAL\\Administrator".into(),
                     about: Default::default(),
                     session_manager: None,
+                    vim: None,
                 },
                 expires_at: Utc::now() + chrono::Duration::hours(1),
             }),

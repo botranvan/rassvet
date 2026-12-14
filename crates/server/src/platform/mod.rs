@@ -7,6 +7,7 @@ pub mod ext;
 pub mod rules;
 pub mod vcenter;
 pub mod vcf;
+pub mod vim;
 pub mod vsphere;
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
@@ -30,6 +31,7 @@ pub fn router() -> Router<AppState> {
             "/vsphere/{vc}/{*path}",
             axum::routing::any(vcenter::gateway),
         )
+        .nest("/vim", vim::router())
 }
 
 /// API paths a non-OpenStack cloud may call; everything else is OpenStack's.

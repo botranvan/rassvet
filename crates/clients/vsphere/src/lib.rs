@@ -6,9 +6,14 @@
 //!   (`SessionManager.Login` → `vmware_soap_session` cookie).
 //!
 //! Both answer `RetrieveServiceContent` without a session, which tells what the endpoint is.
+//!
+//! On vCenter, sign-in also opens a vim25 SOAP session (best effort, see [`VimSession`]) for
+//! what the Automation REST API lacks: snapshots, rename, disk extend ([`vim`]).
 
 pub mod error;
 mod soap;
+pub mod vim;
+pub mod xml;
 
 use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -49,6 +54,20 @@ pub struct Session {
     /// ESXi: managed object id of the SessionManager (for logout).
     #[serde(default)]
     pub session_manager: Option<String>,
+    /// vCenter: the vim25 SOAP session opened at sign-in, when it could be (a secret too).
+    #[serde(default)]
+    pub vim: Option<Box<VimSession>>,
+}
+
+/// A vim25 SOAP session of a vCenter (`SessionManager.Login`), for the calls in [`vim`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VimSession {
+    /// The `vmware_soap_session` cookie value.
+    pub cookie: String,
+    pub session_manager: String,
+    pub property_collector: String,
+    /// `about.apiVersion`, sent as the SOAPAction version.
+    pub version: String,
 }
 
 /// Header carrying the vCenter REST session.
@@ -105,13 +124,45 @@ impl Vsphere {
             user: username.to_owned(),
             about: About::default(),
             session_manager: None,
+            vim: None,
         };
         // Best effort: the user name as vCenter spells it, and the product details.
         if let Ok(info) = self.get::<SessionInfo>(&session, "/api/session").await {
             session.user = info.user;
         }
-        match self.about().await {
-            Ok(about) => session.about = about,
+        match soap::service_content(&self.http, &self.base).await {
+            Ok(sc) => {
+                // Best effort: without it only snapshots, rename and disk extend are missing.
+                match (&sc.property_collector, sc.about.api_version.is_empty()) {
+                    (Some(pc), false) => {
+                        match soap::login(
+                            &self.http,
+                            &self.base,
+                            &sc.session_manager,
+                            username,
+                            password,
+                        )
+                        .await
+                        {
+                            Ok((cookie, _)) => {
+                                session.vim = Some(Box::new(VimSession {
+                                    cookie,
+                                    session_manager: sc.session_manager.clone(),
+                                    property_collector: pc.clone(),
+                                    version: sc.about.api_version.clone(),
+                                }))
+                            }
+                            Err(e) => {
+                                tracing::warn!(error = %e, "vCenter vim25 sign-in failed: snapshots, rename and disk extend are unavailable")
+                            }
+                        }
+                    }
+                    _ => tracing::warn!(
+                        "vCenter ServiceContent without propertyCollector / apiVersion"
+                    ),
+                }
+                session.about = sc.about;
+            }
             Err(e) => {
                 tracing::debug!(error = %e, "vCenter about not available");
                 session.about.name = "VMware vCenter Server".into();
@@ -137,6 +188,7 @@ impl Vsphere {
             user,
             about: sc.about,
             session_manager: Some(sc.session_manager),
+            vim: None,
         })
     }
 
@@ -144,6 +196,12 @@ impl Vsphere {
     pub async fn logout(&self, s: &Session) -> Result<()> {
         match s.product {
             Product::Vcenter => {
+                if let Some(v) = &s.vim
+                    && let Err(e) =
+                        soap::logout(&self.http, &self.base, &v.session_manager, &v.cookie).await
+                {
+                    tracing::debug!(error = %e, "vim25 logout failed");
+                }
                 let resp = self
                     .http
                     .delete(format!("{}/api/session", self.base))

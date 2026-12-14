@@ -68,7 +68,8 @@ export function VcfAction<R = unknown>({
   description?: ReactNode;
   submitLabel: string;
   run: () => Promise<R>;
-  done: string;
+  /** Toast text after success (or a function of the result). */
+  done: string | ((r: R) => string);
   danger?: boolean;
   canSubmit?: boolean;
   size?: "sm" | "md" | "lg" | "xl";
@@ -79,7 +80,7 @@ export function VcfAction<R = unknown>({
   const m = useMutation({
     mutationFn: run,
     onSuccess: (r) => {
-      toast(done);
+      toast(typeof done === "function" ? done(r) : done);
       qc.invalidateQueries({ queryKey: [scope] });
       onDone?.(r);
       onClose();

@@ -11,9 +11,12 @@ pub const SOAP_COOKIE: &str = "vmware_soap_session";
 
 fn envelope(body: &str) -> String {
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25"><soapenv:Body>{body}</soapenv:Body></soapenv:Envelope>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema"><soapenv:Body>{body}</soapenv:Body></soapenv:Envelope>"#
     )
 }
+
+/// The vim25 version sent when the endpoint's own isn't known yet.
+pub const DEFAULT_VERSION: &str = "8.0.0.0";
 
 /// POST one SOAP call to `<base>/sdk`. Faults become errors: a refused login is
 /// [`Error::Unauthorized`].
@@ -23,10 +26,21 @@ pub(crate) async fn call(
     cookie: Option<&str>,
     body: &str,
 ) -> Result<(reqwest::header::HeaderMap, String)> {
+    call_v(http, base, cookie, DEFAULT_VERSION, body).await
+}
+
+/// [`call`] with the endpoint's vim25 version (`ServiceContent.about.apiVersion`).
+pub(crate) async fn call_v(
+    http: &reqwest::Client,
+    base: &str,
+    cookie: Option<&str>,
+    version: &str,
+    body: &str,
+) -> Result<(reqwest::header::HeaderMap, String)> {
     let mut req = http
         .post(format!("{base}/sdk"))
         .header(header::CONTENT_TYPE, "text/xml; charset=utf-8")
-        .header("SOAPAction", "urn:vim25/8.0.0.0")
+        .header("SOAPAction", format!("urn:vim25/{version}"))
         .body(envelope(body));
     if let Some(c) = cookie {
         req = req.header(header::COOKIE, format!("{SOAP_COOKIE}={c}"));
@@ -63,6 +77,7 @@ pub(crate) async fn call(
 pub(crate) struct ServiceContent {
     pub about: About,
     pub session_manager: String,
+    pub property_collector: Option<String>,
 }
 
 pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Result<ServiceContent> {
@@ -89,6 +104,7 @@ pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Resul
         session_manager: text_of(&xml, "sessionManager").ok_or_else(|| {
             Error::InvalidResponse("ServiceContent without sessionManager".into())
         })?,
+        property_collector: text_of(&xml, "propertyCollector"),
     })
 }
 

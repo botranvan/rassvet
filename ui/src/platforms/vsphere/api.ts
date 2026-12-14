@@ -20,6 +20,49 @@ export const vs = {
   del: <T>(vc: string, path: string) => api.del<T>(base(vc, path)),
 };
 
+/**
+ * vim25 operations through the server (`/api/platform/vim/<vc>/...`): snapshots, rename,
+ * disk extend. Changes answer a task, which [`waitTask`] follows.
+ */
+const vimBase = (vc: string, path: string) => `/platform/vim/${encodeURIComponent(vc)}/${path}`;
+export const vim = {
+  get: <T>(vc: string, path: string) => api.get<T>(vimBase(vc, path)),
+  post: <T>(vc: string, path: string, body?: Json) => api.post<T>(vimBase(vc, path), body),
+  del: <T>(vc: string, path: string) => api.del<T>(vimBase(vc, path)),
+};
+
+export interface VimTask {
+  task: string;
+  state: "queued" | "running" | "success" | "error" | string;
+  progress?: number | null;
+  error?: string | null;
+}
+
+/**
+ * Follows a vCenter task until it ends (or `timeoutMs`): throws its error, or answers
+ * `"running"` when it is still going at the timeout (it keeps running in vCenter).
+ */
+export async function waitTask(vc: string, started: { task: string }, timeoutMs = 120_000): Promise<"done" | "running"> {
+  const until = Date.now() + timeoutMs;
+  for (let wait = 800; Date.now() < until; wait = Math.min(wait * 1.5, 4000)) {
+    const t = await vim.get<VimTask>(vc, `tasks/${encodeURIComponent(started.task)}`);
+    if (t.state === "success") return "done";
+    if (t.state === "error") throw new Error(t.error || "The vCenter task failed.");
+    await new Promise((r) => setTimeout(r, wait));
+  }
+  return "running";
+}
+
+export interface Snapshot {
+  snapshot: string;
+  name: string;
+  description: string;
+  create_time: string;
+  state: string;
+  quiesced: boolean;
+  children: Snapshot[];
+}
+
 export interface VcenterInfo {
   id: string;
   fqdn: string;

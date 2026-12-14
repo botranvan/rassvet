@@ -295,3 +295,26 @@ After every phase:
   `VirtualMachine`, and that `list-attached-tags` answers a list of tag ids.
 - Still not offered (not in the Automation REST API): VM rename, disk resize, snapshots,
   customization spec create / edit (the spec body is large; specs are managed in vCenter).
+
+### Phase 8 — snapshots, rename, disk extend (vim25 SOAP)
+- The vCenter Automation REST API has no VM snapshots, rename or disk extend, so these use the
+  vSphere Web Services API (vim25 SOAP, `<vcenter>/sdk`).
+- **Session:** vCenter sign-in also calls `SessionManager.Login` (best effort) while the
+  password is in hand; the `vmware_soap_session` cookie, the PropertyCollector id and the
+  endpoint's `apiVersion` (sent as `SOAPAction: urn:vim25/<version>`) are kept in the
+  server-side session (`Session.vim`), never sent to the browser, and logged out with it.
+  Without it only these features are missing (501 with a "sign in again" message).
+- **Client** (`crates/clients/vsphere/src/vim.rs`, small XML tree in `xml.rs`):
+  `RetrievePropertiesEx` (VM `snapshot`, VM `config.hardware.device`, Task `info`),
+  `CreateSnapshot_Task`, `RevertToSnapshot_Task`, `RemoveSnapshot_Task` (`consolidate=true`),
+  `RemoveAllSnapshots_Task`, `Rename_Task`, `ReconfigVM_Task`. Disk extend sends the disk back
+  as vCenter described it with only `capacityInKB` / `capacityInBytes` changed (what govmomi
+  and PowerCLI do); shrinking is refused. All values are XML-escaped; ids are checked.
+- **Server** (`platform/vim.rs`): fixed routes under `/api/platform/vim/{vc}/...` (no
+  pass-through), name and size checks, each change audited (`vCenter <vc> vim25 <method> …`);
+  a NotAuthenticated fault signs the cloud out like a REST 401.
+- **UI:** VM tab Snapshots (tree, "You are here", take with memory / quiesce, revert, delete
+  with or without children, delete all), VM menu Rename, disk menu Extend disk. Dialogs follow
+  the vCenter task (`GET .../tasks/{task}`) until it ends, or say it is still running.
+- Tested against the mock vCenter (SOAP); to check on a real vCenter: the edit spec accepted
+  as sent, and the task errors (e.g. extending a disk with snapshots) shown as written.

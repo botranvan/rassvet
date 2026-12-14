@@ -27,6 +27,7 @@ import {
   useVsInvalidate,
 } from "./api";
 import { useVmActions } from "./vmActions";
+import { ExtendDiskDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
 import {
   AddDiskDialog,
   DeviceDialog,
@@ -39,7 +40,7 @@ import {
   ToolsCard,
 } from "./vmManage";
 
-type Tab = "overview" | "disks" | "nics" | "cdroms";
+type Tab = "overview" | "disks" | "nics" | "cdroms" | "snapshots";
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
@@ -59,7 +60,8 @@ export default function VmDetail() {
   const actions = useVmActions(() => navigate("/vsphere/vms"));
   const [tab, setTab] = useState<Tab>("overview");
   const [hw, setHw] = useState<
-    | { kind: "disk" | "nic" | "iso" | "upgrade" }
+    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" }
+    | { kind: "extend"; disk: string; label: string; capacity?: number }
     | { kind: "network"; nic: string; current?: string }
     | { kind: "device"; op: DeviceOp }
     | null
@@ -117,6 +119,7 @@ export default function VmDetail() {
                 items={() => [
                   ...actions.menu(ref, invalidate),
                   "-",
+                  { label: tr("Rename"), icon: "pencil", onSelect: () => setHw({ kind: "rename" }) },
                   {
                     label: tr("Upgrade compatibility"),
                     icon: "arrow-up",
@@ -150,6 +153,7 @@ export default function VmDetail() {
                 id: "cdroms",
                 label: tr("CD/DVD drives ({n})", { n: cdroms.length }),
               },
+              { id: "snapshots", label: tr("Snapshots") },
             ]}
           />
           {tab === "overview" && (
@@ -247,6 +251,7 @@ export default function VmDetail() {
               </div>
             </section>
           )}
+          {tab === "snapshots" && ref && <SnapshotsPanel vm={ref} />}
           {tab === "disks" && (
             <List
               empty={tr("No disks.")}
@@ -260,6 +265,8 @@ export default function VmDetail() {
                 meta: [d.type, bytes(d.capacity)],
                 detail: d.backing?.vmdk_file,
                 menu: [
+                  { label: tr("Extend disk"), icon: "expand", onSelect: () => setHw({ kind: "extend", disk: k, label: d.label ?? k, capacity: d.capacity }) },
+                  "-",
                   {
                     label: tr("Remove disk"),
                     icon: "trash",
@@ -403,6 +410,8 @@ export default function VmDetail() {
       {ref && hw?.kind === "iso" && (
         <IsoDialog vm={ref} onClose={() => setHw(null)} />
       )}
+      {ref && hw?.kind === "rename" && <RenameDialog vm={ref} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "extend" && <ExtendDiskDialog vm={ref} disk={hw.disk} label={hw.label} capacity={hw.capacity} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "upgrade" && (
         <HardwareUpgradeDialog
           vm={ref}
