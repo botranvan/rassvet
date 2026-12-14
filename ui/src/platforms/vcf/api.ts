@@ -20,11 +20,12 @@ interface Page<T> {
 }
 
 /** A list resource (`{"elements": [...]}`), cached under `["vcf", path]`. */
-export function useVcfList<T>(path: string, opts?: { refetchInterval?: number }) {
+export function useVcfList<T>(path: string, opts?: { refetchInterval?: number; enabled?: boolean }) {
   return useQuery({
     queryKey: ["vcf", path],
     queryFn: async () => (await vcf.get<Page<T>>(path)).elements ?? [],
     refetchInterval: opts?.refetchInterval,
+    enabled: opts?.enabled ?? true,
   });
 }
 

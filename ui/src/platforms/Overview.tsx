@@ -3,6 +3,7 @@ import { locale, tr } from "@/lib/i18n";
 import { type SessionInfo, usePlatformSummary } from "@/lib/session";
 import { platformInfo } from ".";
 import { ComponentsCard } from "./Components";
+import { VmwareDashboard } from "./Dashboard";
 
 /** Home page of a vCenter, ESXi or VCF cloud: what it is and how much it holds. */
 export default function PlatformOverview({ session }: { session: SessionInfo }) {
@@ -43,6 +44,8 @@ export default function PlatformOverview({ session }: { session: SessionInfo }) 
       )}
 
       {summary.isPending && <p className="mb-6 text-sm text-muted">{tr("Loading…")}</p>}
+
+      <VmwareDashboard session={session} />
 
       <div className="mb-6">
         <ComponentsCard session={session} />

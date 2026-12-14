@@ -191,3 +191,21 @@ After every phase:
   5-minute cache). No horizontal overflow at 390 px.
 - Tests: state mapping unit test; mock end-to-end (all modules; a vCenter outside
   `vcenter_domains` shows `not_configured` with the reason).
+
+### Phase 3 — unified overview (done)
+- `ui/src/platforms/Dashboard.tsx` on the vCenter / VCF overview. It reads only through the
+  existing gateway rules (no new upstream endpoints):
+  - **Capacity:** host CPU, memory and storage summed from SDDC Manager `/v1/hosts` (VCF), plus
+    datastore capacity / free from every vCenter (`/api/vcenter/datastore`). A vCenter cloud
+    shows datastores only: the vCenter REST API has no host CPU / memory usage.
+  - **Health:** one vocabulary (Healthy, Warning, Critical, Disconnected, Unknown):
+    - workload domains from their SDDC Manager status;
+    - vCenter hosts from `connection_state` (CONNECTED / DISCONNECTED / NOT_RESPONDING);
+    - VMs by power state.
+  - **Recent tasks** (VCF): the 8 newest SDDC Manager tasks and the failed count.
+  - **Topology** (VCF): domain → vCenter, NSX Manager cluster, clusters (hosts, primary
+    datastore type), only as the SDDC Manager links them (`domain.id`, `nsxtCluster.id`,
+    `domain.clusters`).
+- Not shown, because the APIs Rassvet uses don't provide them: vCenter alarms and events
+  (vim25 only, not the Automation REST API), and VCF Operations alerts (no connection yet).
+- `useVcfList` takes `enabled`. No horizontal overflow at 390 px.
