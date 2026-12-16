@@ -8,7 +8,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
-import { Badge, Card, Detail, ErrorNotice, Icon, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
+import { Badge, Button, Card, Detail, ErrorNotice, Icon, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
+import { PermissionsDialog } from "./Permissions";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
@@ -74,6 +75,7 @@ export function HostDetail() {
   const where = vcs.data?.find((v) => v.id === vc);
   const [tab, setTab] = useState("overview");
   const [op, setOp] = useState<Op | null>(null);
+  const [perm, setPerm] = useState(false);
   const d = q.data;
   const ref = { vc, vm: host, name: d?.name ?? host };
   const cpuTotal = d ? d.cpu_mhz * d.cpu_cores : 0;
@@ -101,6 +103,12 @@ export function HostDetail() {
               {where && <span className="text-muted">· {where.label}</span>}
             </span>
           )
+        }
+        actions={
+          <Button onClick={() => setPerm(true)}>
+            <Icon name="shield" />
+            {tr("Permissions")}
+          </Button>
         }
       />
       <ErrorNotice error={q.error} className="mb-4" />
@@ -191,6 +199,7 @@ export function HostDetail() {
           {tab === "events" && <EventsPanel vm={ref} type="HostSystem" />}
         </>
       )}
+      {perm && <PermissionsDialog target={{ vc, type: "HostSystem", id: host, name: d?.name ?? host }} onClose={() => setPerm(false)} />}
       {op && d && <ServiceDialog vc={vc} host={host} hostName={d.name} op={op} onClose={() => setOp(null)} />}
     </>
   );

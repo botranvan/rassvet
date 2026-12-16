@@ -84,7 +84,9 @@ fn fault_status(text: &str) -> Option<StatusCode> {
         "FileAlreadyExists" | "DuplicateName" | "AlreadyExists" | "ConcurrentAccess"
         | "ResourceInUse" => StatusCode::CONFLICT,
         "FileNotFound" | "ManagedObjectNotFound" | "NotFound" => StatusCode::NOT_FOUND,
-        "InvalidArgument" | "InvalidDatastorePath" | "InvalidName" => StatusCode::BAD_REQUEST,
+        "InvalidArgument" | "InvalidDatastorePath" | "InvalidName" | "UserNotFound" => {
+            StatusCode::BAD_REQUEST
+        }
         "NoPermission" => StatusCode::FORBIDDEN,
         _ => return None,
     })
@@ -101,6 +103,7 @@ pub(crate) struct ServiceContent {
     pub event_manager: Option<String>,
     pub perf_manager: Option<String>,
     pub file_manager: Option<String>,
+    pub authorization_manager: Option<String>,
 }
 
 pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Result<ServiceContent> {
@@ -134,6 +137,7 @@ pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Resul
         event_manager: text_of(&xml, "eventManager"),
         perf_manager: text_of(&xml, "perfManager"),
         file_manager: text_of(&xml, "fileManager"),
+        authorization_manager: text_of(&xml, "authorizationManager"),
     })
 }
 

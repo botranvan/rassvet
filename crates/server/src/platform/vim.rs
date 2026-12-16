@@ -87,7 +87,7 @@ use crate::{
 };
 
 pub fn router() -> Router<AppState> {
-    Router::new()
+    super::vim_access::router()
         .route(
             "/{vc}/vms/{vm}/snapshots",
             get(snapshots).post(create_snapshot).delete(remove_all),
@@ -176,8 +176,8 @@ pub struct Started {
     pub task: String,
 }
 
-type Sid = Option<axum::Extension<SessionId>>;
-type Sel = Option<axum::Extension<SelectedCloud>>;
+pub(super) type Sid = Option<axum::Extension<SessionId>>;
+pub(super) type Sel = Option<axum::Extension<SelectedCloud>>;
 
 fn map(e: rassvet_vsphere_client::Error) -> ApiError {
     match e {
@@ -188,7 +188,7 @@ fn map(e: rassvet_vsphere_client::Error) -> ApiError {
     }
 }
 
-fn bad(m: &str) -> ApiError {
+pub(super) fn bad(m: &str) -> ApiError {
     ApiError::new(StatusCode::BAD_REQUEST, m)
 }
 
@@ -200,7 +200,7 @@ fn name_ok(s: &str) -> bool {
 
 /// Runs `op` with vCenter `vc`'s client and session; audits it when `change` names it, as
 /// `202 Accepted` on success (a started task). Use [`with_status`] for other answers.
-async fn with<T, F>(
+pub(super) async fn with<T, F>(
     st: &AppState,
     sid: Sid,
     sel: Sel,
@@ -215,7 +215,7 @@ where
 }
 
 /// [`with`], auditing a success as `ok`: the status the route answers.
-async fn with_status<T, F>(
+pub(super) async fn with_status<T, F>(
     st: &AppState,
     sid: Sid,
     sel: Sel,

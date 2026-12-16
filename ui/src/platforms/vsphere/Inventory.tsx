@@ -16,6 +16,7 @@ import { hostPath } from "./HostDetail";
 import { PoolAllocationDialog } from "./PoolAllocation";
 import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
 import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
+import { PermissionsDialog, type PermissionTarget } from "./Permissions";
 
 const enc = encodeURIComponent;
 
@@ -39,6 +40,7 @@ export function Clusters() {
   const label = useLabel(list.vcenters);
   const [rules, setRules] = useState<At<Cluster> | null>(null);
   const [editing, setEditing] = useState<At<Cluster> | null>(null);
+  const [perm, setPerm] = useState<PermissionTarget | null>(null);
   const columns: Column<At<Cluster>>[] = [
     { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
     ...domainColumn<At<Cluster>>(list.many, label),
@@ -61,10 +63,11 @@ export function Clusters() {
         empty={tr("No clusters.")}
         onRefresh={list.refetch}
         refreshing={list.fetching}
-        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }, { label: tr("DRS rules"), icon: "layers", onSelect: () => setRules(c) }]}
+        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }, { label: tr("DRS rules"), icon: "layers", onSelect: () => setRules(c) }, "-", { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: c.vc, type: "ClusterComputeResource", id: c.cluster, name: c.name }) }]}
       />
       {editing && <ClusterSettingsDialog vc={editing.vc} cluster={editing.cluster} name={editing.name} onClose={() => setEditing(null)} />}
       {rules && <DrsRulesDialog vc={rules.vc} cluster={rules.cluster} name={rules.name} onClose={() => setRules(null)} />}
+      {perm && <PermissionsDialog target={perm} onClose={() => setPerm(null)} />}
     </>
   );
 }

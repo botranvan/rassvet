@@ -4,7 +4,8 @@
  * cluster HA / DRS settings, and a host's performance.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { cloudHeaders, withCloud } from "@/lib/api";
 import { Dialog } from "@/components/Dialog";
 import { Picker } from "@/components/Picker";
 import { Button, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui";
@@ -37,7 +38,7 @@ const KIND: Record<string, { icon: string; label: string }> = {
 
 export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string; datastore: string; name: string; onClose: () => void }) {
   const [path, setPath] = useState("");
-  const [sub, setSub] = useState<{ kind: "folder" } | { kind: "delete"; file: DsFile } | null>(null);
+  const [sub, setSub] = useState<{ kind: "folder" } | { kind: "upload" } | { kind: "delete"; file: DsFile } | null>(null);
   const q = useQuery({
     queryKey: ["vsphere", vc, "vim:files", datastore, path],
     queryFn: () => vim.get<Listing>(vc, `datastores/${enc(datastore)}/files?path=${enc(path)}`),
@@ -51,9 +52,13 @@ export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string;
         onClose={() => !sub && onClose()}
         size="xl"
         title={tr("Browse {name}", { name })}
-        description={tr("The datastore's folders and files, as vCenter reports them. Create folders, or delete files and folders you no longer need.")}
+        description={tr("The datastore's folders and files, as vCenter reports them. Upload and download files, create folders, or delete what you no longer need.")}
         footer={
           <>
+            <Button onClick={() => setSub({ kind: "upload" })} disabled={!q.data}>
+              <Icon name="upload" />
+              {tr("Upload file")}
+            </Button>
             <Button onClick={() => setSub({ kind: "folder" })} disabled={!q.data}>
               <Icon name="folder-plus" />
               {tr("New folder")}
@@ -86,7 +91,7 @@ export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string;
                 <th className="hidden py-2 pr-3 font-medium sm:table-cell">{tr("Type")}</th>
                 <th className="py-2 pr-3 text-right font-medium">{tr("Size")}</th>
                 <th className="hidden py-2 font-medium md:table-cell">{tr("Modified")}</th>
-                <th className="w-10 py-2">
+                <th className="w-20 py-2">
                   <span className="sr-only">{tr("Actions")}</span>
                 </th>
               </tr>
@@ -111,7 +116,18 @@ export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string;
                     <td className="hidden py-1.5 pr-3 text-muted sm:table-cell">{tr(k.label)}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{f.kind === "folder" ? "—" : bytes(f.size ?? undefined)}</td>
                     <td className="hidden py-1.5 text-muted md:table-cell">{fmtDate(f.modified)}</td>
-                    <td className="py-1.5 text-right">
+                    <td className="py-1.5 text-right whitespace-nowrap">
+                      {f.kind !== "folder" && (
+                        <a
+                          href={withCloud(`/api/platform/vim/${enc(vc)}/datastores/${enc(datastore)}/download?path=${enc(path ? `${path}/${f.name}` : f.name)}`)}
+                          download
+                          aria-label={tr("Download {name}", { name: f.name })}
+                          title={tr("Download")}
+                          className="inline-block rounded-md p-1 text-muted hover:bg-ink/5 hover:text-ink"
+                        >
+                          <Icon name="download" className="size-4" />
+                        </a>
+                      )}
                       <button
                         type="button"
                         aria-label={tr("Delete {name}", { name: f.name })}
@@ -129,9 +145,114 @@ export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string;
           </table>
         )}
       </Dialog>
+      {sub?.kind === "upload" && <UploadFileDialog vc={vc} datastore={datastore} name={name} path={path} existing={q.data?.files ?? []} onClose={() => setSub(null)} />}
       {sub?.kind === "folder" && <NewFolderDialog vc={vc} datastore={datastore} name={name} path={path} onClose={() => setSub(null)} />}
       {sub?.kind === "delete" && <DeleteFileDialog vc={vc} datastore={datastore} name={name} path={path ? `${path}/${sub.file.name}` : sub.file.name} file={sub.file} onClose={() => setSub(null)} />}
     </>
+  );
+}
+
+/** Largest file the server takes (`datastore_files::MAX_FILE`). */
+const MAX_FILE = 64 * 1024 ** 3;
+
+function UploadFileDialog({ vc, datastore, name, path, existing, onClose }: { vc: string; datastore: string; name: string; path: string; existing: DsFile[]; onClose: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [overwrite, setOverwrite] = useState(false);
+  const [sent, setSent] = useState<number | null>(null);
+  const abort = useRef<(() => void) | null>(null);
+  const clash = file ? existing.find((f) => f.name === file.name) : undefined;
+  const nameOk = !!file && file.name.length <= 200 && folderNameOk(file.name) && !file.name.startsWith(".");
+  const ok = nameOk && file!.size <= MAX_FILE && clash?.kind !== "folder" && (!clash || overwrite);
+  const close = () => {
+    abort.current?.();
+    onClose();
+  };
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={close}
+      danger={!!clash}
+      title={tr("Upload file")}
+      description={tr("To [{name}] {path}. The file goes from this computer through Rassvet to vCenter; keep this dialog open until it ends.", { name, path: path || "/" })}
+      submitLabel={clash ? tr("Replace") : tr("Upload")}
+      canSubmit={ok}
+      done={tr("{name} uploaded", { name: file?.name ?? "" })}
+      run={async () => {
+        const target = path ? `${path}/${file!.name}` : file!.name;
+        const xhr = new XMLHttpRequest();
+        abort.current = () => xhr.abort();
+        setSent(0);
+        try {
+          await new Promise<void>((resolve, reject) => {
+            xhr.open("PUT", `/api/platform/vim/${enc(vc)}/datastores/${enc(datastore)}/upload?${new URLSearchParams({ path: target, overwrite: String(!!clash) })}`);
+            xhr.setRequestHeader("x-rassvet-csrf", "1");
+            for (const [k, v] of Object.entries(cloudHeaders())) xhr.setRequestHeader(k, v);
+            xhr.setRequestHeader("Content-Type", "application/octet-stream");
+            xhr.upload.onprogress = (e) => setSent(e.loaded);
+            xhr.onload = () => {
+              if (xhr.status >= 200 && xhr.status < 300) return resolve();
+              let msg = `HTTP ${xhr.status}`;
+              try {
+                msg = JSON.parse(xhr.responseText).error.message ?? msg;
+              } catch {
+                /* keep the status */
+              }
+              reject(new Error(msg));
+            };
+            xhr.onerror = () => reject(new Error(tr("The connection was lost during the upload")));
+            xhr.onabort = () => reject(new Error(tr("Upload cancelled")));
+            xhr.send(file!);
+          });
+        } finally {
+          abort.current = null;
+          setSent(null);
+        }
+      }}
+    >
+      <div className="space-y-4">
+        <Field
+          label={tr("File")}
+          hint={
+            !file
+              ? tr("Any file of at most 64 GiB, for example an ISO image to mount on virtual machines.")
+              : !nameOk
+                ? tr("This file name can't be used on a datastore: rename the file first.")
+                : file.size > MAX_FILE
+                  ? tr("The file is larger than 64 GiB.")
+                  : clash?.kind === "folder"
+                    ? tr("A folder with this name exists here.")
+                    : `${file.name} · ${bytes(file.size)}`
+          }
+        >
+          {(id) => (
+            <input
+              id={id}
+              type="file"
+              disabled={sent !== null}
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null);
+                setOverwrite(false);
+              }}
+              className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-panel file:px-3 file:py-1.5 file:text-sm hover:file:bg-ink/5"
+            />
+          )}
+        </Field>
+        {clash && clash.kind !== "folder" && (
+          <Switch size="sm" checked={overwrite} onChange={setOverwrite} label={tr("Replace the existing {name}", { name: clash.name })} hint={tr("The file on the datastore is overwritten. This can't be undone.")} />
+        )}
+        {sent !== null && file && (
+          <div role="progressbar" aria-label={tr("Upload progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((sent / Math.max(1, file.size)) * 100)}>
+            <div className="mb-1 flex justify-between text-xs text-muted">
+              <span>{sent >= file.size ? tr("Sending to vCenter…") : tr("Uploading…")}</span>
+              <span>{Math.round((sent / Math.max(1, file.size)) * 100)}%</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-ink/10">
+              <div className="h-full bg-accent transition-[width]" style={{ width: `${Math.min(100, (sent / Math.max(1, file.size)) * 100)}%` }} />
+            </div>
+          </div>
+        )}
+      </div>
+    </PlatformAction>
   );
 }
 

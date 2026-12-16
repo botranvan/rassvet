@@ -243,7 +243,7 @@ pub(crate) struct ObjectContent {
 }
 
 impl ObjectContent {
-    fn get(&self, path: &str) -> Option<&Element> {
+    pub(crate) fn get(&self, path: &str) -> Option<&Element> {
         self.props.iter().find(|(n, _)| n == path).map(|(_, v)| v)
     }
 }
@@ -274,7 +274,7 @@ pub(crate) fn check(kind: &str, id: &str) -> Result<()> {
 }
 
 impl Vsphere {
-    fn vim<'a>(&self, s: &'a Session) -> Result<&'a VimSession> {
+    pub(crate) fn vim<'a>(&self, s: &'a Session) -> Result<&'a VimSession> {
         s.vim.as_deref().ok_or_else(|| Error::Api {
             status: StatusCode::NOT_IMPLEMENTED,
             message: "no vim25 session with this vCenter Server: sign in again (snapshots, rename and disk extend need it)".into(),
@@ -949,7 +949,11 @@ impl Vsphere {
     }
 
     /// The datastore's name and the datacenter it is in (FileManager calls need both).
-    async fn datastore_place(&self, s: &Session, datastore: &str) -> Result<(String, String)> {
+    pub(crate) async fn datastore_place(
+        &self,
+        s: &Session,
+        datastore: &str,
+    ) -> Result<(String, String)> {
         check("datastore", datastore)?;
         let objs = [("Datastore".to_owned(), datastore.to_owned())];
         let got = self
@@ -979,6 +983,40 @@ impl Vsphere {
         Err(Error::InvalidResponse(format!(
             "no datacenter found for datastore {datastore}"
         )))
+    }
+
+    /// A datacenter's inventory path (`folder/name`, without the root folder), as the
+    /// datastore HTTP access's `dcPath` wants it.
+    pub(crate) async fn datacenter_path(&self, s: &Session, dc: &str) -> Result<String> {
+        check("datacenter", dc)?;
+        let root = self
+            .vim(s)?
+            .root_folder
+            .clone()
+            .unwrap_or_else(|| "group-d1".into());
+        let mut names = vec![
+            self.property(s, "Datacenter", dc, "name")
+                .await?
+                .map(|e| e.text())
+                .ok_or_else(|| Error::InvalidResponse(format!("datacenter {dc} has no name")))?,
+        ];
+        let mut cur = self.property(s, "Datacenter", dc, "parent").await?;
+        for _ in 0..16 {
+            let Some(p) = cur else { break };
+            let id = p.text();
+            if id == root || !moref_ok(&id) || p.attr("type") != Some("Folder") {
+                break;
+            }
+            names.push(
+                self.property(s, "Folder", &id, "name")
+                    .await?
+                    .map(|e| e.text())
+                    .unwrap_or_default(),
+            );
+            cur = self.property(s, "Folder", &id, "parent").await?;
+        }
+        names.reverse();
+        Ok(names.join("/"))
     }
 
     fn file_manager(&self, s: &Session) -> Result<String> {

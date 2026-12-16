@@ -29,6 +29,8 @@ import {
 import { useVmActions } from "./vmActions";
 import { GuestDetailsCard } from "./GuestDetails";
 import { BootCard, NotesCard, ResourcesCard } from "./VmSettings";
+import { EjectIsoDialog, InsertIsoDialog } from "./DatastoreIso";
+import { PermissionsDialog } from "./Permissions";
 import { PerformancePanel } from "./Performance";
 import { EventsPanel, ExtendDiskDialog, MoveToFolderDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
 import {
@@ -63,7 +65,9 @@ export default function VmDetail() {
   const actions = useVmActions(() => navigate("/vsphere/vms"));
   const [tab, setTab] = useState<Tab>("overview");
   const [hw, setHw] = useState<
-    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" }
+    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" | "permissions" }
+    | { kind: "insert"; cdrom: string; label: string }
+    | { kind: "eject"; cdrom: string; label: string; iso: string }
     | { kind: "extend"; disk: string; label: string; capacity?: number }
     | { kind: "network"; nic: string; current?: string }
     | { kind: "device"; op: DeviceOp }
@@ -124,6 +128,7 @@ export default function VmDetail() {
                   "-",
                   { label: tr("Rename"), icon: "pencil", onSelect: () => setHw({ kind: "rename" }) },
                   { label: tr("Move to folder"), icon: "folder-up", onSelect: () => setHw({ kind: "move" }) },
+                  { label: tr("Permissions"), icon: "shield", onSelect: () => setHw({ kind: "permissions" }) },
                   {
                     label: tr("Upgrade compatibility"),
                     icon: "arrow-up",
@@ -378,6 +383,9 @@ export default function VmDetail() {
                   detail: c.backing?.iso_file,
                   badge: connected ? tr("Connected") : tr("Disconnected"),
                   menu: [
+                    { label: tr("Insert ISO from datastore"), icon: "disc-3", onSelect: () => setHw({ kind: "insert", cdrom: k, label }) },
+                    c.backing?.type === "ISO_FILE" && c.backing.iso_file && { label: tr("Eject ISO"), icon: "x", onSelect: () => setHw({ kind: "eject", cdrom: k, label, iso: c.backing!.iso_file! }) },
+                    "-",
                     on && {
                       label: connected ? tr("Disconnect") : tr("Connect"),
                       icon: connected ? "unplug" : "plug",
@@ -428,6 +436,9 @@ export default function VmDetail() {
       {ref && hw?.kind === "iso" && (
         <IsoDialog vm={ref} onClose={() => setHw(null)} />
       )}
+      {ref && hw?.kind === "insert" && <InsertIsoDialog vc={vc} vm={vm} cdrom={hw.cdrom} label={hw.label} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "eject" && <EjectIsoDialog vc={vc} vm={vm} cdrom={hw.cdrom} label={hw.label} iso={hw.iso} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "permissions" && <PermissionsDialog target={{ vc, type: "VirtualMachine", id: vm, name: ref.name }} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "rename" && <RenameDialog vm={ref} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "move" && <MoveToFolderDialog vm={ref} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "extend" && <ExtendDiskDialog vm={ref} disk={hw.disk} label={hw.label} capacity={hw.capacity} onClose={() => setHw(null)} />}

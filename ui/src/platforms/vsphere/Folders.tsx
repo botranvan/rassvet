@@ -10,6 +10,7 @@ import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { type At, type FolderInfo, folderTree, useAcross, useVcenters, vim, waitTask } from "./api";
 import { folderOptions, useFolders } from "./vimActions";
+import { PermissionsDialog, type PermissionTarget } from "./Permissions";
 
 const enc = encodeURIComponent;
 type Row = { f: At<FolderInfo>; depth: number; path: string };
@@ -22,6 +23,7 @@ export default function Folders() {
   const list = useAcross<FolderInfo>("folders", { vim: true });
   const [creating, setCreating] = useState<{ vc?: string; parent?: string } | null>(null);
   const [renaming, setRenaming] = useState<At<FolderInfo> | null>(null);
+  const [perm, setPerm] = useState<PermissionTarget | null>(null);
   const [deleting, setDeleting] = useState<At<FolderInfo> | null>(null);
   const label = (vc: string) => list.vcenters?.find((v) => v.id === vc)?.label ?? vc;
   // Tree order per vCenter, vCenters one after the other.
@@ -73,6 +75,7 @@ export default function Folders() {
         refreshing={list.fetching}
         rowActions={(r) => [
           { label: tr("Create subfolder"), icon: "folder-plus", onSelect: () => setCreating({ vc: r.f.vc, parent: r.f.folder }) },
+          { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: r.f.vc, type: "Folder", id: r.f.folder, name: r.path }) },
           ...(isRoot(r.f)
             ? []
             : [
@@ -83,6 +86,7 @@ export default function Folders() {
       />
       {creating && <CreateFolder initial={creating} onClose={() => setCreating(null)} />}
       {renaming && <RenameFolder f={renaming} onClose={() => setRenaming(null)} />}
+      {perm && <PermissionsDialog target={perm} onClose={() => setPerm(null)} />}
       {deleting && (
         <PlatformAction
           scope="vsphere"

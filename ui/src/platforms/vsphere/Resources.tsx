@@ -10,6 +10,7 @@ import { ImportDialog, ImportsCard, useImports } from "./LibraryImport";
 import { type PortGroup, PortGroupDialog, usePortGroups, vlanLabel } from "./PortGroups";
 import { DatastoreBrowser } from "./vimInventory";
 import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vim, vs, waitTask } from "./api";
+import { PermissionsDialog, type PermissionTarget } from "./Permissions";
 
 function useLabel(vcenters?: { id: string; label: string }[]) {
   return (vc: string) => vcenters?.find((v) => v.id === vc)?.label ?? vc;
@@ -150,6 +151,7 @@ export function Datastores() {
   const label = useLabel(list.vcenters);
   const [type, setType] = useState("");
   const [browsing, setBrowsing] = useState<At<Datastore> | null>(null);
+  const [perm, setPerm] = useState<PermissionTarget | null>(null);
   const types = [...new Set((list.rows ?? []).map((d) => d.type).filter((t): t is string => !!t))].sort();
   const rows = list.rows?.filter((d) => !type || d.type === type);
   const used = (d: Datastore) => (d.capacity ? Math.round(((d.capacity - (d.free_space ?? 0)) / d.capacity) * 100) : null);
@@ -176,9 +178,10 @@ export function Datastores() {
         onRefresh={list.refetch}
         refreshing={list.fetching}
         toolbar={<Picker value={type} onChange={setType} size="sm" aria-label={tr("Type")} className="w-36" options={[{ value: "", label: tr("All types") }, ...types.map((t) => ({ value: t, label: t }))]} />}
-        rowActions={(d) => [{ label: tr("Browse files"), icon: "folder-open", onSelect: () => setBrowsing(d) }]}
+        rowActions={(d) => [{ label: tr("Browse files"), icon: "folder-open", onSelect: () => setBrowsing(d) }, { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: d.vc, type: "Datastore", id: d.datastore, name: d.name }) }]}
       />
       {browsing && <DatastoreBrowser vc={browsing.vc} datastore={browsing.datastore} name={browsing.name} onClose={() => setBrowsing(null)} />}
+      {perm && <PermissionsDialog target={perm} onClose={() => setPerm(null)} />}
     </>
   );
 }

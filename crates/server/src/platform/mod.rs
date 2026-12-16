@@ -8,6 +8,7 @@ pub mod rules;
 pub mod vcenter;
 pub mod vcf;
 pub mod vim;
+mod vim_access;
 pub mod vsphere;
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};

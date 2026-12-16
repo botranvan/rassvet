@@ -530,3 +530,33 @@ After every phase:
   reverse proxy (its own body size and timeout limits apply), the upload endpoint host when
   vCenter is reached by IP or an alias (the URI host must match the configured URL), and
   deleting a disk of a registered powered-off VM (vCenter allows it).
+
+### Phase 17 — datastore file transfer, datastore ISOs on CD/DVD drives, permissions (vim25, REST)
+- **Client:**
+  - `datastore_files.rs`: datastore HTTP access (`/folder/<path>?dcPath=&dsName=`) with the
+    vim25 session cookie: `download_datastore_file` (the answer is streamed on) and
+    `upload_datastore_file` (streamed `PUT`, at most 64 GiB, 6 h timeout). An upload checks
+    the folder first: a missing folder is 404, a folder of that name 409, an existing file
+    409 unless `overwrite`. `dcPath` is the datacenter's inventory path (`datacenter_path`,
+    folders walked up to the root).
+  - `permissions.rs`: `AuthorizationManager.roleList`, `RetrieveEntityPermissions`
+    (inherited ones included, the parents named), `SetEntityPermissions`,
+    `RemoveEntityPermission`. Object types limited to VMs, folders, datacenters, clusters,
+    hosts, resource pools, datastores and networks; users and groups checked
+    (`DOMAIN\name` or `name@domain`); the role must exist. `authorizationManager` read from
+    `ServiceContent` at sign-in. `UserNotFound` faults answer 400.
+- **Server** (`platform/vim_access.rs`, merged into the vim router): `GET
+  datastores/{ds}/download?path=` (attachment with a sanitized name, `nosniff`,
+  `sandbox`), `PUT datastores/{ds}/upload?path=&overwrite=` (201), `GET roles`, `GET/POST
+  permissions/{type}/{id}`, `DELETE permissions/{type}/{id}?principal=&group=` (204).
+  Changes audited with the answered status; downloads logged.
+- **UI:** datastore browser: "Upload file" (progress, replace needs a switch) and a download
+  link per file. VM CD/DVD drives: "Insert ISO from datastore" (datastore picker and a small
+  browser showing folders and `.iso` files; REST `PATCH hardware/cdrom/{id}` with an
+  `ISO_FILE` backing) and "Eject ISO" (`CLIENT_DEVICE`). `Permissions.tsx`: permissions
+  dialog (set here / inherited from, remove own ones, add with role, group and propagate;
+  warnings for Administrator) from the VM actions, folders, clusters, datastores and the
+  host page.
+- Tested against the mock vCenter. To check on a real vCenter: `/folder` access through a
+  load balancer or with a datacenter inside folders, very large downloads, and permission
+  changes on objects where the signed-in user only has partial rights.
