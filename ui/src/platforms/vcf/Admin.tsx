@@ -1,17 +1,18 @@
 /**
  * SDDC Manager administration:
  * - Upgrades: what each domain / cluster can be upgraded to (`/v1/system/upgradables`), prechecks
- *   (`/v1/system/prechecks`), upgrade now or at a time (`/v1/upgrades`), reschedule.
+ *   (check sets, `/v1/system/check-sets`, VCF 5.2 and 9.x), upgrade now or at a time
+ *   (`/v1/upgrades`), reschedule.
  * - Health checks (`/v1/system/health-summary`), the result tar.gz through vcf-ops.
  * - Settings: DNS and NTP servers (validated first), depot account.
  * - License keys, users and roles, cluster images (vLCM personalities).
  */
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Dialog } from "@/components/Dialog";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, PageHeader, Switch } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, Detail, ErrorNotice, Field, Icon, Input, PageHeader, Switch } from "@/components/ui";
 import { api, withCloud } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
@@ -168,53 +169,180 @@ function RescheduleDialog({ u, onClose }: { u: Upgrade; onClose: () => void }) {
   );
 }
 
-const running = (s?: string) => !s || /PENDING|IN.?PROGRESS/i.test(s);
+interface CheckSet {
+  checkSetId: string;
+  checkSetName?: string;
+  checkSetType?: string;
+}
 
+interface CheckResource {
+  resourceName?: string;
+  resourceId: string;
+  resourceType: string;
+  resourceVersion?: string;
+  domain?: { domainId?: string; domainName?: string; domainType?: string };
+  checkSets?: CheckSet[];
+}
+
+interface VcfError {
+  errorType?: string;
+  message?: string;
+  remediationMessage?: string;
+  label?: string;
+  nestedErrors?: VcfError[];
+  notifications?: { severity?: string; message?: string; impactMessage?: string; remediations?: { message?: string }[] }[];
+}
+
+/** `GET /v1/system/check-sets/{runId}` (AssessmentOutput). */
+interface Assessment {
+  status?: "IN_PROGRESS" | "COMPLETED_WITH_SUCCESS" | "COMPLETED_WITH_FAILURE" | string;
+  validationResult?: VcfError;
+  inputValidationErrors?: VcfError[];
+  completionTimestamp?: string;
+}
+
+/** One finding of a check run: a nested error or a notification, with what to do about it. */
+interface Finding {
+  severity: string;
+  text: string;
+  fix?: string;
+}
+
+function findings(e: VcfError | undefined, out: Finding[] = []): Finding[] {
+  if (!e) return out;
+  for (const n of e.notifications ?? []) {
+    out.push({ severity: n.severity ?? "INFO", text: [n.message, n.impactMessage].filter(Boolean).join(" "), fix: (n.remediations ?? []).map((r) => r.message).filter(Boolean).join(" ") || undefined });
+  }
+  for (const x of e.nestedErrors ?? []) {
+    if ((x.nestedErrors ?? []).length || (x.notifications ?? []).length) findings(x, out);
+    else if (x.message || x.label) out.push({ severity: x.errorType ?? "ERROR", text: [x.label, x.message].filter(Boolean).join(": "), fix: x.remediationMessage });
+  }
+  return out;
+}
+
+const sevTone = (s: string) => (/ERROR|FAIL|CRITICAL/i.test(s) ? "warn" : "neutral");
+
+/**
+ * Upgrade precheck as SDDC Manager check sets (VCF 5.2 and 9.x): asks which UPGRADE check sets
+ * apply to the domain, runs the chosen ones and follows the run. Checks change nothing.
+ */
 function PrecheckDialog({ u, name, onClose }: { u: Upgradable; name: string; onClose: () => void }) {
-  const [task, setTask] = useState<Task | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const domains = useVcfList<Domain>("domains");
+  const rid = u.resource?.resourceId;
+  const domainId = u.resource?.type === "DOMAIN" ? rid : (domains.data ?? []).find((d) => (d.clusters ?? []).some((c) => c.id === rid))?.id;
+  const query = useQuery({
+    queryKey: ["vcf", "check-sets", "query", domainId],
+    queryFn: () => vcf.post<{ queryId: string; resources?: CheckResource[] }>("system/check-sets/queries", { checkSetType: "UPGRADE", domains: [{ domainId }] } as unknown as Json),
+    enabled: !!domainId,
+    retry: false,
+    gcTime: 0,
+  });
+  const resources = query.data?.resources ?? [];
+  // Checks of the upgraded cluster (or of the whole domain), all selected to begin with.
+  const [picked, setPicked] = useState<Record<string, boolean> | null>(null);
+  const key = (r: CheckResource, c: CheckSet) => `${r.resourceId}/${c.checkSetId}`;
   useEffect(() => {
-    let live = true;
-    (async () => {
-      try {
-        let t = await vcf.post<Task>("system/prechecks", { bundleId: u.bundleId, resources: [{ resourceId: u.resource?.resourceId, type: u.resource?.type }] } as unknown as Json);
-        if (live) setTask(t);
-        for (let i = 0; live && running(t.status) && i < 300; i++) {
-          await sleep(3000);
-          t = await vcf.get<Task>(`system/prechecks/tasks/${enc(t.id)}`);
-          if (live) setTask(t);
-        }
-      } catch (e) {
-        if (live) setError(e);
+    if (!query.data || picked) return;
+    const own = resources.filter((r) => r.resourceId === rid);
+    const pick = u.resource?.type === "DOMAIN" || own.length === 0 ? resources : own;
+    setPicked(Object.fromEntries(pick.flatMap((r) => (r.checkSets ?? []).map((c) => [key(r, c), true]))));
+  }, [query.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chosen = resources.map((r) => ({ ...r, checkSets: (r.checkSets ?? []).filter((c) => picked?.[key(r, c)]) })).filter((r) => r.checkSets.length > 0);
+  const [run, setRun] = useState<Assessment | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const live = useRef(true);
+  useEffect(() => () => void (live.current = false), []);
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const t = await vcf.post<Task>("system/check-sets", {
+        queryId: query.data!.queryId,
+        resources: chosen.map((r) => ({ resourceName: r.resourceName, resourceId: r.resourceId, resourceType: r.resourceType, domain: r.domain, checkSets: r.checkSets.map((c) => ({ checkSetId: c.checkSetId })) })),
+      } as unknown as Json);
+      let a: Assessment = { status: "IN_PROGRESS" };
+      setRun(a);
+      for (let i = 0; live.current && a.status === "IN_PROGRESS" && i < 400; i++) {
+        await sleep(3000);
+        a = await vcf.get<Assessment>(`system/check-sets/${enc(t.id)}`);
+        if (live.current) setRun(a);
       }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [u]);
+    } catch (e) {
+      if (live.current) setError(e);
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  }
+  const found = run ? [...findings(run.validationResult), ...(run.inputValidationErrors ?? []).flatMap((e) => findings({ nestedErrors: [e] }))] : [];
   return (
-    <Dialog open onClose={onClose} size="lg" title={tr("Precheck of {name}", { name })} description={tr("Checks that the domain or cluster is ready for the upgrade: it changes nothing.")}>
-      <ErrorNotice error={error} />
-      {!task && !error && <p className="text-sm text-muted">{tr("Starting…")}</p>}
-      {task && (
+    <Dialog
+      open
+      onClose={onClose}
+      size="lg"
+      title={tr("Precheck of {name}", { name })}
+      description={tr("Checks that the domain or cluster is ready for the upgrade: it changes nothing.")}
+      footer={
         <>
-          <div className="flex items-center gap-3 text-sm">
-            <VcfStatus status={task.status} />
-            {task.resolutionStatus && <Badge tone={task.resolutionStatus === "RESOLVED" ? "neutral" : "warn"}>{words(task.resolutionStatus)}</Badge>}
-            {running(task.status) && <span className="text-muted">{tr("Checking… (this can take several minutes)")}</span>}
-          </div>
-          <ul className="divide-y divide-line rounded-md border border-line text-sm">
-            {(task.subTasks ?? []).map((s, i) => (
-              <li key={i} className="flex items-center gap-3 px-3 py-2">
-                <span className="min-w-0 flex-1">{s.description ?? s.name}</span>
-                <VcfStatus status={s.status} />
-              </li>
-            ))}
-          </ul>
-          {(task.errors ?? []).map((e, i) => (
-            <p key={i} className="text-sm text-led-red">{e.message}</p>
-          ))}
+          <Button type="button" onClick={onClose}>
+            {tr("Close")}
+          </Button>
+          {!run && (
+            <Button type="button" variant="primary" disabled={busy || chosen.length === 0} onClick={start}>
+              {tr("Run checks")}
+            </Button>
+          )}
         </>
+      }
+    >
+      <ErrorNotice error={domains.error ?? query.error ?? error} />
+      {!domainId && domains.data && <p className="text-sm text-muted">{tr("The domain of this cluster wasn't found.")}</p>}
+      {query.isFetching && <p className="text-sm text-muted">{tr("Finding the checks that apply…")}</p>}
+      {!run && query.data && (
+        <div className="space-y-3">
+          {resources.length === 0 && <p className="text-sm text-muted">{tr("SDDC Manager has no upgrade checks for this domain.")}</p>}
+          {resources.map((r) => (
+            <div key={r.resourceId} className="rounded-md border border-line p-3">
+              <div className="mb-2 flex items-center gap-2 text-sm">
+                <span className="font-medium">{r.resourceName ?? r.resourceId}</span>
+                <Badge>{words(r.resourceType)}</Badge>
+                {r.resourceVersion && <span className="text-muted">{r.resourceVersion}</span>}
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {(r.checkSets ?? []).map((c) => (
+                  <Checkbox key={c.checkSetId} checked={!!picked?.[key(r, c)]} onChange={(v) => setPicked((p) => ({ ...(p ?? {}), [key(r, c)]: v }))}>
+                    {c.checkSetName ?? c.checkSetId}
+                  </Checkbox>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {run && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-3 text-sm">
+            <VcfStatus status={run.status === "COMPLETED_WITH_SUCCESS" ? "SUCCESSFUL" : run.status === "COMPLETED_WITH_FAILURE" ? "FAILED" : "IN_PROGRESS"} />
+            {run.status === "IN_PROGRESS" && <span className="text-muted">{tr("Checking… (this can take several minutes)")}</span>}
+            {run.completionTimestamp && <span className="text-muted">{fmtDate(run.completionTimestamp)}</span>}
+          </div>
+          {run.validationResult?.message && <p className="text-sm">{run.validationResult.message}</p>}
+          {found.length > 0 ? (
+            <ul className="divide-y divide-line rounded-md border border-line text-sm">
+              {found.map((f, i) => (
+                <li key={i} className="space-y-1 px-3 py-2">
+                  <div className="flex items-start gap-2">
+                    <Badge tone={sevTone(f.severity)}>{words(f.severity)}</Badge>
+                    <span className="min-w-0 flex-1">{f.text}</span>
+                  </div>
+                  {f.fix && <p className="text-xs text-muted">{f.fix}</p>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            run.status !== "IN_PROGRESS" && <p className="text-sm text-muted">{tr("No findings.")}</p>
+          )}
+        </div>
       )}
     </Dialog>
   );

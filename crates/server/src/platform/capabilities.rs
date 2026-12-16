@@ -86,6 +86,16 @@ pub struct Capabilities {
     pub modules: Vec<Module>,
 }
 
+/// SDDC Manager releases Rassvet supports: VCF 5.2 (the 5.2 API) and 9.x (the SDDC Manager API
+/// 9.0 – 9.1); the APIs Rassvet calls exist in both (`/v1/system/check-sets` for prechecks).
+pub(crate) fn supported_release(version: &str) -> bool {
+    let mut p = version.split(['.', '-']);
+    matches!(
+        (p.next(), p.next()),
+        (Some("5"), Some("2")) | (Some("9"), Some(_))
+    )
+}
+
 fn version_of(s: &Session) -> Option<String> {
     (!s.about.version.is_empty()).then(|| s.about.version.clone())
 }
@@ -282,6 +292,15 @@ async fn vcf_cloud(
             let mut x = Module::new("sddc_manager", "SDDC Manager", State::Ok, "");
             x.version = m.first().and_then(|m| m.version.clone());
             x.detail = m.first().and_then(|m| m.fqdn.clone());
+            if let Some(v) = x.version.as_deref().filter(|v| !supported_release(v)) {
+                let note = format!(
+                    "SDDC Manager {v} is not a supported release: Rassvet supports VCF 5.2 and 9.x"
+                );
+                x.detail = Some(match x.detail.take() {
+                    Some(f) => format!("{f} · {note}"),
+                    None => note,
+                });
+            }
             x
         }
         Err(rassvet_vcf_client::Error::Unauthorized(m)) => {
@@ -387,6 +406,16 @@ pub async fn capabilities(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn supported_releases() {
+        assert!(supported_release("5.2.1.0-24307856"));
+        assert!(supported_release("9.0.0.0-24703748"));
+        assert!(supported_release("9.1.2.0"));
+        assert!(!supported_release("5.1.1.0-23480823"));
+        assert!(!supported_release("4.5.2.0"));
+        assert!(!supported_release(""));
+    }
 
     #[test]
     fn states_from_status() {

@@ -295,7 +295,9 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("upgrades"),
     Rule::get("upgrades/{id}"),
     Rule::get("upgrades/{id}/prechecks/{id}"),
-    Rule::get("system/prechecks/tasks/{id}"),
+    // Upgrade prechecks as check sets (`/v1/system/check-sets`, in VCF 5.2 and 9.x; the older
+    // `/v1/system/prechecks` was deprecated in 5.2 and removed in 9.0).
+    Rule::get("system/check-sets/{id}"),
     // System settings: DNS, NTP, depot (its password comes back null, hidden anyway).
     Rule::get("system/dns-configuration"),
     Rule::get("system/dns-configuration/validations/{id}"),
@@ -357,7 +359,8 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::post("upgrades"),
     Rule::patch("upgrades/{id}"),
     Rule::post("upgrades/{id}/prechecks").reads_only(),
-    Rule::post("system/prechecks").reads_only(),
+    Rule::post("system/check-sets/queries").reads_only(),
+    Rule::post("system/check-sets").reads_only(),
     // DNS and NTP (validate first), depot account.
     Rule::post("system/dns-configuration/validations").reads_only(),
     Rule::put("system/dns-configuration"),
@@ -495,9 +498,16 @@ mod tests {
         assert!(!ok(Method::PUT, "system/settings"));
         let kind = |m: Method, p: &str| super::rules::check(super::RULES, &m, p, None, p).unwrap();
         assert_eq!(
-            kind(Method::POST, "system/prechecks"),
+            kind(Method::POST, "system/check-sets"),
             super::rules::Kind::Read
         );
+        assert_eq!(
+            kind(Method::POST, "system/check-sets/queries"),
+            super::rules::Kind::Read
+        );
+        assert!(ok(Method::GET, "system/check-sets/run-1"));
+        // Removed in VCF 9.0.
+        assert!(!ok(Method::POST, "system/prechecks"));
         assert_eq!(kind(Method::POST, "upgrades"), super::rules::Kind::Change);
         assert!(ok(Method::PATCH, "clusters/c-1"));
         assert!(ok(Method::DELETE, "clusters/c-1"));

@@ -914,3 +914,33 @@ SDDC Manager privileges); content library import from a URL blocks only literal 
 (vCenter fetches the URL, with the user's privileges); the CSP allows frames from any http(s)
 origin for the OpenStack noVNC console; compiled-in extensions are trusted code; no per-session
 limit on concurrent datastore transfers.
+
+## Phase 29: VCF 5.2 and 9.x
+
+Rassvet supports the two current VCF release lines: 5.2 (VMware Cloud Foundation API reference
+5.2.x, the newest 5.2.5) and 9.x (renamed SDDC Manager API reference, 9.0 – 9.1.2). Compared
+operation by operation (the two operation indexes against every SDDC Manager call Rassvet makes,
+the gateway rules and the `vcf_ops` calls):
+
+- Every endpoint Rassvet calls exists in both, except `POST /v1/system/prechecks` and
+  `GET /v1/system/prechecks/tasks/{id}`: deprecated in 5.2, removed in 9.0. Upgrade prechecks now
+  use check sets, which both have: `POST /v1/system/check-sets/queries`
+  (`{checkSetType: "UPGRADE", domains: [{domainId}]}` → `{queryId, resources [{resourceId,
+  resourceType, resourceName, resourceVersion, domain, checkSets [{checkSetId, checkSetName}]}]}`),
+  `POST /v1/system/check-sets` (`{queryId, resources [... checkSets [{checkSetId}]]}` → task, whose
+  id is the run id) and `GET /v1/system/check-sets/{runId}` (`status` IN_PROGRESS /
+  COMPLETED_WITH_SUCCESS / COMPLETED_WITH_FAILURE, findings in `validationResult` — nested errors
+  and notifications with remediation text). The old precheck rules are gone from the gateway.
+- Deprecated in 9.1 but still served (so kept): edge clusters (`/v1/edge-clusters`), DNS and NTP
+  configuration (`/v1/system/dns-configuration`, `/v1/system/ntp-configuration`) and per-upgrade
+  prechecks (`/v1/upgrades/{id}/prechecks`). They will need replacing when Broadcom removes them.
+- Removed in 9.x and never used by Rassvet: the Aria / vRealize endpoints (`vrslcm`, `vrops`,
+  `vrli`, `vras`, `wsas`) and AVNs.
+- **Upgrades → Run precheck**: lists the domain's upgrade check sets per resource (vCenter Server,
+  clusters, ...), those of the upgraded cluster (or the whole domain) ticked; runs the chosen ones
+  and shows each finding with its severity and remediation.
+- **Overview → components**: the SDDC Manager version is shown; a release other than 5.2 or 9.x
+  is flagged as not supported.
+- Tested against the mock SDDC Manager answering as 5.2.1, 9.0.0 (old precheck path 404) and
+  4.5.2 (flagged). To check on a real 9.x: the check set names and resource types the query
+  answers, and the `validationResult` layout of a failed run.
