@@ -11,6 +11,7 @@ import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { DrsRulesDialog } from "./DrsRules";
+import { PoolAllocationDialog } from "./PoolAllocation";
 import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
 import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
 
@@ -247,6 +248,7 @@ export function ResourcePools() {
   const [creating, setCreating] = useState<{ under?: At<ResourcePool> } | null>(null);
   const [renaming, setRenaming] = useState<At<ResourcePool> | null>(null);
   const [deleting, setDeleting] = useState<At<ResourcePool> | null>(null);
+  const [allocating, setAllocating] = useState<At<ResourcePool> | null>(null);
   const columns: Column<At<ResourcePool>>[] = [
     { key: "name", header: tr("Name"), cell: (r) => <span className="truncate font-medium">{r.name}</span>, value: (r) => r.name },
     ...domainColumn<At<ResourcePool>>(list.many, label),
@@ -281,12 +283,14 @@ export function ResourcePools() {
         rowActions={(r) => [
           { label: tr("Create child pool"), icon: "plus", onSelect: () => setCreating({ under: r }) },
           !root(r) && { label: tr("Rename"), icon: "pencil", onSelect: () => setRenaming(r) },
+          !root(r) && { label: tr("Edit resource allocation"), icon: "settings", onSelect: () => setAllocating(r) },
           !root(r) && "-",
           !root(r) && { label: tr("Delete resource pool"), icon: "trash", danger: true, onSelect: () => setDeleting(r) },
         ]}
       />
       {creating && <CreatePool under={creating.under} onClose={() => setCreating(null)} />}
       {renaming && <RenamePool pool={renaming} onClose={() => setRenaming(null)} />}
+      {allocating && <PoolAllocationDialog vc={allocating.vc} pool={allocating.resource_pool} onClose={() => setAllocating(null)} />}
       {deleting && (
         <PlatformAction
           scope="vsphere"

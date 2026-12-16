@@ -17,7 +17,7 @@ const done = (text: string) => (r: "done" | "running") => (r === "done" ? text :
 
 // ------------------------------------------------------------------ Resource allocation
 
-type Allocation = { reservation: number; limit: number; shares_level: string; shares: number };
+export type Allocation = { reservation: number; limit: number; shares_level: string; shares: number };
 type Resources = { cpu: Allocation; memory: Allocation };
 
 const LEVELS = ["low", "normal", "high", "custom"];
@@ -67,7 +67,7 @@ export function ResourcesCard({ vm }: { vm: VmRef }) {
   );
 }
 
-function AllocationFields({ label, unit, a, set, max }: { label: string; unit: string; a: Allocation; set: (a: Allocation) => void; max?: number }) {
+export function AllocationFields({ label, unit, a, set, max }: { label: string; unit: string; a: Allocation; set: (a: Allocation) => void; max?: number }) {
   const unlimited = a.limit < 0;
   return (
     <fieldset className="space-y-3 rounded-lg border border-line p-4">
@@ -93,7 +93,7 @@ function AllocationFields({ label, unit, a, set, max }: { label: string; unit: s
   );
 }
 
-const allocOk = (a: Allocation, max?: number) =>
+export const allocOk = (a: Allocation, max?: number) =>
   a.reservation >= 0 && (max === undefined || a.reservation <= max) && (a.limit === -1 || a.limit >= Math.max(a.reservation, 1)) && (a.shares_level !== "custom" || (a.shares >= 1 && a.shares <= 1_000_000));
 
 function ResourcesDialog({ vm, current, onClose }: { vm: VmRef; current: Resources; onClose: () => void }) {

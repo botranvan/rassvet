@@ -7,8 +7,9 @@ import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
 import { ImportDialog, ImportsCard, useImports } from "./LibraryImport";
+import { type PortGroup, PortGroupDialog, usePortGroups, vlanLabel } from "./PortGroups";
 import { DatastoreBrowser } from "./vimInventory";
-import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vs } from "./api";
+import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vim, vs, waitTask } from "./api";
 
 function useLabel(vcenters?: { id: string; label: string }[]) {
   return (vc: string) => vcenters?.find((v) => v.id === vc)?.label ?? vc;
@@ -183,17 +184,73 @@ export function Datastores() {
 export function Networks() {
   const list = useAcross<Network>("vcenter/network");
   const label = useLabel(list.vcenters);
+  const pgs = usePortGroups();
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<{ vc: string; pg: PortGroup } | null>(null);
+  const [deleting, setDeleting] = useState<{ vc: string; pg: PortGroup } | null>(null);
+  const pgOf = (n: At<Network>) => (n.type === "DISTRIBUTED_PORTGROUP" ? pgs.byVc[n.vc]?.port_groups.find((p) => p.id === n.network) : undefined);
+  const canCreate = pgs.connected.some((v) => (pgs.byVc[v.id]?.switches.length ?? 0) > 0);
   const columns: Column<At<Network>>[] = [
     { key: "name", header: tr("Name"), cell: (n) => <span className="truncate font-medium">{n.name}</span>, value: (n) => n.name },
-    { key: "type", header: tr("Type"), width: "13rem", cell: (n) => tr(NETWORK_TYPES[n.type] ?? n.type), value: (n) => n.type },
+    { key: "type", header: tr("Type"), width: "13rem", cell: (n) => (pgOf(n)?.uplink ? tr("Uplink port group") : tr(NETWORK_TYPES[n.type] ?? n.type)), value: (n) => n.type },
+    { key: "switch", header: tr("Switch"), width: "11rem", hideBelow: "md", cell: (n) => pgOf(n)?.switch.name ?? "—", value: (n) => pgOf(n)?.switch.name },
+    { key: "vlan", header: tr("VLAN"), width: "10rem", cell: (n) => vlanLabel(pgOf(n)?.vlan), value: (n) => vlanLabel(pgOf(n)?.vlan) },
+    { key: "vms", header: tr("VMs"), width: "5rem", hideBelow: "lg", cell: (n) => pgOf(n)?.vms ?? "—", value: (n) => pgOf(n)?.vms },
     ...(list.many ? [{ key: "domain", header: tr("Workload domain"), hideBelow: "md" as const, cell: (n: At<Network>) => label(n.vc), value: (n: At<Network>) => label(n.vc) }] : []),
-    { key: "id", header: tr("ID"), width: "10rem", hideBelow: "lg", mono: true, cell: (n) => n.network, value: (n) => n.network },
+    { key: "id", header: tr("ID"), width: "10rem", hideBelow: "xl", mono: true, cell: (n) => n.network, value: (n) => n.network },
   ];
   return (
     <>
-      <PageHeader title={tr("VM networks")} description={tr("Port groups and NSX segments virtual machines connect to.")} />
-      <ErrorNotice error={list.error} className="mb-4" />
-      <DataTable rows={list.rows} columns={columns} rowKey={(n) => `${n.vc}/${n.network}`} loading={list.loading} tableId="vs-networks" noun={tr("networks")} empty={tr("No networks.")} onRefresh={list.refetch} refreshing={list.fetching} />
+      <PageHeader
+        title={tr("VM networks")}
+        description={tr("Port groups and NSX segments virtual machines connect to.")}
+        actions={
+          canCreate && (
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <Icon name="plus" />
+              {tr("Create port group")}
+            </Button>
+          )
+        }
+      />
+      <ErrorNotice error={list.error ?? pgs.error} className="mb-4" />
+      <DataTable
+        rows={list.rows}
+        columns={columns}
+        rowKey={(n) => `${n.vc}/${n.network}`}
+        loading={list.loading}
+        tableId="vs-networks"
+        noun={tr("networks")}
+        rowLabel={(n) => n.name}
+        empty={tr("No networks.")}
+        onRefresh={list.refetch}
+        refreshing={list.fetching}
+        rowActions={(n) => {
+          const pg = pgOf(n);
+          const why = pg?.uplink ? tr("Uplink port groups are changed in the vSphere Client") : n.type === "OPAQUE_NETWORK" ? tr("NSX segments are managed in NSX") : n.type === "STANDARD_PORTGROUP" ? tr("Standard port groups are set on each host") : !pg ? tr("Loading…") : null;
+          if (why || !pg) return [{ label: why ?? "", icon: "info", disabled: true, onSelect: () => {} }];
+          return [
+            { label: tr("Edit port group"), icon: "pencil", onSelect: () => setEditing({ vc: n.vc, pg }) },
+            "-",
+            { label: tr("Delete port group"), icon: "trash", danger: true, disabled: pg.vms > 0 ? tr("VMs are connected") : undefined, onSelect: () => setDeleting({ vc: n.vc, pg }) },
+          ];
+        }}
+      />
+      {creating && <PortGroupDialog onClose={() => setCreating(false)} />}
+      {editing && <PortGroupDialog vc={editing.vc} pg={editing.pg} onClose={() => setEditing(null)} />}
+      {deleting && (
+        <PlatformAction
+          scope="vsphere"
+          danger
+          onClose={() => setDeleting(null)}
+          title={tr("Delete {name}?", { name: deleting.pg.name })}
+          submitLabel={tr("Delete port group")}
+          done={(r: "done" | "running") => (r === "done" ? tr("{name} deleted", { name: deleting.pg.name }) : tr("Still running in vCenter: {what}", { what: tr("{name} deleted", { name: deleting.pg.name }) }))}
+          run={async () => waitTask(deleting.vc, await vim.del<{ task: string }>(deleting.vc, `port-groups/${encodeURIComponent(deleting.pg.id)}`))}
+        >
+          <p className="text-sm">{tr("The port group is removed from every host of {switch}.", { switch: deleting.pg.switch.name })}</p>
+        </PlatformAction>
+      )}
     </>
   );
 }

@@ -237,9 +237,9 @@ pub const ALARM_ENTITY_TYPES: &[&str] = &[
 ];
 
 /// One object of a `RetrievePropertiesEx` answer: its properties by path.
-struct ObjectContent {
-    id: String,
-    props: Vec<(String, Element)>,
+pub(crate) struct ObjectContent {
+    pub(crate) id: String,
+    pub(crate) props: Vec<(String, Element)>,
 }
 
 impl ObjectContent {
@@ -258,14 +258,14 @@ pub fn moref_ok(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
-fn bad(m: &str) -> Error {
+pub(crate) fn bad(m: &str) -> Error {
     Error::Api {
         status: StatusCode::BAD_REQUEST,
         message: m.into(),
     }
 }
 
-fn check(kind: &str, id: &str) -> Result<()> {
+pub(crate) fn check(kind: &str, id: &str) -> Result<()> {
     if moref_ok(id) {
         Ok(())
     } else {
@@ -281,7 +281,7 @@ impl Vsphere {
         })
     }
 
-    async fn vim_call(&self, s: &Session, body: &str) -> Result<Element> {
+    pub(crate) async fn vim_call(&self, s: &Session, body: &str) -> Result<Element> {
         let v = self.vim(s)?;
         let (_, text) =
             soap::call_v(&self.http, &self.base, Some(&v.cookie), &v.version, body).await?;
@@ -289,7 +289,7 @@ impl Vsphere {
     }
 
     /// `RetrievePropertiesEx` of one property of one object: its `<val>` (None when unset).
-    async fn property(
+    pub(crate) async fn property(
         &self,
         s: &Session,
         ty: &str,
@@ -335,7 +335,7 @@ impl Vsphere {
     /// `RetrievePropertiesEx` of `paths` of many objects (`(type, id)`), following the
     /// answer's `token` with `ContinueRetrievePropertiesEx`. Objects vCenter can't read (gone,
     /// no permission) come back without properties rather than failing the whole call.
-    async fn properties_many(
+    pub(crate) async fn properties_many(
         &self,
         s: &Session,
         objs: &[(String, String)],
@@ -394,7 +394,7 @@ impl Vsphere {
     }
 
     /// The names of objects (`(type, id)`), by id.
-    async fn names(
+    pub(crate) async fn names(
         &self,
         s: &Session,
         objs: &[(String, String)],
@@ -981,7 +981,7 @@ impl Vsphere {
     }
 
     /// A `*_Task` method on `ty` `id` with `args` (already escaped XML); the task id.
-    async fn task_call(
+    pub(crate) async fn task_call(
         &self,
         s: &Session,
         method: &str,

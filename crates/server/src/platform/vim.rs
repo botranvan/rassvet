@@ -34,6 +34,10 @@
 //! * `GET    /api/platform/vim/{vc}/vms/{vm}/resources` (CPU / memory reservation, limit, shares)
 //! * `POST   /api/platform/vim/{vc}/vms/{vm}/resources` `{cpu, memory}`
 //! * `GET    /api/platform/vim/{vc}/vms/{vm}/notes`, `POST` `{notes}`
+//! * `GET    /api/platform/vim/{vc}/port-groups` (distributed switches and port groups)
+//! * `POST   /api/platform/vim/{vc}/switches/{switch}/port-groups` `{name, vlan, ports, description?}`
+//! * `POST   /api/platform/vim/{vc}/port-groups/{pg}` (same body: reconfigure)
+//! * `DELETE /api/platform/vim/{vc}/port-groups/{pg}`
 //!
 //! And one REST flow kept server side (several calls that must go together):
 //!
@@ -52,7 +56,9 @@ use axum::{
 };
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
-    Session, Vsphere, library,
+    Session, Vsphere,
+    dvs::{PortGroupSpec, Switches, Vlan},
+    library,
     vim::{
         AlarmState, ClusterSettings, DatastoreListing, DrsRule, DrsRuleSpec, EventInfo, FolderInfo,
         Perf, RecentTask, Snapshots, TaskInfo, VmResources, VmSnapshotSummary,
@@ -114,6 +120,15 @@ pub fn router() -> Router<AppState> {
             get(vm_resources).post(set_vm_resources),
         )
         .route("/{vc}/vms/{vm}/notes", get(vm_notes).post(set_vm_notes))
+        .route("/{vc}/port-groups", get(port_groups))
+        .route(
+            "/{vc}/switches/{switch}/port-groups",
+            post(create_port_group),
+        )
+        .route(
+            "/{vc}/port-groups/{pg}",
+            post(reconfigure_port_group).delete(delete_port_group),
+        )
         .route("/{vc}/library/imports", post(start_import))
         .route(
             "/{vc}/library/imports/{session}",
@@ -1039,6 +1054,108 @@ async fn set_vm_notes(
         &vc,
         Some((Method::POST, what)),
         async |c, s| c.set_vm_notes(&s, &vm, &b.notes).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+// ------------------------------------------------------------ distributed port groups
+
+async fn port_groups(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+) -> Result<Json<Switches>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.distributed_port_groups(&s).await
+    })
+    .await
+    .map(Json)
+}
+
+fn vlan_shown(v: &Vlan) -> String {
+    match v {
+        Vlan::None => "none".into(),
+        Vlan::Vlan { id } => format!("vlan {id}"),
+        Vlan::Trunk { ranges } => format!(
+            "trunk {}",
+            ranges
+                .iter()
+                .map(|r| format!("{}-{}", r.start, r.end))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        Vlan::Private { id } => format!("pvlan {id}"),
+    }
+}
+
+async fn create_port_group(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, switch)): Path<(String, String)>,
+    Json(b): Json<PortGroupSpec>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    b.check().map_err(map)?;
+    let what = format!(
+        "CreateDVPortgroup_Task on {switch} name={} {} ports={}",
+        b.name.trim(),
+        vlan_shown(&b.vlan),
+        b.ports
+    );
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.create_port_group(&s, &switch, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn reconfigure_port_group(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, pg)): Path<(String, String)>,
+    Json(b): Json<PortGroupSpec>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    b.check().map_err(map)?;
+    let what = format!(
+        "ReconfigureDVPortgroup_Task {pg} name={} {} ports={}",
+        b.name.trim(),
+        vlan_shown(&b.vlan),
+        b.ports
+    );
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.reconfigure_port_group(&s, &pg, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn delete_port_group(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, pg)): Path<(String, String)>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    let what = format!("Destroy_Task port group {pg}");
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::DELETE, what)),
+        async |c, s| c.delete_port_group(&s, &pg).await,
     )
     .await?;
     Ok((StatusCode::ACCEPTED, Json(Started { task })))

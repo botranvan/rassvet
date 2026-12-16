@@ -446,3 +446,29 @@ After every phase:
   hard disks, CD/DVD and network adapters), Notes.
 - Tested against the mock vCenter. To check on a real vCenter: rule compliance reporting,
   editing a rule's VM list, and the boot device PUT with several disks.
+
+### Phase 14 — distributed port groups (vim25), resource pool allocation (REST)
+- **Client** (`dvs.rs`; the vim helpers it shares are `pub(crate)` in `vim.rs`):
+  - List: port group ids from `GET /api/vcenter/network?types=DISTRIBUTED_PORTGROUP` (type
+    checked again), then `RetrievePropertiesEx` of `name`, `config.distributedVirtualSwitch`,
+    `config.numPorts`, `config.defaultPortConfig` (VLAN), `config.uplink`,
+    `config.description`, `config.type` and `vm` (connected VMs); switch names read too.
+  - VLAN modes: none (VLAN id 0), one VLAN 1–4094
+    (`VmwareDistributedVirtualSwitchVlanIdSpec`), trunk ranges within 0–4094, at most 64
+    (`VmwareDistributedVirtualSwitchTrunkVlanSpec`). Private VLANs are shown, not set.
+  - Create: `CreateDVPortgroup_Task` on the switch (`DVPortgroupConfigSpec`: name, numPorts
+    1–8192, `VMwareDVSPortSetting.vlan`, description, static binding with `autoExpand`).
+    Edit: `ReconfigureDVPortgroup_Task` with the current `config.configVersion`. Delete:
+    `Destroy_Task` (vCenter refuses a port group VMs use). Uplink port groups are refused
+    (409) for edit and delete.
+- **Server** (`platform/vim.rs`): `GET port-groups`, `POST switches/{switch}/port-groups`,
+  `POST/DELETE port-groups/{pg}`. Audited with name, VLAN and ports.
+- **UI:** VM networks page: switch, VLAN and connected-VM columns; “Create port group”;
+  row actions Edit / Delete (delete disabled while VMs are connected; uplink, NSX and
+  standard port groups say where they are managed). Resource pools: “Edit resource
+  allocation” (CPU / memory reservation, limit, shares, expandable reservation) through
+  `PATCH vcenter/resource-pool/{id}` (`cpu_allocation`, `memory_allocation`, vSphere 7.0 U1+;
+  older vCenters say so).
+- Tested against the mock vCenter. To check on a real vCenter: the REST network list's
+  `types` filter, port group creation on a VDS with several hosts, and the pool allocation
+  fields on 7.0 U1 and 8.0.
