@@ -364,7 +364,7 @@ fn switch_spec(read: &Element, nics: &[String], mtu: Option<u64>) -> Element {
 }
 
 /// An element read from an answer, written as an argument (default namespace urn:vim25).
-fn as_arg(e: &Element) -> String {
+pub(crate) fn as_arg(e: &Element) -> String {
     let mut out = String::new();
     e.write(&mut out);
     let tag = format!("<{}", e.name);

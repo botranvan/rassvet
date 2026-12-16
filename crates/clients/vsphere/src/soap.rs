@@ -37,11 +37,30 @@ pub(crate) async fn call_v(
     version: &str,
     body: &str,
 ) -> Result<(reqwest::header::HeaderMap, String)> {
+    post(
+        http,
+        &format!("{base}/sdk"),
+        &format!("urn:vim25/{version}"),
+        cookie,
+        envelope(body),
+    )
+    .await
+}
+
+/// POST a whole SOAP envelope to `url`, the session in the `vmware_soap_session` cookie when
+/// given. Faults become errors, as in [`call`].
+pub(crate) async fn post(
+    http: &reqwest::Client,
+    url: &str,
+    action: &str,
+    cookie: Option<&str>,
+    envelope: String,
+) -> Result<(reqwest::header::HeaderMap, String)> {
     let mut req = http
-        .post(format!("{base}/sdk"))
+        .post(url)
         .header(header::CONTENT_TYPE, "text/xml; charset=utf-8")
-        .header("SOAPAction", format!("urn:vim25/{version}"))
-        .body(envelope(body));
+        .header("SOAPAction", action)
+        .body(envelope);
     if let Some(c) = cookie {
         req = req.header(header::COOKIE, format!("{SOAP_COOKIE}={c}"));
     }
@@ -82,10 +101,11 @@ fn fault_status(text: &str) -> Option<StatusCode> {
     let ty = ty.rsplit(':').next().unwrap_or(ty);
     Some(match ty {
         "FileAlreadyExists" | "DuplicateName" | "AlreadyExists" | "ConcurrentAccess"
-        | "ResourceInUse" | "RemoveFailed" | "InvalidPowerState" | "InvalidState" => {
-            StatusCode::CONFLICT
+        | "ResourceInUse" | "RemoveFailed" | "InvalidPowerState" | "InvalidState"
+        | "PbmDuplicateName" | "PbmResourceInUse" => StatusCode::CONFLICT,
+        "FileNotFound" | "ManagedObjectNotFound" | "NotFound" | "PbmFaultNotFound" => {
+            StatusCode::NOT_FOUND
         }
-        "FileNotFound" | "ManagedObjectNotFound" | "NotFound" => StatusCode::NOT_FOUND,
         "InvalidArgument" | "InvalidDatastorePath" | "InvalidName" | "UserNotFound" => {
             StatusCode::BAD_REQUEST
         }
@@ -110,6 +130,7 @@ pub(crate) struct ServiceContent {
     pub customization_spec_manager: Option<String>,
     pub view_manager: Option<String>,
     pub custom_fields_manager: Option<String>,
+    pub storage_resource_manager: Option<String>,
 }
 
 pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Result<ServiceContent> {
@@ -148,6 +169,7 @@ pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Resul
         customization_spec_manager: text_of(&xml, "customizationSpecManager"),
         view_manager: text_of(&xml, "viewManager"),
         custom_fields_manager: text_of(&xml, "customFieldsManager"),
+        storage_resource_manager: text_of(&xml, "storageResourceManager"),
     })
 }
 

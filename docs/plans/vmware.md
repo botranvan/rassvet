@@ -782,3 +782,32 @@ vim25 calls on the host's `configManager.networkSystem`, `datastoreSystem`, `sto
 - Tested against the mock vCenter. To check on a real one: the `UpdatePortGroup` and
   `UpdateVirtualSwitch` specs read back from the host, and the VMFS create spec on a disk with
   existing partitions.
+
+## Phase 26: storage policies, alarm definitions, datastore clusters
+
+Checked against the vSphere Web Services API and Storage Policy API references (9.1):
+`AlarmSpec` / `AlarmInfo`, `MetricAlarmExpression`, `AlarmTriggeringAction` (+ `TransitionSpec`),
+`SendEmailAction`, `AlarmSetting`, `Folder.CreateStoragePod`,
+`StorageResourceManager.ConfigureStorageDrsForPod_Task`, `StorageDrsConfigSpec` /
+`StorageDrsPodConfigSpec` / `StorageDrsSpaceLoadBalanceConfig`, `StoragePodSummary`,
+`PbmServiceInstanceContent`, `PbmCreate` / `PbmUpdate` / `PbmDelete` / `PbmRetrieveContent`,
+`PbmCapabilityProfileCreateSpec` / `UpdateSpec`, `PbmCapabilitySubProfile`, `PbmCapabilityInstance`.
+Routes in `vim_policy_admin.rs`; client in `alarm_defs.rs`, `storage_pods.rs`, `pbm.rs`. Every
+change is audited.
+- **Alarm definitions** (Inventory → Alarm definitions, `PolicyAdmin.tsx`): the alarms defined on
+  the root folder with what they watch, trigger kind and email; turn on / off, rename and describe
+  (`ReconfigureAlarm` with the spec read back, triggers and actions kept); new CPU / memory usage
+  alarm on VMs or hosts with warning / alert levels, duration and optional email (counter ids
+  looked up by name); remove. Built-in alarms (`systemName`) are refused removal (409).
+- **Storage policies**: rules of each policy (all rule sets, any namespace); new vSAN policy
+  (failures to tolerate, RAID-1 or RAID-5/6, stripes, space reservation, force provisioning);
+  edit name / description, and vSAN rules when the policy has only those; delete (an in-use
+  policy's fault is shown). Policies vCenter created are read only. SPBM is called at
+  `/pbm/sdk` with the vim25 session in the `vcSessionCookie` SOAP header; no other credential.
+- **Datastore clusters** (Storage → Datastore clusters): list (container view) with datacenter,
+  datastores, usage and Storage DRS; create in a datacenter with datastores and Storage DRS
+  settings; add / take out datastores (`MoveIntoFolder_Task`); Storage DRS on / off, automation
+  (manual / fully automated), space threshold (50–100 %), interval; delete an empty one.
+- Tested against the mock vCenter. To check on a real one: the SPBM path (`/pbm/sdk`; govmomi
+  uses `/pbm`) and SOAPAction version (`urn:pbm/2.0`), the vSAN capability ids and the
+  `replicaPreference` strings, and that vCenter sends the email action on the red transitions.

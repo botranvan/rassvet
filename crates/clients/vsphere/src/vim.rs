@@ -1364,7 +1364,7 @@ fn recent_task(id: &str, info: &Element) -> RecentTask {
 
 /// `(counter id, metric name, unit key)` of the [`PERF_METRICS`] in a
 /// `QueryPerfCounterByLevel` answer.
-fn perf_counters(root: &Element) -> Vec<(String, String, String)> {
+pub(crate) fn perf_counters(root: &Element) -> Vec<(String, String, String)> {
     let mut out = vec![];
     if let Some(resp) = root.find("QueryPerfCounterByLevelResponse") {
         for c in resp.all("returnval") {

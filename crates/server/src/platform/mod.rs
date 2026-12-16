@@ -12,6 +12,7 @@ pub mod vim;
 mod vim_access;
 mod vim_templates;
 mod vim_host_admin;
+mod vim_policy_admin;
 mod vim_vm_admin;
 pub mod vsphere;
 

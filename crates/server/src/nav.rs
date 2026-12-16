@@ -153,6 +153,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
         item("Compute", "vs-snapshot-report", "Snapshot report", "/vsphere/snapshots", "camera"),
         item("Storage", "vs-datastores", "Datastores", "/vsphere/datastores", "hard-drive"),
         item("Storage", "vs-storage-policies", "Storage policies", "/vsphere/storage-policies", "shield-check"),
+        item("Storage", "vs-datastore-clusters", "Datastore clusters", "/vsphere/datastore-clusters", "database"),
         item("Network", "vs-networks", "VM networks", "/vsphere/networks", "waypoints"),
     ];
     match p {
@@ -161,6 +162,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Inventory", "vs-hosts", "ESXi hosts", "/vsphere/hosts", "server"),
             item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
             item("Inventory", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
+            item("Inventory", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
             item("Inventory", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
             item("Inventory", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
         ]].concat(),
@@ -171,6 +173,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Inventory", "vs-hosts", "vCenter hosts", "/vsphere/hosts", "server-cog"),
             item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
             item("Inventory", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
+            item("Inventory", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
             item("Inventory", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
             item("Network", "vcf-network-pools", "Network pools", "/vcf/network-pools", "network"),
             item("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),

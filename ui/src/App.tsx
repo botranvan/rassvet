@@ -85,6 +85,7 @@ import { Alarms as VsAlarms, RecentTasks as VsRecentTasks, SnapshotReport as VsS
 import VsFolders from "@/platforms/vsphere/Folders";
 import VsRoles from "@/platforms/vsphere/Roles";
 import { CustomizationSpecs as VsCustomizationSpecs, StoragePolicies as VsStoragePolicies } from "@/platforms/vsphere/Policies";
+import { AlarmDefinitions as VsAlarmDefinitions, DatastoreClusters as VsDatastoreClusters } from "@/platforms/vsphere/PolicyAdmin";
 import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
 import { ClusterImages as VcfClusterImages, HealthChecks as VcfHealth, Licenses as VcfLicenses, SystemSettings as VcfSettings, Upgrades as VcfUpgrades, Users as VcfUsers } from "@/platforms/vcf/Admin";
 import { Backups as VcfBackups, Certificates as VcfCertificates, Passwords as VcfPasswords } from "@/platforms/vcf/Security";
@@ -135,6 +136,8 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/resource-pools" element={<VsResourcePools />} />
           <Route path="vsphere/tags" element={<VsTags />} />
           <Route path="vsphere/alarms" element={<VsAlarms />} />
+          <Route path="vsphere/alarm-definitions" element={<VsAlarmDefinitions />} />
+          <Route path="vsphere/datastore-clusters" element={<VsDatastoreClusters />} />
           <Route path="vsphere/tasks" element={<VsRecentTasks />} />
           <Route path="vsphere/folders" element={<VsFolders />} />
           <Route path="vsphere/roles" element={<VsRoles />} />

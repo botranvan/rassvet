@@ -11,6 +11,7 @@ import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { type At, type CustomizationSpec, type StoragePolicy, useAcross, vs } from "./api";
+import { DeletePolicyDialog, PolicyFormDialog, PolicyRulesDialog } from "./PolicyAdmin";
 import { CopyRenameSpec, ImportSpec, SpecDetails } from "./Specs";
 
 function useLabel(vcenters?: { id: string; label: string }[]) {
@@ -20,6 +21,8 @@ function useLabel(vcenters?: { id: string; label: string }[]) {
 export function StoragePolicies() {
   const list = useAcross<StoragePolicy>("vcenter/storage/policies");
   const label = useLabel(list.vcenters);
+  const [op, setOp] = useState<{ kind: "new" } | { kind: "rules" | "edit" | "delete"; p: At<StoragePolicy> } | null>(null);
+  const close = () => setOp(null);
   const columns: Column<At<StoragePolicy>>[] = [
     { key: "name", header: tr("Name"), cell: (p) => <span className="truncate font-medium">{p.name}</span>, value: (p) => p.name },
     ...(list.many ? [{ key: "domain", header: tr("Workload domain"), hideBelow: "md" as const, cell: (p: At<StoragePolicy>) => label(p.vc), value: (p: At<StoragePolicy>) => label(p.vc) }] : []),
@@ -31,9 +34,26 @@ export function StoragePolicies() {
       <PageHeader
         title={tr("Storage policies")}
         description={tr("VM storage policies (vSAN, VMFS, vVols rules) of the vCenter Servers. Change a virtual machine's policy from its page.")}
+        actions={
+          <Button onClick={() => setOp({ kind: "new" })}>
+            <Icon name="plus" />
+            {tr("New vSAN policy")}
+          </Button>
+        }
       />
       <ErrorNotice error={list.error} className="mb-4" />
-      <DataTable rows={list.rows} columns={columns} rowKey={(p) => `${p.vc}/${p.policy}`} loading={list.loading} tableId="vs-storage-policies" noun={tr("storage policies")} rowLabel={(p) => p.name} empty={tr("No storage policies.")} onRefresh={list.refetch} refreshing={list.fetching} />
+      <DataTable rows={list.rows} columns={columns} rowKey={(p) => `${p.vc}/${p.policy}`} loading={list.loading} tableId="vs-storage-policies" noun={tr("storage policies")} rowLabel={(p) => p.name} empty={tr("No storage policies.")} onRefresh={list.refetch} refreshing={list.fetching}
+        rowActions={(p) => [
+          { label: tr("View rules"), icon: "eye", onSelect: () => setOp({ kind: "rules", p }) },
+          { label: tr("Edit"), icon: "pencil", onSelect: () => setOp({ kind: "edit", p }) },
+          "-",
+          { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", p }) },
+        ]}
+      />
+      {op?.kind === "rules" && <PolicyRulesDialog p={op.p} onEdit={() => setOp({ kind: "edit", p: op.p })} onClose={close} />}
+      {op?.kind === "new" && <PolicyFormDialog vcs={(list.vcenters ?? []).filter((v) => v.connected)} onClose={close} />}
+      {op?.kind === "edit" && <PolicyFormDialog vcs={[]} p={op.p} onClose={close} />}
+      {op?.kind === "delete" && <DeletePolicyDialog p={op.p} onClose={close} />}
     </>
   );
 }

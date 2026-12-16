@@ -10,7 +10,7 @@ import {
   RotateCcw, LifeBuoy, MoveRight, Pause, Play, Cable, Image, Eye, EyeOff, ArrowRightLeft, Expand, Undo2,
   Scaling, Hammer, Unplug, ShieldPlus, Rocket, CopyPlus, SquarePen, Settings2,
   DatabaseBackup, ArchiveRestore, Inbox, Send, ListPlus, ListMinus, Minus, Share2, ChartBar, Cloud, Minimize2,
-  Radio, Container, SlidersHorizontal, RadioTower, EthernetPort, File, FolderPlus, FolderUp, FolderOpen, Wrench, Eraser, FileCode, PanelLeftClose, PanelLeftOpen, ListChecks, Bell, LogIn,
+  Radio, Container, SlidersHorizontal, RadioTower, EthernetPort, File, FolderPlus, FolderUp, FolderOpen, Wrench, Eraser, FileCode, PanelLeftClose, PanelLeftOpen, ListChecks, Bell, LogIn, Database, BellRing,
   type LucideIcon,
 } from "lucide-react";
 
@@ -44,7 +44,7 @@ const registry: Record<string, LucideIcon> = {
   "list-plus": ListPlus, "list-minus": ListMinus, minus: Minus, share: Share2, "chart-bar": ChartBar, cloud: Cloud, minimize: Minimize2,
   radio: Radio, container: Container, "sliders-horizontal": SlidersHorizontal, "radio-tower": RadioTower, "ethernet-port": EthernetPort, file: File, "folder-plus": FolderPlus, "folder-up": FolderUp, "folder-open": FolderOpen,
   wrench: Wrench, eraser: Eraser, "file-code": FileCode, "panel-left-close": PanelLeftClose, "panel-left-open": PanelLeftOpen, "list-checks": ListChecks,
-  bell: Bell, "log-in": LogIn, clock: Clock,
+  bell: Bell, "log-in": LogIn, clock: Clock, database: Database, "bell-ring": BellRing,
 };
 
 export function registerIcons(icons: Record<string, LucideIcon>) {

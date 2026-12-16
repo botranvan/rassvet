@@ -352,7 +352,7 @@ impl Vsphere {
 /// vCenter escapes in names), no surrounding spaces.
 /// View morefs are session-scoped and look like `session[52e4…]52c3…`, so they
 /// carry brackets that [`moref_ok`] refuses.
-fn view_ref_ok(s: &str) -> bool {
+pub(crate) fn view_ref_ok(s: &str) -> bool {
     (1..=120).contains(&s.len())
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '[' | ']'))
