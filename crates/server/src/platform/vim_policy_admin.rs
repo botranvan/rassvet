@@ -9,10 +9,13 @@
 //! * `PUT    /{vc}/datastore-clusters/{pod}/sdrs`, `DELETE /{vc}/datastore-clusters/{pod}`
 //! * `POST   /{vc}/datastore-clusters/{pod}/datastores` `{datastores}`
 //! * `DELETE /{vc}/datastore-clusters/{pod}/datastores/{datastore}`
+//! * `GET    /{vc}/clusters/{cluster}/vsan/health?fresh=`, `GET .../vsan/space`
+//! * `GET    /{vc}/clusters/{cluster}/vsan/settings`, `PUT` the same
+//!   `{dedup?, compression?, performance_service?, unmap?}`
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{Method, StatusCode},
     routing::{delete, get, post, put},
 };
@@ -22,6 +25,7 @@ use rassvet_vsphere_client::{
     pbm::{PolicyRules, VsanRules, profile_id_ok},
     storage_pods::{SdrsSettings, StoragePod},
     vim::moref_ok,
+    vsan::{VsanChange, VsanHealth, VsanSettings, VsanSpace},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -57,6 +61,12 @@ pub fn router() -> Router<AppState> {
         .route(
             "/{vc}/datastore-clusters/{pod}/datastores/{datastore}",
             delete(remove_datastore),
+        )
+        .route("/{vc}/clusters/{cluster}/vsan/health", get(vsan_health))
+        .route("/{vc}/clusters/{cluster}/vsan/space", get(vsan_space))
+        .route(
+            "/{vc}/clusters/{cluster}/vsan/settings",
+            get(vsan_settings).put(change_vsan),
         )
 }
 
@@ -427,6 +437,78 @@ async fn delete_pod(
             format!("Destroy_Task datastore cluster {pod}"),
         )),
         async |c, s| c.delete_storage_pod(&s, &pod).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+// ------------------------------------------------------------------------------ vSAN
+
+#[derive(Deserialize)]
+pub struct Fresh {
+    #[serde(default)]
+    pub fresh: bool,
+}
+
+async fn vsan_health(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+    Query(q): Query<Fresh>,
+) -> Result<Json<VsanHealth>, ApiError> {
+    id_ok(&cluster, "cluster")?;
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.vsan_health(&s, &cluster, q.fresh).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn vsan_space(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+) -> Result<Json<VsanSpace>, ApiError> {
+    id_ok(&cluster, "cluster")?;
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.vsan_space(&s, &cluster).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn vsan_settings(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+) -> Result<Json<VsanSettings>, ApiError> {
+    id_ok(&cluster, "cluster")?;
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.vsan_settings(&s, &cluster).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn change_vsan(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+    Json(b): Json<VsanChange>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    id_ok(&cluster, "cluster")?;
+    b.check().map_err(|e| bad(&e.to_string()))?;
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::PUT, format!("VsanClusterReconfig {cluster} {b:?}"))),
+        async |c, s| c.change_vsan(&s, &cluster, &b).await,
     )
     .await?;
     Ok((StatusCode::ACCEPTED, Json(Started { task })))

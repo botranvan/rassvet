@@ -26,7 +26,8 @@ const SINGLE: &str = "vc";
 /// REST API (vSphere 7.0 U2+): `vcenter/*` (inventory, VM lifecycle, clone, relocate,
 /// hardware, power, guest power, console tickets, VM templates, OVF deploy, ISO mount,
 /// Tools and hardware upgrades, storage policies, customization specs, resource pools, host
-/// connection), `content/*` (content libraries and items) and `cis/tagging/*` (tags).
+/// connection, certificates), `content/*` (content libraries and items), `cis/tagging/*`
+/// (tags), `cis/tasks` and `esx/settings/*` (vSphere Lifecycle Manager images).
 pub(crate) const RULES: &[Rule] = &[
     // Inventory (read).
     Rule::get("vcenter/vm"),
@@ -138,6 +139,37 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::delete("vcenter/resource-pool/{id}"),
     // ESXi host connection (adding / removing hosts stays with vCenter / SDDC Manager).
     Rule::post("vcenter/host/{id}").with_actions(&["connect", "disconnect"]),
+    // Asynchronous operations started with `vmw-task=true` (vLCM).
+    Rule::get("cis/tasks/{id}"),
+    // vSphere Lifecycle Manager cluster images (`esx/settings`): the image, its last
+    // compliance result, compliance scan and remediation, drafts (base image, components,
+    // commit), the depot's base images and turning image management on.
+    Rule::get("esx/settings/clusters/{id}/software"),
+    Rule::post("esx/settings/clusters/{id}/software").with_actions(&["scan", "apply"]),
+    Rule::get("esx/settings/clusters/{id}/software/compliance"),
+    Rule::get("esx/settings/clusters/{id}/enablement/software"),
+    Rule::put("esx/settings/clusters/{id}/enablement/software"),
+    Rule::get("esx/settings/clusters/{id}/software/drafts"),
+    Rule::post("esx/settings/clusters/{id}/software/drafts"),
+    Rule::get("esx/settings/clusters/{id}/software/drafts/{id}"),
+    Rule::delete("esx/settings/clusters/{id}/software/drafts/{id}"),
+    Rule::post("esx/settings/clusters/{id}/software/drafts/{id}").with_actions(&["commit"]),
+    Rule::get("esx/settings/clusters/{id}/software/drafts/{id}/software/base-image"),
+    Rule::put("esx/settings/clusters/{id}/software/drafts/{id}/software/base-image"),
+    Rule::get("esx/settings/clusters/{id}/software/drafts/{id}/software/components"),
+    Rule::patch("esx/settings/clusters/{id}/software/drafts/{id}/software/components"),
+    Rule::delete("esx/settings/clusters/{id}/software/drafts/{id}/software/components/{id}"),
+    Rule::get("esx/settings/depot-content/base-images"),
+    // vCenter machine SSL (TLS) certificate: view, renew (VMCA), replace with a VMCA-signed
+    // or a custom certificate; trusted root certificate chains.
+    Rule::get("vcenter/certificate-management/vcenter/tls"),
+    Rule::put("vcenter/certificate-management/vcenter/tls"),
+    Rule::post("vcenter/certificate-management/vcenter/tls")
+        .with_actions(&["renew", "replace-vmca-signed"]),
+    Rule::get("vcenter/certificate-management/vcenter/trusted-root-chains"),
+    Rule::post("vcenter/certificate-management/vcenter/trusted-root-chains"),
+    Rule::get("vcenter/certificate-management/vcenter/trusted-root-chains/{id}"),
+    Rule::delete("vcenter/certificate-management/vcenter/trusted-root-chains/{id}"),
 ];
 
 #[derive(Debug, Serialize)]

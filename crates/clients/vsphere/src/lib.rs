@@ -30,6 +30,7 @@ pub mod templates;
 pub mod vim;
 pub mod vm_admin;
 pub mod vm_register;
+pub mod vsan;
 pub mod xml;
 
 use reqwest::{StatusCode, header};

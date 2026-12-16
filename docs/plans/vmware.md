@@ -811,3 +811,41 @@ change is audited.
 - Tested against the mock vCenter. To check on a real one: the SPBM path (`/pbm/sdk`; govmomi
   uses `/pbm`) and SOAPAction version (`urn:pbm/2.0`), the vSAN capability ids and the
   `replicaPreference` strings, and that vCenter sends the email action on the red transitions.
+
+## Phase 27: vSAN, vSphere Lifecycle Manager images, vCenter certificates
+
+Checked against the vSphere Automation API reference (9.1.2) pages for `esx/settings/clusters/{cluster}/software`
+(`get`, `scan$Task`, `apply$Task` with `ApplySpec {commit, hosts, accept_eula}`), `.../software/compliance`
+(`ClusterCompliance`, `ComplianceStatus`), `vcenter/certificate-management/vcenter/tls` (`get`, `set`
+`Spec {cert, key, root_cert}`, `renew {duration}`, `replace-vmca-signed` `ReplaceSpec`) and
+`.../trusted-root-chains` (`list`, `get`, `create` `CreateSpec {cert_chain {cert_chain}, chain}`, `delete`);
+the govmomi bindings for vLCM drafts (`software/drafts`, `base-image`, `components`, `commit`,
+`enablement/software`) and `depot-content/base-images`; and govmomi `vsan/types` for
+`VsanQueryVcClusterHealthSummary` / `VsanClusterHealthSummary` / `Group` / `Test`, `VsanQuerySpaceUsage` /
+`VsanSpaceUsage`, `VsanClusterGetConfig` / `VsanConfigInfoEx`, `VsanClusterReconfig` / `VimVsanReconfigSpec`.
+- **Cluster page** (`/vsphere/clusters/<vc>/<cluster>`, `ClusterDetail.tsx`; cluster names link to
+  it; VCF clouds get Inventory → vCenter clusters): overview with HA, DRS and hosts.
+- **vSAN tab**: capacity (total, free, promised to thin disks); health tests by group with a
+  re-run (`fetchFromCache=false`); services (deduplication and compression, performance service,
+  guest TRIM/UNMAP, encryption shown) with an edit that runs `VsanClusterReconfig` (`modify=true`,
+  only the changed parts) and follows the vCenter task. Client `vsan.rs`, routes in
+  `vim_policy_admin.rs` (`/api/platform/vim/<vc>/clusters/<id>/vsan/{health,space,settings}`). The
+  vSAN API is called at `/vsanHealth` with the vim25 session cookie; the SOAPAction version is read
+  from `/sdk/vsanServiceVersions.xml` (falls back to the vim25 version).
+- **Image and updates tab** (vLCM, through the vCenter REST gateway rules): desired image (ESXi
+  version, vendor add-on, components), compliance (status, impact, hosts per state, warnings and
+  errors), check compliance, remediate all non-compliant hosts or one (EULA must be accepted),
+  change the ESXi version from the depot's base images (draft → base image → commit, the draft is
+  discarded on failure), remove a component, discard unfinished drafts, and turn image management
+  on for a baseline-managed cluster (confirmation that it cannot be undone). Tasks are followed at
+  `cis/tasks/<id>`. Stage, check and export are not exposed.
+- **vCenter certificates** (`/vsphere/certificates`, `VcenterCertificates.tsx`; Inventory →
+  Certificates on vCenter clouds; on VCF, SDDC Manager's certificate page stays the way to change
+  them): machine SSL certificate details with days left; renew (1–730 days), replace with a
+  VMCA-signed certificate, replace with a custom certificate and key (PEM checked in the browser;
+  the key is sent through the server only, never logged or shown); trusted root chains: view, add
+  (bundle split into PEM certificates, optional id), remove. Each change warns that vCenter
+  services restart.
+- All changes audited (gateway and vim25 audit lines). Tested against the mock vCenter. To check
+  on a real one: the vSAN SOAPAction version, the health test fields and that `VsanClusterReconfig`
+  returns a plain vim25 task; vLCM task ids in `cis/tasks`; the renew body.

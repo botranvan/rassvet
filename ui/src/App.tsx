@@ -77,6 +77,8 @@ import PlatformOverview from "@/platforms/Overview";
 import VirtualMachines from "@/platforms/vsphere/VirtualMachines";
 import VmDetail from "@/platforms/vsphere/VmDetail";
 import { HostDetail as VsHostDetail } from "@/platforms/vsphere/HostDetail";
+import { ClusterDetail as VsClusterDetail } from "@/platforms/vsphere/ClusterDetail";
+import { VcenterCertificates as VsCertificates } from "@/platforms/vsphere/VcenterCertificates";
 import CreateVm from "@/platforms/vsphere/CreateVm";
 import { Datastores as VsDatastores, Networks as VsNetworks, Templates as VsTemplates } from "@/platforms/vsphere/Resources";
 import { Clusters as VsClusters, Hosts as VsHosts, ResourcePools as VsResourcePools } from "@/platforms/vsphere/Inventory";
@@ -131,6 +133,8 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/datastores" element={<VsDatastores />} />
           <Route path="vsphere/networks" element={<VsNetworks />} />
           <Route path="vsphere/clusters" element={<VsClusters />} />
+          <Route path="vsphere/clusters/:vc/:cluster" element={<VsClusterDetail />} />
+          <Route path="vsphere/certificates" element={<VsCertificates />} />
           <Route path="vsphere/hosts" element={<VsHosts />} />
           <Route path="vsphere/hosts/:vc/:host" element={<VsHostDetail />} />
           <Route path="vsphere/resource-pools" element={<VsResourcePools />} />

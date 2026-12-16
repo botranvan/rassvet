@@ -13,6 +13,7 @@ import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { DrsRulesDialog } from "./DrsRules";
 import { DatacentersDialog, DeleteEntityDialog, NewClusterDialog } from "./HostConfig";
+import { clusterPath } from "./ClusterDetail";
 import { hostPath } from "./HostDetail";
 import { PoolAllocationDialog } from "./PoolAllocation";
 import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
@@ -46,7 +47,16 @@ export function Clusters() {
   const [renaming, setRenaming] = useState<At<Cluster> | null>(null);
   const [admin, setAdmin] = useState<"cluster" | "datacenters" | At<Cluster> | null>(null);
   const columns: Column<At<Cluster>>[] = [
-    { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
+    {
+      key: "name",
+      header: tr("Name"),
+      cell: (c) => (
+        <Link to={clusterPath(c.vc, c.cluster)} className="truncate font-medium text-cable hover:underline">
+          {c.name}
+        </Link>
+      ),
+      value: (c) => c.name,
+    },
     ...domainColumn<At<Cluster>>(list.many, label),
     { key: "ha", header: tr("vSphere HA"), width: "8rem", cell: (c) => on(c.ha_enabled), value: (c) => (c.ha_enabled ? 1 : 0) },
     { key: "drs", header: tr("DRS"), width: "7rem", cell: (c) => on(c.drs_enabled), value: (c) => (c.drs_enabled ? 1 : 0) },

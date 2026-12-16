@@ -165,11 +165,13 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Inventory", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
             item("Inventory", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
             item("Inventory", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
+            item("Inventory", "vs-certificates", "Certificates", "/vsphere/certificates", "badge-check"),
         ]].concat(),
         Platform::Vcf => [vsphere(), vec![
             item("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
             item("Inventory", "vcf-clusters", "Clusters", "/vcf/clusters", "layers"),
             item("Inventory", "vcf-hosts", "Hosts", "/vcf/hosts", "server"),
+            item("Inventory", "vs-clusters", "vCenter clusters", "/vsphere/clusters", "layers"),
             item("Inventory", "vs-hosts", "vCenter hosts", "/vsphere/hosts", "server-cog"),
             item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
             item("Inventory", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),

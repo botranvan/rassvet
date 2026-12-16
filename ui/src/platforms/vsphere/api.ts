@@ -55,6 +55,26 @@ export async function waitTask(vc: string, started: { task: string }, timeoutMs 
   return "running";
 }
 
+/** A vSphere Automation task (`cis/tasks/<id>`), started with `vmw-task=true`. */
+export interface CisTask {
+  status: "PENDING" | "RUNNING" | "BLOCKED" | "SUCCEEDED" | "FAILED" | string;
+  description?: { default_message?: string };
+  progress?: { total?: number; completed?: number; message?: { default_message?: string } };
+  error?: { messages?: { default_message?: string }[] } | null;
+}
+
+/** Follows a vSphere Automation task like [`waitTask`] does a vim25 one. */
+export async function waitCisTask(vc: string, task: string, timeoutMs = 300_000): Promise<"done" | "running"> {
+  const until = Date.now() + timeoutMs;
+  for (let wait = 1000; Date.now() < until; wait = Math.min(wait * 1.5, 5000)) {
+    const t = await vs.get<CisTask>(vc, `cis/tasks/${encodeURIComponent(task)}`);
+    if (t.status === "SUCCEEDED") return "done";
+    if (t.status === "FAILED") throw new Error(t.error?.messages?.map((m) => m.default_message).filter(Boolean).join(" ") || "The vCenter task failed.");
+    await new Promise((r) => setTimeout(r, wait));
+  }
+  return "running";
+}
+
 export interface Snapshot {
   snapshot: string;
   name: string;
