@@ -19,6 +19,7 @@ import {
   words,
 } from "./api";
 import { VcfAction, VcfStatus } from "./common";
+import { CreateEdgeClusterDialog } from "./Lifecycle";
 
 function useDomainName() {
   const d = useVcfList<Domain>("domains");
@@ -183,6 +184,7 @@ function CreatePool({ onClose }: { onClose: () => void }) {
 
 export function EdgeClusters() {
   const list = useVcfList<EdgeCluster>("edge-clusters");
+  const [creating, setCreating] = useState(false);
   const columns: Column<EdgeCluster>[] = [
     { key: "name", header: tr("Name"), cell: (e) => <span className="truncate font-medium">{e.name}</span>, value: (e) => e.name },
     { key: "nsx", header: tr("NSX Manager"), mono: true, cell: (e) => e.nsxtCluster?.vipFqdn ?? "—", value: (e) => e.nsxtCluster?.vipFqdn },
@@ -190,9 +192,19 @@ export function EdgeClusters() {
   ];
   return (
     <>
-      <PageHeader title={tr("Edge clusters")} description={tr("NSX Edge clusters: north-south routing and network services for workload domains.")} />
+      <PageHeader
+        title={tr("Edge clusters")}
+        description={tr("NSX Edge clusters: north-south routing and network services for workload domains.")}
+        actions={
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Icon name="plus" />
+            {tr("Create edge cluster")}
+          </Button>
+        }
+      />
       <ErrorNotice error={list.error} className="mb-4" />
       <DataTable rows={list.data} columns={columns} rowKey={(e) => e.id} loading={list.isPending} tableId="vcf-edge-clusters" noun={tr("edge clusters")} empty={tr("No edge clusters.")} onRefresh={() => list.refetch()} refreshing={list.isFetching} />
+      {creating && <CreateEdgeClusterDialog onClose={() => setCreating(false)} />}
     </>
   );
 }

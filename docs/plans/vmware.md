@@ -672,3 +672,32 @@ After every phase:
 - Tested against the mock vCenter. To check on a real vCenter: the question texts and choice
   keys of real questions, and the descriptors' `upgradeSupported` flags on mixed-version
   clusters.
+
+### Phase 22 — VCF workload domains, clusters and edge clusters (SDDC Manager)
+Checked against the VCF API reference 5.2.5 (`DomainCreationSpec`, `NsxTSpec`,
+`ClusterCreationSpec`, `ClusterUpdateSpec`, `ClusterExpansionSpec`, `ClusterCompactionSpec`,
+`EdgeClusterCreationSpec`, `Validation`).
+- **Validate first:** every create or change starts a validation (`POST …/validations`), polls
+  it (`GET …/validations/{id}`, plain or `PageOfValidation`) and only starts the operation
+  when it completed with `SUCCEEDED` (`FAILED_WITH_WARNINGS` counts as failed). Failed checks
+  are shown with their message and remediation (`validation.ts`).
+- **Clusters** (gateway rules, specs without passwords): `POST clusters/validations`, `POST
+  clusters` (vSAN OSA / ESA, failures to tolerate, one VDS with management / vMotion / vSAN
+  port groups and the NSX host overlay VLAN, free hosts and their NICs), `POST
+  clusters/{id}/validations` + `PATCH clusters/{id}` (add hosts, remove hosts with optional
+  force, rename), `PATCH {markForDeletion}` then `DELETE clusters/{id}`.
+- **Workload domains and edge clusters** carry appliance passwords, so they go through
+  `POST /api/platform/vcf-ops/{domains|edge-clusters}[/validations]` (`vcf_ops.rs`) and not
+  the gateway (which still refuses `POST domains`, `edge-clusters`, `…/validations`):
+  - the server drops every `*password*` / `*secret*` key the browser sent (except
+    `bgpPeerPassword`, which only the user knows) and fills in random 16-character passwords
+    (two of each: lower, upper, digit, `!@#$%^*`; starts with a letter) for the vCenter root,
+    NSX Manager admin / audit, and edge root / admin / audit accounts;
+  - they are never sent back or logged; SDDC Manager keeps them (Security → Password
+    management) for lookup or rotation; the audit line names the operation and the object.
+- **UI** (`Lifecycle.tsx`): Workload domains "Create workload domain" (vCenter, NSX VIP and three
+  managers, sizes, first cluster); Clusters "Create cluster" and row actions add / remove hosts,
+  rename, delete (type the name); Edge clusters "Create edge cluster" (size, HA mode, eBGP or
+  static, ASN, MTU, tier-0 / tier-1 names, 1–8 nodes with management, TEP and two uplinks).
+- Tested against the mock SDDC Manager. To check on a real one: the default edge cluster
+  profile without `edgeClusterProfileSpec`, `storageSize` values, and specs on VCF 9.

@@ -7,6 +7,7 @@ pub mod ext;
 pub mod rules;
 pub mod vcenter;
 pub mod vcf;
+mod vcf_ops;
 pub mod vim;
 mod vim_access;
 mod vim_templates;
@@ -28,6 +29,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/summary", get(summary))
         .route("/vcf/{*path}", axum::routing::any(vcf::gateway))
+        .nest("/vcf-ops", vcf_ops::router())
         .route("/vcenters", get(vcenter::vcenters))
         .route("/capabilities", get(capabilities::capabilities))
         .route(

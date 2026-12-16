@@ -18,7 +18,7 @@ use crate::{
 /// SDDC Manager refresh tokens last 24 hours by default: the login lasts as long.
 const REFRESH_HOURS: i64 = 24;
 
-fn err(e: Error) -> ApiError {
+pub(crate) fn err(e: Error) -> ApiError {
     match e {
         Error::Unauthorized(m) => ApiError::new(StatusCode::UNAUTHORIZED, m),
         other => api_error(other.status(), other.to_string()),
@@ -271,6 +271,12 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("nsxt-clusters/{id}"),
     Rule::get("edge-clusters"),
     Rule::get("edge-clusters/{id}"),
+    // Validation results (POSTs that start them are below, or in `vcf_ops` for specs with
+    // passwords).
+    Rule::get("domains/validations/{id}"),
+    Rule::get("clusters/validations/{id}"),
+    Rule::get("clusters/{id}/validations/{id}"),
+    Rule::get("edge-clusters/validations/{id}"),
     Rule::get("tasks"),
     Rule::get("tasks/{id}"),
     Rule::get("bundles"),
@@ -286,6 +292,14 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::patch("bundles/{id}"),
     Rule::patch("tasks/{id}"),
     Rule::delete("tasks/{id}"),
+    // Clusters: create, expand / shrink / rename / mark for deletion, delete; each with its
+    // validation. Their specs hold no passwords. Domain and edge cluster creation carry
+    // appliance passwords: see `vcf_ops`.
+    Rule::post("clusters/validations").reads_only(),
+    Rule::post("clusters"),
+    Rule::post("clusters/{id}/validations").reads_only(),
+    Rule::patch("clusters/{id}"),
+    Rule::delete("clusters/{id}"),
 ];
 
 /// `ANY /api/platform/vcf/{*path}`: forwards to the SDDC Manager's `/v1/{path}` with the
@@ -365,9 +379,17 @@ mod tests {
         }
         assert!(ok(Method::DELETE, "tasks/t-1"));
         assert!(ok(Method::POST, "hosts"));
-        // Not exposed: creating domains or clusters, changing hosts, credentials.
+        // Not exposed: creating domains here, changing hosts, credentials.
         assert!(!ok(Method::POST, "domains"));
-        assert!(!ok(Method::POST, "clusters"));
+        assert!(ok(Method::POST, "clusters"));
+        assert!(ok(Method::POST, "clusters/validations"));
+        assert!(ok(Method::GET, "clusters/c-1/validations/v-1"));
+        assert!(ok(Method::PATCH, "clusters/c-1"));
+        assert!(ok(Method::DELETE, "clusters/c-1"));
+        // Specs with passwords go through `vcf_ops`, never the plain gateway.
+        assert!(!ok(Method::POST, "domains/validations"));
+        assert!(!ok(Method::POST, "edge-clusters"));
+        assert!(!ok(Method::POST, "edge-clusters/validations"));
         assert!(!ok(Method::PATCH, "hosts/h-1"));
         assert!(!ok(Method::PATCH, "credentials"));
         assert!(!ok(Method::DELETE, "domains"));

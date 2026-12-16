@@ -6,6 +6,7 @@ import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, Pag
 import { tr } from "@/lib/i18n";
 import { type Cluster, type Domain, type Host, type NetworkPool, pct, useVcfList, vcf, words } from "./api";
 import { Usage, VcfAction, VcfStatus, mbOf, mbText } from "./common";
+import { AddHostsDialog, CreateClusterDialog, CreateDomainDialog, DeleteClusterDialog, RemoveHostsDialog, RenameClusterDialog } from "./Lifecycle";
 
 /** id → name lookups for references (`{"id": …}`) in other lists. */
 function useNames() {
@@ -24,6 +25,7 @@ export function Domains() {
   const domains = useVcfList<Domain>("domains");
   const [viewing, setViewing] = useState<Domain | null>(null);
   const [deleting, setDeleting] = useState<Domain | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const columns: Column<Domain>[] = [
     {
@@ -49,6 +51,12 @@ export function Domains() {
       <PageHeader
         title={tr("Workload domains")}
         description={tr("The management domain runs the SDDC Manager, its vCenter Server and NSX; VI workload domains run your workloads, each with its own vCenter Server.")}
+        actions={
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Icon name="plus" />
+            {tr("Create workload domain")}
+          </Button>
+        }
       />
       <ErrorNotice error={domains.error} className="mb-4" />
       <DataTable
@@ -70,6 +78,7 @@ export function Domains() {
       />
       {viewing && <DomainDialog domain={viewing} onClose={() => setViewing(null)} />}
       {deleting && <DeleteDomain domain={deleting} onClose={() => setDeleting(null)} />}
+      {creating && <CreateDomainDialog onClose={() => setCreating(false)} />}
     </>
   );
 }
@@ -133,9 +142,12 @@ function DeleteDomain({ domain, onClose }: { domain: Domain; onClose: () => void
 
 // ------------------------------------------------------------------ Clusters
 
+type ClusterOp = { kind: "add" | "remove" | "rename" | "delete"; c: Cluster } | { kind: "create" };
+
 export function Clusters() {
   const clusters = useVcfList<Cluster>("clusters");
   const names = useNames();
+  const [op, setOp] = useState<ClusterOp | null>(null);
   const columns: Column<Cluster>[] = [
     { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
     { key: "domain", header: tr("Workload domain"), cell: (c) => names.domain(c.domain?.id), value: (c) => names.domain(c.domain?.id) },
@@ -152,7 +164,16 @@ export function Clusters() {
   ];
   return (
     <>
-      <PageHeader title={tr("Clusters")} description={tr("vSphere clusters of every workload domain, with the hosts and the primary datastore each one has.")} />
+      <PageHeader
+        title={tr("Clusters")}
+        description={tr("vSphere clusters of every workload domain, with the hosts and the primary datastore each one has.")}
+        actions={
+          <Button variant="primary" onClick={() => setOp({ kind: "create" })}>
+            <Icon name="plus" />
+            {tr("Create cluster")}
+          </Button>
+        }
+      />
       <ErrorNotice error={clusters.error} className="mb-4" />
       <DataTable
         rows={clusters.data}
@@ -165,7 +186,19 @@ export function Clusters() {
         empty={tr("No clusters.")}
         onRefresh={() => clusters.refetch()}
         refreshing={clusters.isFetching}
+        rowActions={(c) => [
+          { label: tr("Add hosts"), icon: "plus", onSelect: () => setOp({ kind: "add", c }) },
+          { label: tr("Remove hosts"), icon: "minus", onSelect: () => setOp({ kind: "remove", c }) },
+          { label: tr("Rename"), icon: "pencil", onSelect: () => setOp({ kind: "rename", c }) },
+          "-",
+          { label: tr("Delete cluster"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", c }) },
+        ]}
       />
+      {op?.kind === "create" && <CreateClusterDialog onClose={() => setOp(null)} />}
+      {op?.kind === "add" && <AddHostsDialog cluster={op.c} onClose={() => setOp(null)} />}
+      {op?.kind === "remove" && <RemoveHostsDialog cluster={op.c} onClose={() => setOp(null)} />}
+      {op?.kind === "rename" && <RenameClusterDialog cluster={op.c} onClose={() => setOp(null)} />}
+      {op?.kind === "delete" && <DeleteClusterDialog cluster={op.c} onClose={() => setOp(null)} />}
     </>
   );
 }
