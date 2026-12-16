@@ -27,6 +27,8 @@
 //! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/settings` `{ha_enabled, drs_enabled, drs_behavior}`
 //! * `POST   /api/platform/vim/{vc}/hosts/{host}/power` `{action: "reboot" | "shutdown"}`
 //! * `GET    /api/platform/vim/{vc}/datastores/{datastore}/files?path=`
+//! * `DELETE /api/platform/vim/{vc}/datastores/{datastore}/files?path=` (a file or a folder)
+//! * `POST   /api/platform/vim/{vc}/datastores/{datastore}/folders` `{path}`
 //! * `GET    /api/platform/vim/{vc}/clusters/{cluster}/rules` (DRS rules)
 //! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/rules` `{name, kind, enabled, vms}`
 //! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/rules/{key}` (same body: edit)
@@ -51,14 +53,18 @@
 //!   (an `.ova` or `.iso` vCenter downloads itself; answers `{item, session}`)
 //! * `GET    /api/platform/vim/{vc}/library/imports/{session}`
 //! * `DELETE /api/platform/vim/{vc}/library/imports/{session}` (cancel)
+//! * `PUT    /api/platform/vim/{vc}/library/uploads?library=&name=&file=&description=`
+//!   (the file is the body, streamed on to vCenter; Content-Length is required; answers
+//!   `{item, session}`, followed like an import)
 //!
 //! Changes answer `{task}`; the page follows it with the tasks route.
 
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
-    http::{Method, StatusCode},
-    routing::{get, post},
+    body::Body,
+    extract::{DefaultBodyLimit, Path, Query, State},
+    http::{HeaderMap, Method, StatusCode, header},
+    routing::{get, post, put},
 };
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
@@ -114,7 +120,14 @@ pub fn router() -> Router<AppState> {
             get(cluster_settings).post(set_cluster_settings),
         )
         .route("/{vc}/hosts/{host}/power", post(host_power))
-        .route("/{vc}/datastores/{datastore}/files", get(browse))
+        .route(
+            "/{vc}/datastores/{datastore}/files",
+            get(browse).delete(delete_datastore_file),
+        )
+        .route(
+            "/{vc}/datastores/{datastore}/folders",
+            post(make_datastore_folder),
+        )
         .route(
             "/{vc}/clusters/{cluster}/rules",
             get(drs_rules).post(add_drs_rule),
@@ -149,6 +162,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/{vc}/library/imports", post(start_import))
         .route(
+            "/{vc}/library/uploads",
+            put(upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
             "/{vc}/library/imports/{session}",
             get(import_status).delete(cancel_import),
         )
@@ -181,7 +198,8 @@ fn name_ok(s: &str) -> bool {
     (1..=80).contains(&n) && !s.chars().any(char::is_control)
 }
 
-/// Runs `op` with vCenter `vc`'s client and session; audits it when `change` names it.
+/// Runs `op` with vCenter `vc`'s client and session; audits it when `change` names it, as
+/// `202 Accepted` on success (a started task). Use [`with_status`] for other answers.
 async fn with<T, F>(
     st: &AppState,
     sid: Sid,
@@ -193,13 +211,29 @@ async fn with<T, F>(
 where
     F: AsyncFnOnce(Vsphere, Session) -> Result<T, rassvet_vsphere_client::Error>,
 {
+    with_status(st, sid, sel, vc, change, StatusCode::ACCEPTED, op).await
+}
+
+/// [`with`], auditing a success as `ok`: the status the route answers.
+async fn with_status<T, F>(
+    st: &AppState,
+    sid: Sid,
+    sel: Sel,
+    vc: &str,
+    change: Option<(Method, String)>,
+    ok: StatusCode,
+    op: F,
+) -> Result<T, ApiError>
+where
+    F: AsyncFnOnce(Vsphere, Session) -> Result<T, rassvet_vsphere_client::Error>,
+{
     let (sid, cloud_id, cloud, login) = resolve(st, sid, sel).await?;
     let (client, session) = vcenter::target(&cloud, &login, vc)?;
     let result = op(client, session).await.map_err(map);
     if let Some((method, what)) = change {
         let shown = format!("vCenter {vc} vim25 {what}");
         let r = match &result {
-            Ok(_) => Ok((StatusCode::ACCEPTED, ())),
+            Ok(_) => Ok((ok, ())),
             Err(e) => Err(ApiError::new(e.status, e.message.clone())),
         };
         audit(&cloud_id, login.user_name(), &method, &shown, &r);
@@ -427,12 +461,13 @@ async fn acknowledge(
         return Err(bad("invalid entity type"));
     }
     let what = format!("AcknowledgeAlarm {} on {}", b.alarm, b.entity);
-    with(
+    with_status(
         &st,
         sid,
         sel,
         &vc,
         Some((Method::POST, what)),
+        StatusCode::NO_CONTENT,
         async |c, s| {
             c.acknowledge_alarm(&s, &b.alarm, &b.entity_type, &b.entity)
                 .await
@@ -572,12 +607,13 @@ async fn create_folder(
         ));
     }
     let what = format!("CreateFolder in {}", b.parent);
-    let folder = with(
+    let folder = with_status(
         &st,
         sid,
         sel,
         &vc,
         Some((Method::POST, what)),
+        StatusCode::CREATED,
         async |c, s| c.create_folder(&s, &b.parent, b.name.trim()).await,
     )
     .await?;
@@ -797,6 +833,137 @@ async fn browse(
     .map(Json)
 }
 
+async fn delete_datastore_file(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, datastore)): Path<(String, String)>,
+    Query(q): Query<BrowseQuery>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    let path = q.path.trim_matches('/');
+    if path.is_empty() || !rassvet_vsphere_client::vim::datastore_path_ok(path) {
+        return Err(bad(
+            "give the path of a file or folder (not the datastore's root)",
+        ));
+    }
+    if !rassvet_vsphere_client::vim::moref_ok(&datastore) {
+        return Err(bad("invalid datastore"));
+    }
+    let what = format!("datastore {datastore} delete {path}");
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::DELETE, what)),
+        async |c, s| c.delete_datastore_file(&s, &datastore, path).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+#[derive(Deserialize)]
+pub struct NewDatastoreFolder {
+    pub path: String,
+}
+
+async fn make_datastore_folder(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, datastore)): Path<(String, String)>,
+    Json(b): Json<NewDatastoreFolder>,
+) -> Result<StatusCode, ApiError> {
+    let path = b.path.trim_matches('/');
+    if path.is_empty() || !rassvet_vsphere_client::vim::datastore_path_ok(path) {
+        return Err(bad("invalid folder path"));
+    }
+    if !rassvet_vsphere_client::vim::moref_ok(&datastore) {
+        return Err(bad("invalid datastore"));
+    }
+    let what = format!("datastore {datastore} new folder {path}");
+    with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        StatusCode::CREATED,
+        async |c, s| c.make_datastore_folder(&s, &datastore, path).await,
+    )
+    .await?;
+    Ok(StatusCode::CREATED)
+}
+
+#[derive(Deserialize)]
+pub struct UploadQuery {
+    pub library: String,
+    pub name: String,
+    pub file: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+/// Streams the request body into a new library item: the browser never talks to vCenter.
+async fn upload(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+    Query(q): Query<UploadQuery>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<(StatusCode, Json<library::ImportStarted>), ApiError> {
+    if !name_ok(&q.name) || q.description.len() > 1024 {
+        return Err(bad(
+            "the name must be 1 to 80 characters and the description at most 1024",
+        ));
+    }
+    library::check_file_name(&q.file).map_err(map)?;
+    let size = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+        .ok_or_else(|| ApiError::new(StatusCode::LENGTH_REQUIRED, "Content-Length is required"))?;
+    if size == 0 || size > library::MAX_UPLOAD {
+        return Err(ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "the file is empty or larger than 64 GiB",
+        ));
+    }
+    if !library::id_ok(&q.library) {
+        return Err(bad("invalid library id"));
+    }
+    let what = format!(
+        "library upload into {} name={} file={} size={size}",
+        q.library,
+        q.name.trim(),
+        q.file
+    );
+    let stream = reqwest::Body::wrap_stream(body.into_data_stream());
+    let started = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::PUT, what)),
+        async |c, s| {
+            c.upload(
+                &s,
+                &q.library,
+                q.name.trim(),
+                &q.description,
+                &q.file,
+                size,
+                stream,
+            )
+            .await
+        },
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(started)))
+}
+
 #[derive(Deserialize)]
 pub struct NewImport {
     pub library: String,
@@ -834,6 +1001,9 @@ async fn start_import(
         ));
     }
     library::check_url(&b.url).map_err(map)?;
+    if !library::id_ok(&b.library) {
+        return Err(bad("invalid library id"));
+    }
     let what = format!(
         "library import into {} name={} from {}",
         b.library,
@@ -875,12 +1045,13 @@ async fn cancel_import(
     Path((vc, session)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let what = format!("library import cancel {session}");
-    with(
+    with_status(
         &st,
         sid,
         sel,
         &vc,
         Some((Method::DELETE, what)),
+        StatusCode::NO_CONTENT,
         async |c, s| c.cancel_import(&s, &session).await,
     )
     .await?;
@@ -1323,12 +1494,13 @@ async fn host_service(
             ));
         }
     };
-    with(
+    with_status(
         &st,
         sid,
         sel,
         &vc,
         Some((Method::POST, what)),
+        StatusCode::NO_CONTENT,
         async |c, s| match (&b.action, &b.policy) {
             (Some(a), _) => c.host_service_action(&s, &host, &key, a).await,
             (_, Some(p)) => c.host_service_policy(&s, &host, &key, p).await,

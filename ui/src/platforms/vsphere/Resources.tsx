@@ -24,7 +24,7 @@ export function Templates() {
   const navigate = useNavigate();
   const label = useLabel(list.vcenters);
   const [creating, setCreating] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState<"url" | "file" | null>(null);
   const imports = useImports();
   const [deleting, setDeleting] = useState<At<LibraryItem> | null>(null);
   const columns: Column<At<LibraryItem>>[] = [
@@ -42,8 +42,12 @@ export function Templates() {
         description={tr("VM templates, OVF templates and ISO images of the vCenter content libraries: the images new virtual machines start from. Save a virtual machine as a template from its menu.")}
         actions={
           <>
-            <Button onClick={() => setImporting(true)}>
+            <Button onClick={() => setImporting("file")}>
               <Icon name="upload" />
+              {tr("Upload file")}
+            </Button>
+            <Button onClick={() => setImporting("url")}>
+              <Icon name="link" />
               {tr("Import from URL")}
             </Button>
             <Button onClick={() => setCreating(true)}>
@@ -55,7 +59,7 @@ export function Templates() {
       />
       <ErrorNotice error={list.error} className="mb-4" />
       <ImportsCard imports={imports} />
-      {importing && <ImportDialog onClose={() => setImporting(false)} onStarted={imports.add} defaultVc={list.rows?.[0]?.vc} />}
+      {importing && <ImportDialog mode={importing} onClose={() => setImporting(null)} onStarted={imports.add} defaultVc={list.rows?.[0]?.vc} />}
       <DataTable
         rows={list.rows}
         columns={columns}

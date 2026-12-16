@@ -499,3 +499,34 @@ After every phase:
   group a rule uses can't be deleted).
 - Tested against the mock vCenter. To check on a real vCenter: service start / stop faults
   (e.g. lockdown mode), a group edit on a cluster with many hosts, VM-host rule compliance.
+
+### Phase 16 — library upload from this computer, datastore folders and deletes (REST, vim25)
+- **Client:**
+  - `library.rs`: `upload` creates the item, opens an update session, adds the file with
+    `source_type: PUSH` and its size, streams the body to the session's `upload_endpoint.uri`
+    with the session header (6 h timeout), then completes the session. The upload URI must
+    have vCenter's own scheme, host and port (`upload_uri_ok`), so a crafted answer can't
+    send the session or the file elsewhere. On failure the session is cancelled and the item
+    deleted. File names checked (`check_file_name`: `.ova` or `.iso`, no separators); at
+    most 64 GiB (`MAX_UPLOAD`).
+  - `vim.rs`: `FileManager.MakeDirectory` (parents created) and
+    `FileManager.DeleteDatastoreFile_Task`; the datastore's datacenter found by walking up
+    its folders. `fileManager` now read from `ServiceContent` at sign-in (falls back to
+    `FileManager` for older sessions).
+  - `soap.rs`: well-known vim25 faults answer a matching status instead of 500
+    (`FileAlreadyExists`, `DuplicateName`, `ConcurrentAccess`, `ResourceInUse` → 409;
+    `FileNotFound`, `ManagedObjectNotFound` → 404; `InvalidArgument`,
+    `InvalidDatastorePath`, `InvalidName` → 400; `NoPermission` → 403).
+- **Server** (`platform/vim.rs`): `PUT library/uploads?library=&name=&file=&description=`
+  (the body streamed on, `DefaultBodyLimit` off for this route only, Content-Length
+  required, 411 / 413 otherwise), `POST datastores/{ds}/folders` `{path}` (201),
+  `DELETE datastores/{ds}/files?path=` (task; the root refused). Ids and paths are checked
+  before they reach the audit line. The audit now records the status the route answers
+  (`with_status`): service changes 204, folder creation 201 (Phase 15 logged 202).
+- **UI:** Templates page "Upload file" (progress bar, cancel aborts the upload; the item then
+  shows "Checking" in the Imports card until vCenter is done). Datastore browser: "New
+  folder" and a delete button per row (a folder needs its name typed to confirm).
+- Tested against the mock vCenter. To check on a real vCenter: a multi-GiB upload through a
+  reverse proxy (its own body size and timeout limits apply), the upload endpoint host when
+  vCenter is reached by IP or an alias (the URI host must match the configured URL), and
+  deleting a disk of a registered powered-off VM (vCenter allows it).

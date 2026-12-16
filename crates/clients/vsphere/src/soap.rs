@@ -66,11 +66,28 @@ pub(crate) async fn call_v(
             Error::Unauthorized(fault)
         } else {
             Error::Api {
-                status,
+                status: fault_status(&text).unwrap_or(status),
                 message: fault,
             }
         },
     )
+}
+
+/// The HTTP status a well-known vim25 fault stands for (vCenter answers every fault as
+/// 500): the fault type is the `xsi:type` of the element in `<detail>`.
+fn fault_status(text: &str) -> Option<StatusCode> {
+    let detail = &text[text.find("<detail")?..];
+    let start = detail.find("xsi:type=\"")? + 10;
+    let ty = &detail[start..start + detail[start..].find('"')?];
+    let ty = ty.rsplit(':').next().unwrap_or(ty);
+    Some(match ty {
+        "FileAlreadyExists" | "DuplicateName" | "AlreadyExists" | "ConcurrentAccess"
+        | "ResourceInUse" => StatusCode::CONFLICT,
+        "FileNotFound" | "ManagedObjectNotFound" | "NotFound" => StatusCode::NOT_FOUND,
+        "InvalidArgument" | "InvalidDatastorePath" | "InvalidName" => StatusCode::BAD_REQUEST,
+        "NoPermission" => StatusCode::FORBIDDEN,
+        _ => return None,
+    })
 }
 
 /// The ServiceContent fields Rassvet uses.
@@ -83,6 +100,7 @@ pub(crate) struct ServiceContent {
     pub task_manager: Option<String>,
     pub event_manager: Option<String>,
     pub perf_manager: Option<String>,
+    pub file_manager: Option<String>,
 }
 
 pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Result<ServiceContent> {
@@ -115,6 +133,7 @@ pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Resul
         task_manager: text_of(&xml, "taskManager"),
         event_manager: text_of(&xml, "eventManager"),
         perf_manager: text_of(&xml, "perfManager"),
+        file_manager: text_of(&xml, "fileManager"),
     })
 }
 
@@ -210,6 +229,29 @@ fn unescape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn maps_known_faults() {
+        let f = |ty: &str| {
+            format!(
+                r#"<soapenv:Fault><faultstring>x</faultstring><detail><{ty}Fault xmlns="urn:vim25" xsi:type="{ty}"><file>[ds] a</file></{ty}Fault></detail></soapenv:Fault>"#
+            )
+        };
+        assert_eq!(
+            fault_status(&f("FileAlreadyExists")),
+            Some(StatusCode::CONFLICT)
+        );
+        assert_eq!(
+            fault_status(&f("FileNotFound")),
+            Some(StatusCode::NOT_FOUND)
+        );
+        assert_eq!(
+            fault_status(&f("NoPermission")),
+            Some(StatusCode::FORBIDDEN)
+        );
+        assert_eq!(fault_status(&f("SystemError")), None);
+        assert_eq!(fault_status("<faultstring>x</faultstring>"), None);
+    }
 
     #[test]
     fn reads_tags_and_cookies() {

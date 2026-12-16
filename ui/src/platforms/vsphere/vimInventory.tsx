@@ -1,12 +1,13 @@
 /**
- * Inventory dialogs through vim25 (`/api/platform/vim/<vc>/...`): the datastore browser,
+ * Inventory dialogs through vim25 (`/api/platform/vim/<vc>/...`): the datastore browser
+ * (with new folder and delete),
  * cluster HA / DRS settings, and a host's performance.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { Picker } from "@/components/Picker";
-import { Button, ErrorNotice, Field, Icon, Switch } from "@/components/ui";
+import { Button, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
@@ -17,6 +18,9 @@ const enc = encodeURIComponent;
 
 type DsFile = { name: string; kind: string; size: number | null; modified: string | null };
 type Listing = { datastore_name: string; path: string; files: DsFile[] };
+
+/** A new folder's name: no slashes, brackets, backslashes or control characters, not `.`/`..`. */
+const folderNameOk = (n: string) => n.trim().length > 0 && n.trim().length <= 200 && !/[\/\\[\]\x00-\x1f]/.test(n) && n.trim() !== "." && n.trim() !== "..";
 
 const KIND: Record<string, { icon: string; label: string }> = {
   folder: { icon: "folder", label: "Folder" },
@@ -33,6 +37,7 @@ const KIND: Record<string, { icon: string; label: string }> = {
 
 export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string; datastore: string; name: string; onClose: () => void }) {
   const [path, setPath] = useState("");
+  const [sub, setSub] = useState<{ kind: "folder" } | { kind: "delete"; file: DsFile } | null>(null);
   const q = useQuery({
     queryKey: ["vsphere", vc, "vim:files", datastore, path],
     queryFn: () => vim.get<Listing>(vc, `datastores/${enc(datastore)}/files?path=${enc(path)}`),
@@ -40,67 +45,142 @@ export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string;
   });
   const parts = path ? path.split("/") : [];
   return (
-    <Dialog
-      open
+    <>
+      <Dialog
+        open={!sub}
+        onClose={() => !sub && onClose()}
+        size="xl"
+        title={tr("Browse {name}", { name })}
+        description={tr("The datastore's folders and files, as vCenter reports them. Create folders, or delete files and folders you no longer need.")}
+        footer={
+          <>
+            <Button onClick={() => setSub({ kind: "folder" })} disabled={!q.data}>
+              <Icon name="folder-plus" />
+              {tr("New folder")}
+            </Button>
+            <Button onClick={onClose}>{tr("Close")}</Button>
+          </>
+        }
+      >
+        <nav aria-label={tr("Path")} className="flex flex-wrap items-center gap-1 text-sm">
+          <button type="button" className="rounded px-1.5 py-0.5 font-mono text-cable hover:bg-ink/5" onClick={() => setPath("")}>
+            [{name}]
+          </button>
+          {parts.map((p, i) => (
+            <span key={i} className="flex items-center gap-1">
+              <span className="text-muted">/</span>
+              <button type="button" className="rounded px-1.5 py-0.5 text-cable hover:bg-ink/5" onClick={() => setPath(parts.slice(0, i + 1).join("/"))}>
+                {p}
+              </button>
+            </span>
+          ))}
+        </nav>
+        <ErrorNotice error={q.error} />
+        {q.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
+        {q.data && q.data.files.length === 0 && <p className="text-sm text-muted">{tr("This folder is empty.")}</p>}
+        {q.data && q.data.files.length > 0 && (
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted">
+              <tr className="border-b border-line">
+                <th className="py-2 pr-3 font-medium">{tr("Name")}</th>
+                <th className="hidden py-2 pr-3 font-medium sm:table-cell">{tr("Type")}</th>
+                <th className="py-2 pr-3 text-right font-medium">{tr("Size")}</th>
+                <th className="hidden py-2 font-medium md:table-cell">{tr("Modified")}</th>
+                <th className="w-10 py-2">
+                  <span className="sr-only">{tr("Actions")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {q.data.files.map((f) => {
+                const k = KIND[f.kind] ?? KIND.file;
+                return (
+                  <tr key={f.name}>
+                    <td className="py-1.5 pr-3">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Icon name={k.icon} className="size-4 shrink-0 text-muted" />
+                        {f.kind === "folder" ? (
+                          <button type="button" className="truncate text-left text-cable hover:underline" onClick={() => setPath(path ? `${path}/${f.name}` : f.name)}>
+                            {f.name}
+                          </button>
+                        ) : (
+                          <span className="truncate">{f.name}</span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="hidden py-1.5 pr-3 text-muted sm:table-cell">{tr(k.label)}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">{f.kind === "folder" ? "—" : bytes(f.size ?? undefined)}</td>
+                    <td className="hidden py-1.5 text-muted md:table-cell">{fmtDate(f.modified)}</td>
+                    <td className="py-1.5 text-right">
+                      <button
+                        type="button"
+                        aria-label={tr("Delete {name}", { name: f.name })}
+                        title={tr("Delete")}
+                        className="rounded-md p-1 text-muted hover:bg-ink/5 hover:text-led-red"
+                        onClick={() => setSub({ kind: "delete", file: f })}
+                      >
+                        <Icon name="trash" className="size-4" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </Dialog>
+      {sub?.kind === "folder" && <NewFolderDialog vc={vc} datastore={datastore} name={name} path={path} onClose={() => setSub(null)} />}
+      {sub?.kind === "delete" && <DeleteFileDialog vc={vc} datastore={datastore} name={name} path={path ? `${path}/${sub.file.name}` : sub.file.name} file={sub.file} onClose={() => setSub(null)} />}
+    </>
+  );
+}
+
+function NewFolderDialog({ vc, datastore, name, path, onClose }: { vc: string; datastore: string; name: string; path: string; onClose: () => void }) {
+  const [folder, setFolder] = useState("");
+  const ok = folderNameOk(folder);
+  return (
+    <PlatformAction
+      scope="vsphere"
       onClose={onClose}
-      size="xl"
-      title={tr("Browse {name}", { name })}
-      description={tr("Read-only listing of the datastore's folders and files, as vCenter reports them.")}
-      footer={<Button onClick={onClose}>{tr("Close")}</Button>}
+      title={tr("New folder")}
+      description={tr("In [{name}] {path}", { name, path: path || "/" })}
+      submitLabel={tr("Create")}
+      canSubmit={ok}
+      done={tr("Folder {name} created", { name: folder.trim() })}
+      run={() => vim.post(vc, `datastores/${enc(datastore)}/folders`, { path: path ? `${path}/${folder.trim()}` : folder.trim() })}
     >
-      <nav aria-label={tr("Path")} className="flex flex-wrap items-center gap-1 text-sm">
-        <button type="button" className="rounded px-1.5 py-0.5 font-mono text-cable hover:bg-ink/5" onClick={() => setPath("")}>
-          [{name}]
-        </button>
-        {parts.map((p, i) => (
-          <span key={i} className="flex items-center gap-1">
-            <span className="text-muted">/</span>
-            <button type="button" className="rounded px-1.5 py-0.5 text-cable hover:bg-ink/5" onClick={() => setPath(parts.slice(0, i + 1).join("/"))}>
-              {p}
-            </button>
-          </span>
-        ))}
-      </nav>
-      <ErrorNotice error={q.error} />
-      {q.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
-      {q.data && q.data.files.length === 0 && <p className="text-sm text-muted">{tr("This folder is empty.")}</p>}
-      {q.data && q.data.files.length > 0 && (
-        <table className="w-full text-sm">
-          <thead className="text-left text-muted">
-            <tr className="border-b border-line">
-              <th className="py-2 pr-3 font-medium">{tr("Name")}</th>
-              <th className="hidden py-2 pr-3 font-medium sm:table-cell">{tr("Type")}</th>
-              <th className="py-2 pr-3 text-right font-medium">{tr("Size")}</th>
-              <th className="hidden py-2 font-medium md:table-cell">{tr("Modified")}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {q.data.files.map((f) => {
-              const k = KIND[f.kind] ?? KIND.file;
-              return (
-                <tr key={f.name}>
-                  <td className="py-1.5 pr-3">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Icon name={k.icon} className="size-4 shrink-0 text-muted" />
-                      {f.kind === "folder" ? (
-                        <button type="button" className="truncate text-left text-cable hover:underline" onClick={() => setPath(path ? `${path}/${f.name}` : f.name)}>
-                          {f.name}
-                        </button>
-                      ) : (
-                        <span className="truncate">{f.name}</span>
-                      )}
-                    </span>
-                  </td>
-                  <td className="hidden py-1.5 pr-3 text-muted sm:table-cell">{tr(k.label)}</td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums">{f.kind === "folder" ? "—" : bytes(f.size ?? undefined)}</td>
-                  <td className="hidden py-1.5 text-muted md:table-cell">{fmtDate(f.modified)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </Dialog>
+      <Field label={tr("Name")} hint={folder && !ok ? tr("Up to 200 characters, without / \\ [ ] or control characters.") : undefined}>
+        {(id) => <Input id={id} value={folder} onChange={(e) => setFolder(e.target.value)} maxLength={200} autoFocus />}
+      </Field>
+    </PlatformAction>
+  );
+}
+
+function DeleteFileDialog({ vc, datastore, name, path, file, onClose }: { vc: string; datastore: string; name: string; path: string; file: DsFile; onClose: () => void }) {
+  const folder = file.kind === "folder";
+  const [typed, setTyped] = useState("");
+  return (
+    <PlatformAction
+      scope="vsphere"
+      danger
+      onClose={onClose}
+      title={folder ? tr("Delete folder {name}?", { name: file.name }) : tr("Delete {name}?", { name: file.name })}
+      submitLabel={tr("Delete")}
+      canSubmit={!folder || typed === file.name}
+      done={(r: "done" | "running") => (r === "done" ? tr("{name} deleted", { name: file.name }) : tr("Still running in vCenter: {what}", { what: tr("{name} deleted", { name: file.name }) }))}
+      run={async () => waitTask(vc, await vim.del<{ task: string }>(vc, `datastores/${enc(datastore)}/files?path=${enc(path)}`), 120_000)}
+    >
+      <div className="space-y-3 text-sm">
+        <p className="font-mono text-xs break-all">
+          [{name}] {path}
+        </p>
+        <p>
+          {folder ? tr("The folder and everything in it are deleted from the datastore. This can't be undone.") : tr("The file is deleted from the datastore. This can't be undone.")}{" "}
+          {tr("vCenter refuses files a running virtual machine holds open, but a disk of a powered-off or unregistered VM is deleted.")}
+        </p>
+        {folder && <Field label={tr("Type the folder name to confirm")}>{(id) => <Input id={id} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />}</Field>}
+      </div>
+    </PlatformAction>
   );
 }
 

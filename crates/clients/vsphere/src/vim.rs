@@ -948,6 +948,101 @@ impl Vsphere {
         })
     }
 
+    /// The datastore's name and the datacenter it is in (FileManager calls need both).
+    async fn datastore_place(&self, s: &Session, datastore: &str) -> Result<(String, String)> {
+        check("datastore", datastore)?;
+        let objs = [("Datastore".to_owned(), datastore.to_owned())];
+        let got = self
+            .properties_many(s, &objs, &[("Datastore", &["name", "parent"])])
+            .await?;
+        let o = got.first().ok_or_else(|| Error::Api {
+            status: StatusCode::NOT_FOUND,
+            message: format!("datastore {datastore} not found"),
+        })?;
+        let name = o.get("name").map(Element::text).unwrap_or_default();
+        let mut cur = o.get("parent").cloned();
+        // Datastore folders nest; a datacenter is a few levels up at most.
+        for _ in 0..16 {
+            let Some(p) = cur else { break };
+            let (ty, id) = (p.attr("type").unwrap_or_default().to_owned(), p.text());
+            if !moref_ok(&id) {
+                break;
+            }
+            if ty == "Datacenter" {
+                return Ok((name, id));
+            }
+            if ty != "Folder" {
+                break;
+            }
+            cur = self.property(s, "Folder", &id, "parent").await?;
+        }
+        Err(Error::InvalidResponse(format!(
+            "no datacenter found for datastore {datastore}"
+        )))
+    }
+
+    fn file_manager(&self, s: &Session) -> Result<String> {
+        let v = self.vim(s)?;
+        Ok(v.file_manager
+            .clone()
+            .unwrap_or_else(|| "FileManager".into()))
+    }
+
+    /// `FileManager.MakeDirectory`: creates folder `path` (relative to the datastore's root;
+    /// missing parents too).
+    pub async fn make_datastore_folder(
+        &self,
+        s: &Session,
+        datastore: &str,
+        path: &str,
+    ) -> Result<()> {
+        let path = path.trim_matches('/');
+        if path.is_empty() || !datastore_path_ok(path) || path.chars().count() > 255 {
+            return Err(bad("invalid folder path"));
+        }
+        let (name, dc) = self.datastore_place(s, datastore).await?;
+        let fm = self.file_manager(s)?;
+        self.vim_call(
+            s,
+            &format!(
+                r#"<urn:MakeDirectory><urn:_this type="FileManager">{}</urn:_this><urn:name>{}</urn:name><urn:datacenter type="Datacenter">{}</urn:datacenter><urn:createParentDirectories>true</urn:createParentDirectories></urn:MakeDirectory>"#,
+                escape(&fm),
+                escape(&format!("[{name}] {path}")),
+                escape(&dc)
+            ),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// `FileManager.DeleteDatastoreFile_Task`: deletes file or folder `path` (a folder with
+    /// everything in it). The datastore's root can't be deleted.
+    pub async fn delete_datastore_file(
+        &self,
+        s: &Session,
+        datastore: &str,
+        path: &str,
+    ) -> Result<String> {
+        let path = path.trim_matches('/');
+        if path.is_empty() || !datastore_path_ok(path) {
+            return Err(bad("invalid path"));
+        }
+        let (name, dc) = self.datastore_place(s, datastore).await?;
+        let fm = self.file_manager(s)?;
+        self.task_call(
+            s,
+            "DeleteDatastoreFile_Task",
+            "FileManager",
+            &fm,
+            &format!(
+                r#"<urn:name>{}</urn:name><urn:datacenter type="Datacenter">{}</urn:datacenter>"#,
+                escape(&format!("[{name}] {path}")),
+                escape(&dc)
+            ),
+        )
+        .await
+    }
+
     /// Waits (at most about 30 s) for a short task and answers its `info.result`.
     async fn task_result(&self, s: &Session, task: &str) -> Result<Option<Element>> {
         let mut wait = 200;
