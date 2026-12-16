@@ -17,6 +17,8 @@ pub mod drs_groups;
 pub mod dvs;
 pub mod error;
 pub mod host;
+pub mod host_network;
+pub mod host_storage;
 pub mod library;
 pub mod permissions;
 pub mod scheduled_tasks;

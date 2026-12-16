@@ -12,6 +12,7 @@ import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { DrsRulesDialog } from "./DrsRules";
+import { DatacentersDialog, DeleteEntityDialog, NewClusterDialog } from "./HostConfig";
 import { hostPath } from "./HostDetail";
 import { PoolAllocationDialog } from "./PoolAllocation";
 import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
@@ -43,6 +44,7 @@ export function Clusters() {
   const [editing, setEditing] = useState<At<Cluster> | null>(null);
   const [perm, setPerm] = useState<PermissionTarget | null>(null);
   const [renaming, setRenaming] = useState<At<Cluster> | null>(null);
+  const [admin, setAdmin] = useState<"cluster" | "datacenters" | At<Cluster> | null>(null);
   const columns: Column<At<Cluster>>[] = [
     { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
     ...domainColumn<At<Cluster>>(list.many, label),
@@ -52,7 +54,19 @@ export function Clusters() {
   ];
   return (
     <>
-      <PageHeader title={tr("Clusters")} description={tr("vSphere clusters of the vCenter Servers, with their high availability and load balancing settings.")} />
+      <PageHeader
+        title={tr("Clusters")}
+        description={tr("vSphere clusters of the vCenter Servers, with their high availability and load balancing settings.")}
+        actions={
+          <>
+            <Button onClick={() => setAdmin("datacenters")}>{tr("Datacenters")}</Button>
+            <Button variant="primary" onClick={() => setAdmin("cluster")}>
+              <Icon name="plus" />
+              {tr("New cluster")}
+            </Button>
+          </>
+        }
+      />
       <ErrorNotice error={list.error} className="mb-4" />
       <DataTable
         rows={list.rows}
@@ -65,8 +79,11 @@ export function Clusters() {
         empty={tr("No clusters.")}
         onRefresh={list.refetch}
         refreshing={list.fetching}
-        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }, { label: tr("DRS rules"), icon: "layers", onSelect: () => setRules(c) }, { label: tr("Rename"), icon: "pencil", onSelect: () => setRenaming(c) }, "-", { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: c.vc, type: "ClusterComputeResource", id: c.cluster, name: c.name }) }]}
+        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }, { label: tr("DRS rules"), icon: "layers", onSelect: () => setRules(c) }, { label: tr("Rename"), icon: "pencil", onSelect: () => setRenaming(c) }, "-", { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: c.vc, type: "ClusterComputeResource", id: c.cluster, name: c.name }) }, { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setAdmin(c) }]}
       />
+      {admin === "cluster" && <NewClusterDialog onClose={() => setAdmin(null)} />}
+      {admin === "datacenters" && <DatacentersDialog onClose={() => setAdmin(null)} />}
+      {admin && typeof admin === "object" && <DeleteEntityDialog vc={admin.vc} kind="cluster" id={admin.cluster} name={admin.name} onClose={() => setAdmin(null)} />}
       {renaming && <RenameEntityDialog vc={renaming.vc} type="ClusterComputeResource" id={renaming.cluster} name={renaming.name} onClose={() => setRenaming(null)} />}
       {editing && <ClusterSettingsDialog vc={editing.vc} cluster={editing.cluster} name={editing.name} onClose={() => setEditing(null)} />}
       {rules && <DrsRulesDialog vc={rules.vc} cluster={rules.cluster} name={rules.name} onClose={() => setRules(null)} />}

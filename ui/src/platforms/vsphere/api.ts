@@ -29,6 +29,7 @@ const vimBase = (vc: string, path: string) => `/platform/vim/${encodeURIComponen
 export const vim = {
   get: <T>(vc: string, path: string) => api.get<T>(vimBase(vc, path)),
   post: <T>(vc: string, path: string, body?: Json) => api.post<T>(vimBase(vc, path), body),
+  put: <T>(vc: string, path: string, body?: Json) => api.put<T>(vimBase(vc, path), body),
   del: <T>(vc: string, path: string) => api.del<T>(vimBase(vc, path)),
 };
 

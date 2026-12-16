@@ -32,6 +32,7 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(super::vim_vm_admin::router())
+        .merge(super::vim_host_admin::router())
         .route("/{vc}/templates", get(templates))
         .route(
             "/{vc}/templates/{vm}",

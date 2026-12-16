@@ -14,6 +14,7 @@ import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
 import { bytes, useVcenters, vim } from "./api";
+import { NetworkingPanel, StoragePanel } from "./HostConfig";
 import { PerformancePanel } from "./Performance";
 import { EventsPanel } from "./vimActions";
 
@@ -122,6 +123,8 @@ export function HostDetail() {
             tabs={[
               { id: "overview", label: tr("Overview") },
               { id: "services", label: tr("Services ({n})", { n: d.services.length }) },
+              { id: "networking", label: tr("Networking") },
+              { id: "storage", label: tr("Storage") },
               { id: "performance", label: tr("Performance") },
               { id: "events", label: tr("Events") },
             ]}
@@ -195,6 +198,8 @@ export function HostDetail() {
               ]}
             />
           )}
+          {tab === "networking" && <NetworkingPanel vc={vc} host={host} />}
+          {tab === "storage" && <StoragePanel vc={vc} host={host} />}
           {tab === "performance" && <PerformancePanel vc={vc} type="HostSystem" entity={host} />}
           {tab === "events" && <EventsPanel vm={ref} type="HostSystem" />}
         </>

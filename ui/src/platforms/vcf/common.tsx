@@ -18,7 +18,7 @@ export function Usage({ pct, text, title }: { pct: number | null; text?: string;
     <div className="min-w-0" title={title ?? text}>
       <div className="flex justify-between gap-2 text-xs">
         <span className="truncate text-muted">{text}</span>
-        <span className="shrink-0 text-muted tabular-nums">{pct}%</span>
+        <span className="shrink-0 text-muted tabular-nums">{Math.round(pct)}%</span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/8">
         <div

@@ -757,3 +757,28 @@ Checked against the VCF API reference 5.2.5 (`/v1/system/upgradables`, `UpgradeS
 - Tested against the mock SDDC Manager. To check on a real one: which of `clusterId` /
   `clusterMorId` SDDC Manager reads, the `system/upgradables` component fields, the
   `sso-domains` answer shape, and the newer check-sets precheck API on VCF 9.
+
+## Phase 25: host networking, host storage, datacenters and clusters
+
+vim25 calls on the host's `configManager.networkSystem`, `datastoreSystem`, `storageSystem` and
+`virtualNicManager`, through `/api/platform/vim/{vc}/hosts/{host}/…` (`vim_host_admin.rs`,
+`host_network.rs`, `host_storage.rs`). Every change is audited.
+- **Networking** (host → Networking tab, `HostConfig.tsx`): standard switches (add with uplinks
+  and MTU, edit uplinks / MTU keeping the teaming and security policy read back, remove);
+  port groups (add, change VLAN, remove); VMkernel adapters (add on a port group with static IP or
+  DHCP, MTU and services; edit; change services; remove). The server refuses to remove the
+  adapter carrying management, and to drop management from the last adapter that has it (409),
+  so the host can't fall out of vCenter.
+- **Storage** (host → Storage tab): datastores and adapters; rescan (all HBAs, then VMFS); new VMFS
+  6 datastore on a whole free disk (`QueryAvailableDisksForVmfs`, then
+  `QueryVmfsDatastoreCreateOptions` and `CreateVmfsDatastore`; the disk must be in the free list,
+  and the dialog asks for its canonical name); mount NFS 3 or 4.1 (AUTH_SYS); unmount NFS when no
+  VM is on it.
+- **Datacenters and clusters** (Inventory → Clusters): new cluster (HA and DRS on) in a
+  datacenter's host folder; delete an empty cluster; list, create and delete datacenters (a
+  datacenter holding hosts or clusters is refused).
+- Names, VLANs (0–4095), IPv4 / masks, MTU (1280–9000), disk paths and NFS hosts and exports are
+  checked on the server.
+- Tested against the mock vCenter. To check on a real one: the `UpdatePortGroup` and
+  `UpdateVirtualSwitch` specs read back from the host, and the VMFS create spec on a disk with
+  existing partitions.
