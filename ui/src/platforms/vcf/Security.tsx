@@ -1,0 +1,737 @@
+/**
+ * VCF security and protection through SDDC Manager:
+ * - Certificates of a workload domain's components: CSRs, the certificate authority, generating
+ *   and installing certificates, uploading signed ones (`/v1/domains/{id}/…`,
+ *   `/v1/certificate-authorities`).
+ * - Passwords of the managed accounts: list (passwords removed by the server), rotate, auto-rotate
+ *   policy, expiry check (`/api/platform/vcf-ops/credentials…`, `/v1/credentials/expirations`).
+ * - Backups of SDDC Manager: SFTP location, schedule and retention, back up now
+ *   (`/v1/system/backup-configuration`, `/v1/backups/tasks`).
+ */
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { type Column, DataTable } from "@/components/DataTable";
+import { Dialog } from "@/components/Dialog";
+import { Picker } from "@/components/Picker";
+import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, PageHeader, Switch } from "@/components/ui";
+import { api } from "@/lib/api";
+import { fmtDate } from "@/lib/format";
+import { tr } from "@/lib/i18n";
+import { type Domain, useVcfList, vcf, words } from "./api";
+import { VcfAction, VcfStatus } from "./common";
+
+type Json = Parameters<typeof api.post>[1];
+const enc = encodeURIComponent;
+
+// ------------------------------------------------------------------ Certificates
+
+interface Cert {
+  issuedTo?: string;
+  issuedBy?: string;
+  subject?: string;
+  notBefore?: string;
+  notAfter?: string;
+  numberOfDaysToExpire?: number;
+  expirationStatus?: string;
+  isInstalled?: boolean;
+  serialNumber?: string;
+  thumbprint?: string;
+  keySize?: string;
+  subjectAlternativeName?: string[];
+  pemEncoded?: string;
+  resource?: { fqdn?: string; type?: string; resourceId?: string };
+}
+
+interface Resource {
+  fqdn: string;
+  type: string;
+}
+
+interface Ca {
+  id: string;
+  commonName?: string;
+  serverUrl?: string;
+  templateName?: string;
+  username?: string;
+  organization?: string;
+}
+
+/** The components of a domain that have certificates, from the domain itself. */
+function resourcesOf(d: Domain | undefined, manager?: string): Resource[] {
+  if (!d) return [];
+  const out: Resource[] = [];
+  if (d.type === "MANAGEMENT" && manager) out.push({ fqdn: manager, type: "SDDC_MANAGER" });
+  d.vcenters?.forEach((v) => v.fqdn && out.push({ fqdn: v.fqdn, type: "VCENTER" }));
+  if (d.nsxtCluster?.vipFqdn) out.push({ fqdn: d.nsxtCluster.vipFqdn, type: "NSXT_MANAGER" });
+  return out;
+}
+
+function ResourcePicker({ all, chosen, onChange }: { all: Resource[]; chosen: string[]; onChange: (fqdns: string[]) => void }) {
+  return (
+    <ul className="divide-y divide-line rounded-md border border-line text-sm">
+      {all.map((r) => (
+        <li key={r.fqdn}>
+          <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2">
+            <input type="checkbox" checked={chosen.includes(r.fqdn)} onChange={(e) => onChange(e.target.checked ? [...chosen, r.fqdn] : chosen.filter((x) => x !== r.fqdn))} className="accent-[var(--color-cable)]" />
+            <span className="min-w-0 flex-1 truncate font-mono text-xs">{r.fqdn}</span>
+            <Badge>{words(r.type)}</Badge>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const expiryTone = (days?: number) => (days == null ? "neutral" : days < 30 ? "warn" : "neutral");
+
+type CertOp = "ca" | "csr" | "csrs" | "generate" | "install" | "upload" | null;
+
+export function Certificates() {
+  const domains = useVcfList<Domain>("domains");
+  const managers = useVcfList<{ fqdn?: string }>("sddc-managers");
+  const [domainId, setDomainId] = useState("");
+  const domain = (domains.data ?? []).find((d) => d.id === domainId) ?? domains.data?.[0];
+  const id = domain?.id ?? "";
+  const certs = useQuery({ queryKey: ["vcf", `domains/${id}/resource-certificates`], queryFn: async () => (await vcf.get<{ elements?: Cert[] }>(`domains/${enc(id)}/resource-certificates`)).elements ?? [], enabled: !!id });
+  const [op, setOp] = useState<CertOp>(null);
+  const [viewing, setViewing] = useState<Cert | null>(null);
+  const resources = resourcesOf(domain, managers.data?.[0]?.fqdn);
+
+  const columns: Column<Cert>[] = [
+    { key: "to", header: tr("Issued to"), cell: (c) => <span className="truncate font-mono text-xs">{c.issuedTo ?? c.resource?.fqdn ?? c.subject ?? "—"}</span>, value: (c) => c.issuedTo ?? c.resource?.fqdn },
+    { key: "type", header: tr("Component"), width: "10rem", cell: (c) => (c.resource?.type ? words(c.resource.type) : "—"), value: (c) => c.resource?.type },
+    { key: "by", header: tr("Issued by"), hideBelow: "md", cell: (c) => <span className="truncate">{c.issuedBy ?? "—"}</span>, value: (c) => c.issuedBy },
+    { key: "until", header: tr("Valid until"), width: "11rem", cell: (c) => fmtDate(c.notAfter, false), value: (c) => c.notAfter },
+    {
+      key: "days",
+      header: tr("Expires in"),
+      width: "8rem",
+      cell: (c) => (c.numberOfDaysToExpire == null ? "—" : <Badge tone={expiryTone(c.numberOfDaysToExpire)}>{tr("{n} days", { n: c.numberOfDaysToExpire })}</Badge>),
+      value: (c) => c.numberOfDaysToExpire,
+    },
+    { key: "status", header: tr("Status"), width: "8rem", hideBelow: "lg", cell: (c) => <VcfStatus status={c.expirationStatus} />, value: (c) => c.expirationStatus },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title={tr("Certificates")}
+        description={tr("Certificates of the SDDC Manager, vCenter Server and NSX Manager of each workload domain. Replace them with ones from your certificate authority: generate CSRs, then let SDDC Manager get them signed by the configured CA, or upload certificates you had signed.")}
+        actions={
+          <>
+            <Button onClick={() => setOp("ca")}>
+              <Icon name="badge-check" />
+              {tr("Certificate authority")}
+            </Button>
+          </>
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Picker aria-label={tr("Workload domain")} value={id} onChange={setDomainId} loading={domains.isPending} size="sm" className="w-56" options={(domains.data ?? []).map((d) => ({ value: d.id, label: d.name, description: words(d.type) }))} />
+        <div className="flex-1" />
+        <Button className="h-8 px-2.5" onClick={() => setOp("csr")} disabled={!id}>{tr("Generate CSRs")}</Button>
+        <Button className="h-8 px-2.5" onClick={() => setOp("csrs")} disabled={!id}>{tr("View CSRs")}</Button>
+        <Button className="h-8 px-2.5" onClick={() => setOp("generate")} disabled={!id}>{tr("Generate certificates")}</Button>
+        <Button className="h-8 px-2.5" onClick={() => setOp("install")} disabled={!id}>{tr("Install certificates")}</Button>
+        <Button className="h-8 px-2.5" onClick={() => setOp("upload")} disabled={!id}>{tr("Upload signed certificate")}</Button>
+      </div>
+      <ErrorNotice error={domains.error ?? certs.error} className="mb-4" />
+      <DataTable
+        rows={certs.data}
+        columns={columns}
+        rowKey={(c) => c.serialNumber ?? c.thumbprint ?? c.issuedTo ?? JSON.stringify(c)}
+        loading={certs.isPending && !!id}
+        tableId="vcf-certificates"
+        noun={tr("certificates")}
+        rowLabel={(c) => c.issuedTo ?? ""}
+        empty={tr("No certificates.")}
+        onRefresh={() => certs.refetch()}
+        refreshing={certs.isFetching}
+        rowActions={(c) => [{ label: tr("View details"), icon: "eye", onSelect: () => setViewing(c) }]}
+      />
+      {viewing && <CertDialog c={viewing} onClose={() => setViewing(null)} />}
+      {op === "ca" && <CaDialog onClose={() => setOp(null)} />}
+      {op === "csr" && domain && <CsrDialog domain={domain} resources={resources} onClose={() => setOp(null)} />}
+      {op === "csrs" && domain && <CsrList domain={domain} onClose={() => setOp(null)} />}
+      {op === "generate" && domain && <GenerateDialog domain={domain} resources={resources} onClose={() => setOp(null)} />}
+      {op === "install" && domain && <InstallDialog domain={domain} resources={resources} onClose={() => setOp(null)} />}
+      {op === "upload" && domain && <UploadDialog domain={domain} resources={resources} onClose={() => setOp(null)} />}
+    </>
+  );
+}
+
+function CertDialog({ c, onClose }: { c: Cert; onClose: () => void }) {
+  return (
+    <Dialog open onClose={onClose} size="lg" title={c.issuedTo ?? tr("Certificate")}>
+      <dl>
+        <Detail label={tr("Subject")} wrap>{c.subject ?? "—"}</Detail>
+        <Detail label={tr("Issued by")} wrap>{c.issuedBy ?? "—"}</Detail>
+        <Detail label={tr("Valid from")}>{fmtDate(c.notBefore)}</Detail>
+        <Detail label={tr("Valid until")}>{fmtDate(c.notAfter)}</Detail>
+        <Detail label={tr("Alternative names")} wrap>{c.subjectAlternativeName?.join(", ") || "—"}</Detail>
+        <Detail label={tr("Serial number")}>{c.serialNumber ?? "—"}</Detail>
+        <Detail label={tr("Thumbprint")} wrap>{c.thumbprint ?? "—"}</Detail>
+        <Detail label={tr("Key size")}>{c.keySize ?? "—"}</Detail>
+      </dl>
+      {c.pemEncoded && <pre className="max-h-48 overflow-auto rounded-md bg-surface p-3 font-mono text-xs">{c.pemEncoded}</pre>}
+    </Dialog>
+  );
+}
+
+function CaDialog({ onClose }: { onClose: () => void }) {
+  const cas = useVcfList<Ca>("certificate-authorities");
+  const [kind, setKind] = useState<"OpenSSL" | "Microsoft" | "">("");
+  const [removing, setRemoving] = useState<Ca | null>(null);
+  return (
+    <>
+      <Dialog
+        open={!kind && !removing}
+        onClose={() => !kind && !removing && onClose()}
+        size="md"
+        title={tr("Certificate authority")}
+        description={tr("The CA SDDC Manager asks to sign certificates when you generate them: a Microsoft Active Directory Certificate Services server, or the OpenSSL CA built into SDDC Manager.")}
+        footer={
+          <>
+            <Button onClick={() => setKind("Microsoft")}>{tr("Configure Microsoft CA")}</Button>
+            <Button onClick={() => setKind("OpenSSL")}>{tr("Configure OpenSSL CA")}</Button>
+            <Button onClick={onClose}>{tr("Close")}</Button>
+          </>
+        }
+      >
+        <ErrorNotice error={cas.error} />
+        {cas.data && cas.data.length === 0 && <p className="text-sm text-muted">{tr("No certificate authority is configured.")}</p>}
+        {cas.data?.map((c) => (
+          <Card key={c.id} title={c.id} flush>
+            <dl className="px-5 py-2">
+              {c.serverUrl && <Detail label={tr("Server")}>{c.serverUrl}</Detail>}
+              {c.templateName && <Detail label={tr("Template")}>{c.templateName}</Detail>}
+              {c.username && <Detail label={tr("User")}>{c.username}</Detail>}
+              {c.commonName && <Detail label={tr("Common name")}>{c.commonName}</Detail>}
+              {c.organization && <Detail label={tr("Organization")}>{c.organization}</Detail>}
+            </dl>
+            <div className="border-t border-line px-5 py-2 text-right">
+              <Button className="h-8 px-2.5" variant="ghost" onClick={() => setRemoving(c)}>
+                {tr("Remove")}
+              </Button>
+            </div>
+          </Card>
+        ))}
+      </Dialog>
+      {kind && <CaForm kind={kind} existing={(cas.data ?? []).some((c) => c.id === kind)} onClose={() => setKind("")} />}
+      {removing && (
+        <VcfAction danger onClose={() => setRemoving(null)} title={tr("Remove the {id} certificate authority?", { id: removing.id })} submitLabel={tr("Remove")} done={tr("Certificate authority removed")} run={() => vcf.del(`certificate-authorities/${enc(removing.id)}`)}>
+          <p className="text-sm">{tr("Installed certificates stay; SDDC Manager can't generate new ones with this CA any more.")}</p>
+        </VcfAction>
+      )}
+    </>
+  );
+}
+
+function CaForm({ kind, existing, onClose }: { kind: "OpenSSL" | "Microsoft"; existing: boolean; onClose: () => void }) {
+  const [v, setV] = useState({ serverUrl: "", templateName: "", username: "", secret: "", commonName: "", country: "US", state: "", locality: "", organization: "", organizationUnit: "" });
+  const set = (p: Partial<typeof v>) => setV((o) => ({ ...o, ...p }));
+  // Reconfiguring changes only the template (Microsoft) or the common name (OpenSSL).
+  const ms = kind === "Microsoft";
+  const ok = ms ? (existing ? !!v.templateName.trim() : /^https:\/\/.+/.test(v.serverUrl.trim()) && !!v.templateName.trim() && !!v.username.trim() && !!v.secret) : existing ? !!v.commonName.trim() : !!v.commonName.trim() && /^[A-Z]{2}$/.test(v.country) && !!v.state.trim() && !!v.locality.trim() && !!v.organization.trim() && !!v.organizationUnit.trim();
+  return (
+    <VcfAction
+      onClose={onClose}
+      size="md"
+      title={existing ? tr("Reconfigure the {kind} CA", { kind }) : tr("Configure the {kind} CA", { kind })}
+      submitLabel={tr("Save")}
+      canSubmit={ok}
+      done={tr("Certificate authority saved")}
+      run={() => {
+        const t = (s: string) => s.trim();
+        if (ms) return existing ? vcf.patch("certificate-authorities", { microsoftCertificateAuthoritySpec: { templateName: t(v.templateName) } }) : vcf.put("certificate-authorities", { microsoftCertificateAuthoritySpec: { serverUrl: t(v.serverUrl), templateName: t(v.templateName), username: t(v.username), secret: v.secret } });
+        return existing
+          ? vcf.patch("certificate-authorities", { openSSLCertificateAuthoritySpec: { commonName: t(v.commonName) } })
+          : vcf.put("certificate-authorities", { openSSLCertificateAuthoritySpec: { commonName: t(v.commonName), country: v.country, state: t(v.state), locality: t(v.locality), organization: t(v.organization), organizationUnit: t(v.organizationUnit) } });
+      }}
+    >
+      {ms && !existing && <Field label={tr("Server URL")} hint={tr("e.g. https://ca01.rainpole.io/certsrv")}>{(id) => <Input id={id} value={v.serverUrl} onChange={(e) => set({ serverUrl: e.target.value })} />}</Field>}
+      {ms && <Field label={tr("Template")}>{(id) => <Input id={id} value={v.templateName} onChange={(e) => set({ templateName: e.target.value })} placeholder="VMware" />}</Field>}
+      {ms && !existing && <Field label={tr("User")}>{(id) => <Input id={id} value={v.username} onChange={(e) => set({ username: e.target.value })} placeholder="svc-vcf-ca@rainpole.io" />}</Field>}
+      {ms && !existing && <Field label={tr("Password")} hint={tr("Sent once to SDDC Manager, which keeps it; never shown again.")}>{(id) => <Input id={id} type="password" autoComplete="new-password" value={v.secret} onChange={(e) => set({ secret: e.target.value })} />}</Field>}
+      {!ms && <Field label={tr("Common name")}>{(id) => <Input id={id} value={v.commonName} onChange={(e) => set({ commonName: e.target.value })} placeholder="sfo-vcf01.sfo.rainpole.io" />}</Field>}
+      {!ms && !existing && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={tr("Country (2 letters)")}>{(id) => <Input id={id} value={v.country} onChange={(e) => set({ country: e.target.value.toUpperCase() })} maxLength={2} />}</Field>
+          <Field label={tr("State")}>{(id) => <Input id={id} value={v.state} onChange={(e) => set({ state: e.target.value })} />}</Field>
+          <Field label={tr("Locality")}>{(id) => <Input id={id} value={v.locality} onChange={(e) => set({ locality: e.target.value })} />}</Field>
+          <Field label={tr("Organization")}>{(id) => <Input id={id} value={v.organization} onChange={(e) => set({ organization: e.target.value })} />}</Field>
+          <Field label={tr("Organizational unit")}>{(id) => <Input id={id} value={v.organizationUnit} onChange={(e) => set({ organizationUnit: e.target.value })} />}</Field>
+        </div>
+      )}
+    </VcfAction>
+  );
+}
+
+function CsrDialog({ domain, resources, onClose }: { domain: Domain; resources: Resource[]; onClose: () => void }) {
+  const [chosen, setChosen] = useState(resources.map((r) => r.fqdn));
+  const [v, setV] = useState({ country: "US", state: "", locality: "", organization: "", organizationUnit: "", email: "", keySize: "3072" });
+  const set = (p: Partial<typeof v>) => setV((o) => ({ ...o, ...p }));
+  const ok = chosen.length > 0 && /^[A-Z]{2}$/.test(v.country) && !!v.state.trim() && !!v.locality.trim() && !!v.organization.trim() && !!v.organizationUnit.trim() && (!v.email || /^[^@\s]+@[^@\s]+$/.test(v.email));
+  return (
+    <VcfAction
+      onClose={onClose}
+      size="md"
+      title={tr("Generate CSRs for {name}", { name: domain.name })}
+      description={tr("SDDC Manager makes a new key pair and certificate signing request for each component. The private keys stay in SDDC Manager.")}
+      submitLabel={tr("Generate")}
+      canSubmit={ok}
+      done={tr("Generating CSRs: follow it in Tasks")}
+      run={() =>
+        vcf.put(`domains/${enc(domain.id)}/csrs`, {
+          csrGenerationSpec: { country: v.country, state: v.state.trim(), locality: v.locality.trim(), organization: v.organization.trim(), organizationUnit: v.organizationUnit.trim(), ...(v.email ? { email: v.email.trim() } : {}), keySize: v.keySize, keyAlgorithm: "RSA" },
+          resources: resources.filter((r) => chosen.includes(r.fqdn)),
+        } as unknown as Json)
+      }
+    >
+      <ResourcePicker all={resources} chosen={chosen} onChange={setChosen} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={tr("Country (2 letters)")}>{(id) => <Input id={id} value={v.country} onChange={(e) => set({ country: e.target.value.toUpperCase() })} maxLength={2} />}</Field>
+        <Field label={tr("State")}>{(id) => <Input id={id} value={v.state} onChange={(e) => set({ state: e.target.value })} />}</Field>
+        <Field label={tr("Locality")}>{(id) => <Input id={id} value={v.locality} onChange={(e) => set({ locality: e.target.value })} />}</Field>
+        <Field label={tr("Organization")}>{(id) => <Input id={id} value={v.organization} onChange={(e) => set({ organization: e.target.value })} />}</Field>
+        <Field label={tr("Organizational unit")}>{(id) => <Input id={id} value={v.organizationUnit} onChange={(e) => set({ organizationUnit: e.target.value })} />}</Field>
+        <Field label={tr("Email (optional)")}>{(id) => <Input id={id} value={v.email} onChange={(e) => set({ email: e.target.value })} />}</Field>
+        <Field label={tr("Key size")}>{(id) => <Picker id={id} value={v.keySize} onChange={(k) => set({ keySize: k })} options={["2048", "3072", "4096"].map((k) => ({ value: k, label: `RSA ${k}` }))} />}</Field>
+      </div>
+    </VcfAction>
+  );
+}
+
+function CsrList({ domain, onClose }: { domain: Domain; onClose: () => void }) {
+  const q = useQuery({ queryKey: ["vcf", `domains/${domain.id}/csrs`], queryFn: async () => (await vcf.get<{ elements?: { csrEncodedContent?: string; resource?: Resource }[] }>(`domains/${enc(domain.id)}/csrs`)).elements ?? [] });
+  return (
+    <Dialog open onClose={onClose} size="lg" title={tr("CSRs of {name}", { name: domain.name })} description={tr("Copy a request to your certificate authority, then upload the signed certificate.")}>
+      <ErrorNotice error={q.error} />
+      {q.data?.length === 0 && <p className="text-sm text-muted">{tr("No CSRs: generate them first.")}</p>}
+      {q.data?.map((c, i) => (
+        <div key={i} className="space-y-1">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="font-mono text-xs">{c.resource?.fqdn}</span>
+            {c.resource?.type && <Badge>{words(c.resource.type)}</Badge>}
+            <div className="flex-1" />
+            <Button className="h-8 px-2.5" variant="ghost" onClick={() => navigator.clipboard?.writeText(c.csrEncodedContent ?? "")}>
+              {tr("Copy")}
+            </Button>
+          </div>
+          <pre className="max-h-40 overflow-auto rounded-md bg-surface p-3 font-mono text-xs">{c.csrEncodedContent}</pre>
+        </div>
+      ))}
+    </Dialog>
+  );
+}
+
+function GenerateDialog({ domain, resources, onClose }: { domain: Domain; resources: Resource[]; onClose: () => void }) {
+  const cas = useVcfList<Ca>("certificate-authorities");
+  const [ca, setCa] = useState("");
+  const [chosen, setChosen] = useState(resources.map((r) => r.fqdn));
+  const caId = ca || cas.data?.[0]?.id || "";
+  return (
+    <VcfAction
+      onClose={onClose}
+      size="md"
+      title={tr("Generate certificates for {name}", { name: domain.name })}
+      description={tr("SDDC Manager sends the CSRs to the certificate authority and keeps the signed certificates. Install them afterwards.")}
+      submitLabel={tr("Generate")}
+      canSubmit={!!caId && chosen.length > 0}
+      done={tr("Generating certificates: follow it in Tasks")}
+      run={() => vcf.put(`domains/${enc(domain.id)}/certificates`, { caType: caId, resources: resources.filter((r) => chosen.includes(r.fqdn)) } as unknown as Json)}
+    >
+      <Field label={tr("Certificate authority")}>{(id) => <Picker id={id} value={caId} onChange={setCa} loading={cas.isPending} emptyText={tr("Configure a certificate authority first")} options={(cas.data ?? []).map((c) => ({ value: c.id, label: c.id }))} />}</Field>
+      <ResourcePicker all={resources} chosen={chosen} onChange={setChosen} />
+    </VcfAction>
+  );
+}
+
+function InstallDialog({ domain, resources, onClose }: { domain: Domain; resources: Resource[]; onClose: () => void }) {
+  const [chosen, setChosen] = useState(resources.map((r) => r.fqdn));
+  return (
+    <VcfAction
+      onClose={onClose}
+      danger
+      size="md"
+      title={tr("Install certificates on {name}?", { name: domain.name })}
+      description={tr("Replaces the certificates of the chosen components with the generated ones. Their services restart; sessions to them drop for a few minutes.")}
+      submitLabel={tr("Install")}
+      canSubmit={chosen.length > 0}
+      done={tr("Installing certificates: follow it in Tasks")}
+      run={() => vcf.patch(`domains/${enc(domain.id)}/certificates`, { operationType: "INSTALL", resources: resources.filter((r) => chosen.includes(r.fqdn)) } as unknown as Json)}
+    >
+      <ResourcePicker all={resources} chosen={chosen} onChange={setChosen} />
+    </VcfAction>
+  );
+}
+
+const PEM_RE = /^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----\s*$/;
+
+function UploadDialog({ domain, resources, onClose }: { domain: Domain; resources: Resource[]; onClose: () => void }) {
+  const [fqdn, setFqdn] = useState(resources[0]?.fqdn ?? "");
+  const [cert, setCert] = useState("");
+  const [ca, setCa] = useState("");
+  const [phase, setPhase] = useState("");
+  const ok = !!fqdn && PEM_RE.test(cert.trim()) && PEM_RE.test(ca.trim()) && !/PRIVATE KEY/.test(cert + ca);
+  return (
+    <VcfAction
+      onClose={onClose}
+      danger
+      size="lg"
+      title={tr("Upload a signed certificate")}
+      description={tr("For a component whose CSR you had signed by your own CA. SDDC Manager checks it against the CSR's key first, then installs it.")}
+      submitLabel={tr("Validate and install")}
+      canSubmit={ok && !phase}
+      done={tr("Installing the certificate: follow it in Tasks")}
+      run={async () => {
+        const body = [{ resourceFqdn: fqdn, resourceCertificate: cert.trim(), caCertificate: ca.trim() }] as unknown as Json;
+        try {
+          setPhase(tr("Validating the certificate…"));
+          let v = await vcf.put<{ validationId: string; completed?: boolean; validations?: { validationStatus?: string; validationMessage?: string }[] }>(`domains/${enc(domain.id)}/resource-certificates/validations`, body);
+          for (let i = 0; !v.completed && i < 60; i++) {
+            await new Promise((r) => setTimeout(r, 2000));
+            v = await vcf.get(`domains/${enc(domain.id)}/resource-certificates/validations/${enc(v.validationId)}`);
+          }
+          const bad = (v.validations ?? []).filter((x) => x.validationStatus !== "SUCCESSFUL");
+          if (!v.completed || bad.length) throw new Error(bad.map((x) => x.validationMessage).filter(Boolean).join("; ") || tr("The certificate didn't pass the validation."));
+          setPhase(tr("Installing…"));
+          return await vcf.put(`domains/${enc(domain.id)}/resource-certificates`, body);
+        } finally {
+          setPhase("");
+        }
+      }}
+    >
+      <Field label={tr("Component")}>{(id) => <Picker id={id} value={fqdn} onChange={setFqdn} options={resources.map((r) => ({ value: r.fqdn, label: r.fqdn, description: words(r.type) }))} />}</Field>
+      <Field label={tr("Signed certificate (PEM)")}>{(id) => <textarea id={id} value={cert} onChange={(e) => setCert(e.target.value)} rows={6} className="w-full rounded-md border border-line bg-panel p-2 font-mono text-xs" placeholder="-----BEGIN CERTIFICATE-----" />}</Field>
+      <Field label={tr("CA certificate chain (PEM)")}>{(id) => <textarea id={id} value={ca} onChange={(e) => setCa(e.target.value)} rows={6} className="w-full rounded-md border border-line bg-panel p-2 font-mono text-xs" placeholder="-----BEGIN CERTIFICATE-----" />}</Field>
+      {/PRIVATE KEY/.test(cert + ca) && <p className="text-sm text-led-red">{tr("Remove the private key: only certificates are uploaded (SDDC Manager has the key of its CSR).")}</p>}
+      {phase && <p className="text-sm text-muted">{phase}</p>}
+    </VcfAction>
+  );
+}
+
+// ------------------------------------------------------------------ Passwords
+
+interface Credential {
+  id: string;
+  credentialType?: string;
+  accountType?: string;
+  username?: string;
+  creationTimestamp?: string;
+  modificationTimestamp?: string;
+  autoRotatePolicy?: { enableAutoRotatePolicy?: boolean; frequencyInDays?: number; nextSchedule?: string };
+  resource?: { resourceId?: string; resourceName?: string; resourceIp?: string; resourceType?: string; domainName?: string };
+}
+
+interface CredTask {
+  id: string;
+  name?: string;
+  type?: string;
+  status?: string;
+  creationTimestamp?: string;
+  subTasks?: { resourceName?: string; username?: string; credentialType?: string; status?: string; name?: string }[];
+}
+
+const ops = {
+  get: <T,>(path: string) => api.get<T>(`/platform/vcf-ops/${path}`),
+  post: <T,>(path: string, body: Json) => api.post<T>(`/platform/vcf-ops/${path}`, body),
+};
+
+function element(c: Credential) {
+  return { resourceName: c.resource?.resourceName ?? "", resourceType: c.resource?.resourceType ?? "", credentials: [{ credentialType: c.credentialType ?? "", username: c.username ?? "" }] };
+}
+
+function AutoRotateForm({ onChange }: { onChange: (v: unknown) => void }) {
+  const [on, setOn] = useState(true);
+  const [days, setDays] = useState("30");
+  const ok = !on || (/^\d+$/.test(days) && +days >= 1 && +days <= 365);
+  useEffect(() => onChange(ok ? { enabled: on, days: +days } : undefined), [ok, on, days, onChange]);
+  return (
+    <div className="space-y-3">
+      <Switch checked={on} onChange={setOn} label={tr("Rotate automatically")} />
+      {on && <Field label={tr("Every (days)")}>{(id) => <Input id={id} value={days} onChange={(e) => setDays(e.target.value)} inputMode="numeric" />}</Field>}
+    </div>
+  );
+}
+
+export function Passwords() {
+  const [type, setType] = useState("");
+  const list = useQuery({ queryKey: ["vcf", "ops:credentials", type], queryFn: async () => (await ops.get<{ elements?: Credential[] }>(`credentials${type ? `?resourceType=${enc(type)}` : ""}`)).elements ?? [] });
+  const tasks = useQuery({ queryKey: ["vcf", "ops:credentials/tasks"], queryFn: async () => (await ops.get<{ elements?: CredTask[] }>("credentials/tasks")).elements ?? [], refetchInterval: 15_000 });
+  const [cancelling, setCancelling] = useState<CredTask | null>(null);
+  const types = ["", "SDDC_MANAGER", "VCENTER", "PSC", "NSXT_MANAGER", "NSXT_EDGE", "ESXI", "BACKUP", "VRSLCM"];
+  const columns: Column<Credential>[] = [
+    { key: "resource", header: tr("Component"), cell: (c) => <span className="truncate font-mono text-xs">{c.resource?.resourceName ?? "—"}</span>, value: (c) => c.resource?.resourceName },
+    { key: "type", header: tr("Type"), width: "9rem", cell: (c) => words(c.resource?.resourceType), value: (c) => c.resource?.resourceType },
+    { key: "user", header: tr("Account"), width: "14rem", cell: (c) => <span className="truncate font-mono text-xs">{c.username}</span>, value: (c) => c.username },
+    { key: "kind", header: tr("Kind"), width: "8rem", hideBelow: "md", cell: (c) => `${words(c.credentialType)} · ${words(c.accountType)}`, value: (c) => c.credentialType },
+    { key: "domain", header: tr("Workload domain"), hideBelow: "lg", cell: (c) => c.resource?.domainName ?? "—", value: (c) => c.resource?.domainName },
+    {
+      key: "auto",
+      header: tr("Auto-rotate"),
+      width: "9rem",
+      hideBelow: "lg",
+      cell: (c) => (c.autoRotatePolicy?.enableAutoRotatePolicy ? <Badge tone="accent">{tr("every {n} days", { n: c.autoRotatePolicy.frequencyInDays ?? "?" })}</Badge> : "—"),
+      value: (c) => c.autoRotatePolicy?.frequencyInDays,
+    },
+    { key: "changed", header: tr("Changed"), width: "10rem", hideBelow: "md", cell: (c) => fmtDate(c.modificationTimestamp, false), value: (c) => c.modificationTimestamp },
+  ];
+  const service = (c: Credential) => c.accountType !== "SERVICE" || tr("service accounts are managed by SDDC Manager");
+  return (
+    <>
+      <PageHeader
+        title={tr("Passwords")}
+        description={tr("Accounts SDDC Manager manages on every component. Rotating gives an account a new random password chosen by SDDC Manager. Passwords are never shown here: look them up in SDDC Manager when you need one.")}
+      />
+      <ErrorNotice error={list.error} className="mb-4" />
+      <DataTable
+        rows={list.data}
+        columns={columns}
+        rowKey={(c) => c.id}
+        loading={list.isPending}
+        tableId="vcf-passwords"
+        noun={tr("accounts")}
+        rowLabel={(c) => `${c.username} @ ${c.resource?.resourceName}`}
+        empty={tr("No accounts.")}
+        onRefresh={() => list.refetch()}
+        refreshing={list.isFetching}
+        toolbar={<Picker aria-label={tr("Component type")} value={type} onChange={setType} size="sm" className="w-48" options={types.map((t) => ({ value: t, label: t ? words(t) : tr("All components") }))} />}
+        bulkActions={[
+          {
+            id: "rotate",
+            label: tr("Rotate"),
+            icon: "refresh",
+            danger: true,
+            title: tr("Rotate the passwords of the selected accounts?"),
+            body: tr("SDDC Manager sets a new random password on each component and keeps it. Integrations that use these accounts with a stored password stop working until they get the new one."),
+            past: tr("rotated"),
+            check: service,
+            run: (c) => ops.post("credentials/rotate", { elements: [element(c)] }),
+          },
+          {
+            id: "auto",
+            label: tr("Auto-rotate…"),
+            icon: "clock",
+            title: tr("Set the auto-rotate policy of the selected accounts"),
+            past: tr("updated"),
+            check: service,
+            form: AutoRotateForm,
+            run: (c, input) => {
+              const i = input as { enabled: boolean; days: number };
+              return ops.post("credentials/auto-rotate", { elements: [element(c)], enabled: i.enabled, frequencyInDays: i.days });
+            },
+          },
+        ]}
+      />
+      <Card title={tr("Rotation tasks")} flush className="mt-6">
+        <ErrorNotice error={tasks.error} />
+        {tasks.data?.length === 0 && <p className="px-5 py-4 text-sm text-muted">{tr("No rotation tasks.")}</p>}
+        <ul className="divide-y divide-line text-sm">
+          {tasks.data?.slice(0, 20).map((t) => (
+            <li key={t.id} className="flex items-center gap-3 px-5 py-2.5">
+              <VcfStatus status={t.status} />
+              <span className="min-w-0 flex-1 truncate">{t.name ?? t.type}</span>
+              <span className="text-muted">{(t.subTasks?.length ?? 0) === 1 ? tr("1 account") : tr("{n} accounts", { n: t.subTasks?.length ?? 0 })}</span>
+              <span className="w-40 text-muted">{fmtDate(t.creationTimestamp)}</span>
+              {t.status && t.status !== "SUCCESSFUL" && (
+                <Button className="h-8 px-2.5" variant="ghost" onClick={() => setCancelling(t)}>
+                  {tr("Cancel")}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {cancelling && (
+        <VcfAction danger onClose={() => setCancelling(null)} title={tr("Cancel this rotation task?")} submitLabel={tr("Cancel task")} done={tr("Rotation task cancelled")} run={() => vcf.del(`credentials/tasks/${enc(cancelling.id)}`)}>
+          <p className="text-sm">{tr("Accounts already rotated keep their new password; the others keep their current one.")}</p>
+        </VcfAction>
+      )}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ Backups
+
+interface BackupLocation {
+  server?: string;
+  port?: number;
+  protocol?: string;
+  username?: string;
+  directoryPath?: string;
+  sshFingerprint?: string;
+}
+interface BackupSchedule {
+  resourceType?: string;
+  takeScheduledBackups?: boolean;
+  frequency?: "WEEKLY" | "HOURLY" | string;
+  daysOfWeek?: string[];
+  hourOfDay?: number;
+  minuteOfHour?: number;
+  takeBackupOnStateChange?: boolean;
+  retentionPolicy?: { numberOfMostRecentBackups?: number; numberOfDaysOfHourlyBackups?: number; numberOfDaysOfDailyBackups?: number };
+}
+interface BackupConfig {
+  backupLocations?: BackupLocation[];
+  backupSchedules?: BackupSchedule[];
+  isConfigured?: boolean;
+}
+
+const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+const DEFAULT_SCHEDULE: BackupSchedule = {
+  resourceType: "SDDC_MANAGER",
+  takeScheduledBackups: true,
+  frequency: "WEEKLY",
+  daysOfWeek: ["SUNDAY"],
+  hourOfDay: 2,
+  minuteOfHour: 0,
+  takeBackupOnStateChange: true,
+  retentionPolicy: { numberOfMostRecentBackups: 10, numberOfDaysOfHourlyBackups: 2, numberOfDaysOfDailyBackups: 15 },
+};
+
+/** The passphrase rules of SDDC Manager backups: 12+ characters, an upper case letter, two digits, a special character. */
+export function passphraseOk(p: string) {
+  return p.length >= 12 && /[A-Z]/.test(p) && (p.match(/\d/g) ?? []).length >= 2 && /[^A-Za-z0-9]/.test(p);
+}
+
+export function Backups() {
+  const q = useQuery({ queryKey: ["vcf", "system/backup-configuration"], queryFn: () => vcf.get<BackupConfig>("system/backup-configuration") });
+  const [op, setOp] = useState<"location" | "schedule" | "now" | null>(null);
+  const loc = q.data?.backupLocations?.[0];
+  const sch = q.data?.backupSchedules?.[0];
+  return (
+    <>
+      <PageHeader
+        title={tr("Backups")}
+        description={tr("File-based backups of SDDC Manager to an SFTP server, encrypted with a passphrase. vCenter Server and NSX Manager backups are set in those products.")}
+        actions={
+          <>
+            <Button onClick={() => setOp("location")}>{q.data?.isConfigured ? tr("Change location") : tr("Configure backups")}</Button>
+            <Button onClick={() => setOp("schedule")} disabled={!q.data?.isConfigured}>{tr("Edit schedule")}</Button>
+            <Button variant="primary" onClick={() => setOp("now")} disabled={!q.data?.isConfigured}>
+              <Icon name="database-backup" />
+              {tr("Back up now")}
+            </Button>
+          </>
+        }
+      />
+      <ErrorNotice error={q.error} className="mb-4" />
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card title={tr("Location")}>
+          {!q.data?.isConfigured && !q.isPending && <p className="text-sm text-muted">{tr("Backups are not configured.")}</p>}
+          {loc && (
+            <dl>
+              <Detail label={tr("Server")}>{`${loc.protocol ?? "SFTP"}://${loc.server}:${loc.port ?? 22}`}</Detail>
+              <Detail label={tr("Directory")}>{loc.directoryPath ?? "—"}</Detail>
+              <Detail label={tr("User")}>{loc.username ?? "—"}</Detail>
+              <Detail label={tr("SSH fingerprint")} wrap>{loc.sshFingerprint ?? "—"}</Detail>
+            </dl>
+          )}
+        </Card>
+        <Card title={tr("Schedule")}>
+          {sch ? (
+            <dl>
+              <Detail label={tr("Scheduled backups")}>{sch.takeScheduledBackups ? (sch.frequency === "HOURLY" ? tr("Every hour at :{m}", { m: String(sch.minuteOfHour ?? 0).padStart(2, "0") }) : tr("{days} at {h}:{m}", { days: (sch.daysOfWeek ?? []).map((d) => words(d)).join(", "), h: String(sch.hourOfDay ?? 0).padStart(2, "0"), m: String(sch.minuteOfHour ?? 0).padStart(2, "0") })) : tr("Off")}</Detail>
+              <Detail label={tr("After changes")}>{sch.takeBackupOnStateChange ? tr("Yes") : tr("No")}</Detail>
+              <Detail label={tr("Keep")}>{tr("{n} latest, hourly for {h} days, daily for {d} days", { n: sch.retentionPolicy?.numberOfMostRecentBackups ?? "?", h: sch.retentionPolicy?.numberOfDaysOfHourlyBackups ?? "?", d: sch.retentionPolicy?.numberOfDaysOfDailyBackups ?? "?" })}</Detail>
+            </dl>
+          ) : (
+            <p className="text-sm text-muted">{tr("No schedule.")}</p>
+          )}
+        </Card>
+      </div>
+      {op === "location" && <LocationDialog current={loc} schedule={sch} onClose={() => setOp(null)} />}
+      {op === "schedule" && <ScheduleDialog current={sch ?? DEFAULT_SCHEDULE} onClose={() => setOp(null)} />}
+      {op === "now" && (
+        <VcfAction onClose={() => setOp(null)} title={tr("Back up SDDC Manager now?")} submitLabel={tr("Back up")} done={tr("Backup started: follow it in Tasks")} run={() => vcf.post("backups/tasks", { elements: [{ resourceType: "SDDC_MANAGER" }] })}>
+          <p className="text-sm">{tr("A backup of SDDC Manager goes to the configured SFTP server.")}</p>
+        </VcfAction>
+      )}
+    </>
+  );
+}
+
+function LocationDialog({ current, schedule, onClose }: { current?: BackupLocation; schedule?: BackupSchedule; onClose: () => void }) {
+  const [v, setV] = useState({ server: current?.server ?? "", port: String(current?.port ?? 22), username: current?.username ?? "", password: "", directoryPath: current?.directoryPath ?? "", sshFingerprint: current?.sshFingerprint ?? "", passphrase: "", passphrase2: "" });
+  const set = (p: Partial<typeof v>) => setV((o) => ({ ...o, ...p }));
+  const ok = /^[a-zA-Z0-9.-]{1,253}$/.test(v.server.trim()) && /^\d+$/.test(v.port) && +v.port > 0 && +v.port < 65536 && !!v.username.trim() && !!v.password && v.directoryPath.startsWith("/") && !!v.sshFingerprint.trim() && passphraseOk(v.passphrase) && v.passphrase === v.passphrase2;
+  return (
+    <VcfAction
+      onClose={onClose}
+      size="md"
+      title={tr("Backup location")}
+      submitLabel={tr("Save")}
+      canSubmit={ok}
+      done={tr("Saving the backup settings: follow it in Tasks")}
+      run={() =>
+        vcf.put("system/backup-configuration", {
+          encryption: { passphrase: v.passphrase },
+          backupLocations: [{ server: v.server.trim(), port: +v.port, protocol: "SFTP", username: v.username.trim(), password: v.password, directoryPath: v.directoryPath.trim(), sshFingerprint: v.sshFingerprint.trim() }],
+          backupSchedules: [schedule ?? DEFAULT_SCHEDULE],
+        } as unknown as Json)
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
+        <Field label={tr("SFTP server")}>{(id) => <Input id={id} value={v.server} onChange={(e) => set({ server: e.target.value })} placeholder="backup01.rainpole.io" />}</Field>
+        <Field label={tr("Port")}>{(id) => <Input id={id} value={v.port} onChange={(e) => set({ port: e.target.value })} inputMode="numeric" />}</Field>
+      </div>
+      <Field label={tr("Directory")}>{(id) => <Input id={id} value={v.directoryPath} onChange={(e) => set({ directoryPath: e.target.value })} placeholder="/backups/sfo-vcf01" />}</Field>
+      <Field label={tr("SSH fingerprint (SHA-256)")}>{(id) => <Input id={id} value={v.sshFingerprint} onChange={(e) => set({ sshFingerprint: e.target.value })} placeholder="SHA256:…" />}</Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={tr("User")}>{(id) => <Input id={id} value={v.username} onChange={(e) => set({ username: e.target.value })} />}</Field>
+        <Field label={tr("Password")}>{(id) => <Input id={id} type="password" autoComplete="new-password" value={v.password} onChange={(e) => set({ password: e.target.value })} />}</Field>
+        <Field label={tr("Encryption passphrase")} hint={v.passphrase && !passphraseOk(v.passphrase) ? tr("12+ characters, an upper case letter, two digits and a special character") : undefined}>{(id) => <Input id={id} type="password" autoComplete="new-password" value={v.passphrase} onChange={(e) => set({ passphrase: e.target.value })} />}</Field>
+        <Field label={tr("Passphrase again")} hint={v.passphrase2 && v.passphrase2 !== v.passphrase ? tr("The passphrases differ") : undefined}>{(id) => <Input id={id} type="password" autoComplete="new-password" value={v.passphrase2} onChange={(e) => set({ passphrase2: e.target.value })} />}</Field>
+      </div>
+      <p className="text-xs text-muted">{tr("The password and passphrase are sent once to SDDC Manager, which keeps them; they are never shown again. Keep the passphrase: restoring needs it.")}</p>
+    </VcfAction>
+  );
+}
+
+function ScheduleDialog({ current, onClose }: { current: BackupSchedule; onClose: () => void }) {
+  const [s, setS] = useState<BackupSchedule>({ ...DEFAULT_SCHEDULE, ...current, retentionPolicy: { ...DEFAULT_SCHEDULE.retentionPolicy, ...current.retentionPolicy } });
+  const set = (p: Partial<BackupSchedule>) => setS((o) => ({ ...o, ...p }));
+  const r = s.retentionPolicy ?? {};
+  const setR = (p: Partial<NonNullable<BackupSchedule["retentionPolicy"]>>) => setS((o) => ({ ...o, retentionPolicy: { ...o.retentionPolicy, ...p } }));
+  const num = (x: string, max: number) => (/^\d+$/.test(x) && +x <= max ? +x : undefined);
+  const ok = !s.takeScheduledBackups || (s.frequency === "HOURLY" || (s.daysOfWeek?.length ?? 0) > 0);
+  return (
+    <VcfAction
+      onClose={onClose}
+      size="md"
+      title={tr("Backup schedule")}
+      submitLabel={tr("Save")}
+      canSubmit={ok}
+      done={tr("Saving the backup schedule: follow it in Tasks")}
+      run={() => vcf.patch("system/backup-configuration", { backupSchedules: [{ ...s, resourceType: "SDDC_MANAGER", ...(s.frequency === "HOURLY" ? { daysOfWeek: undefined, hourOfDay: undefined } : {}) }] } as unknown as Json)}
+    >
+      <Switch checked={!!s.takeScheduledBackups} onChange={(v) => set({ takeScheduledBackups: v })} label={tr("Scheduled backups")} />
+      {s.takeScheduledBackups && (
+        <>
+          <Field label={tr("Frequency")}>{(id) => <Picker id={id} value={s.frequency ?? "WEEKLY"} onChange={(v) => set({ frequency: v })} options={[{ value: "WEEKLY", label: tr("On chosen days") }, { value: "HOURLY", label: tr("Every hour") }]} />}</Field>
+          {s.frequency !== "HOURLY" && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label={tr("Days")}>
+              {DAYS.map((d) => (
+                <label key={d} className="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" checked={s.daysOfWeek?.includes(d) ?? false} onChange={(e) => set({ daysOfWeek: e.target.checked ? [...(s.daysOfWeek ?? []), d] : (s.daysOfWeek ?? []).filter((x) => x !== d) })} className="accent-[var(--color-cable)]" />
+                  {words(d)}
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {s.frequency !== "HOURLY" && <Field label={tr("Hour (0–23)")}>{(id) => <Input id={id} value={String(s.hourOfDay ?? 0)} onChange={(e) => set({ hourOfDay: num(e.target.value, 23) ?? s.hourOfDay })} inputMode="numeric" />}</Field>}
+            <Field label={tr("Minute (0–59)")}>{(id) => <Input id={id} value={String(s.minuteOfHour ?? 0)} onChange={(e) => set({ minuteOfHour: num(e.target.value, 59) ?? s.minuteOfHour })} inputMode="numeric" />}</Field>
+          </div>
+        </>
+      )}
+      <Switch checked={!!s.takeBackupOnStateChange} onChange={(v) => set({ takeBackupOnStateChange: v })} label={tr("Also back up after every change SDDC Manager makes")} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label={tr("Latest to keep")}>{(id) => <Input id={id} value={String(r.numberOfMostRecentBackups ?? "")} onChange={(e) => setR({ numberOfMostRecentBackups: num(e.target.value, 600) ?? r.numberOfMostRecentBackups })} inputMode="numeric" />}</Field>
+        <Field label={tr("Hourly for (days)")}>{(id) => <Input id={id} value={String(r.numberOfDaysOfHourlyBackups ?? "")} onChange={(e) => setR({ numberOfDaysOfHourlyBackups: num(e.target.value, 60) ?? r.numberOfDaysOfHourlyBackups })} inputMode="numeric" />}</Field>
+        <Field label={tr("Daily for (days)")}>{(id) => <Input id={id} value={String(r.numberOfDaysOfDailyBackups ?? "")} onChange={(e) => setR({ numberOfDaysOfDailyBackups: num(e.target.value, 600) ?? r.numberOfDaysOfDailyBackups })} inputMode="numeric" />}</Field>
+      </div>
+    </VcfAction>
+  );
+}

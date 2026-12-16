@@ -701,3 +701,32 @@ Checked against the VCF API reference 5.2.5 (`DomainCreationSpec`, `NsxTSpec`,
   static, ASN, MTU, tier-0 / tier-1 names, 1–8 nodes with management, TEP and two uplinks).
 - Tested against the mock SDDC Manager. To check on a real one: the default edge cluster
   profile without `edgeClusterProfileSpec`, `storageSize` values, and specs on VCF 9.
+
+### Phase 23 — VCF certificates, passwords and backups (SDDC Manager)
+Checked against the VCF API reference 5.2.5 (`CsrGenerationSpec`, `CertificatesGenerationSpec`,
+`CertificateOperationSpec`, `ResourceCertificateSpec`, `CertificateAuthorityCreationSpec`,
+`CredentialsUpdateSpec`, `BackupConfigurationSpec`, `BackupSpec`).
+- **Gateway answers hide secrets:** every SDDC Manager answer goes through `hide_secrets`, which
+  replaces values of keys named like `password`, `secret`, `passphrase`, `apiKey` with
+  `(hidden)` (backup location password, backup passphrase, CA secret, service user API keys).
+- **Certificates** (Management → Certificates, `Security.tsx`): per workload domain, the
+  certificates of SDDC Manager / vCenter / NSX Manager with expiry; certificate authority
+  (Microsoft AD CS or OpenSSL: `PUT` / `PATCH` / `DELETE certificate-authorities`); generate CSRs
+  (`PUT domains/{id}/csrs`) and view them; generate signed certificates with the CA
+  (`PUT domains/{id}/certificates`); install (`PATCH … {operationType: INSTALL}`); upload a
+  certificate signed elsewhere (`PUT …/resource-certificates/validations`, poll, then
+  `PUT …/resource-certificates`; a pasted private key is refused in the browser).
+- **Passwords** (Management → Passwords): `GET /v1/credentials` stays refused by the gateway;
+  `/api/platform/vcf-ops/credentials` lists the accounts with every password removed by the
+  server. Rotate (`PATCH /v1/credentials {operationType: ROTATE}`) and the auto-rotate policy
+  (`UPDATE_AUTO_ROTATE_POLICY`, 1–365 days) take only resource names, types, account names and
+  credential types: the server rebuilds the spec, so no password can be set from the browser.
+  Rotation tasks are listed and can be cancelled (`DELETE credentials/tasks/{id}`). SDDC
+  Manager service accounts are skipped. Each change is audited with its accounts.
+- **Backups** (Management → Backups): SFTP location, user, password, SSH fingerprint and
+  encryption passphrase (12+ characters, an upper case letter, two digits, a special
+  character) via `PUT system/backup-configuration`; schedule and retention via `PATCH`; back up
+  now via `POST backups/tasks`. Restores stay refused.
+- Tested against the mock SDDC Manager. To check on a real one: the resource types SDDC Manager
+  expects in CSR / certificate specs for NSX (`NSXT_MANAGER`) and SDDC Manager, and the
+  certificate validation answer.

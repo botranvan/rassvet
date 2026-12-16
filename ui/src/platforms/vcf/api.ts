@@ -11,6 +11,7 @@ type Json = Parameters<typeof api.post>[1];
 export const vcf = {
   get: <T>(path: string) => api.get<T>(`/platform/vcf/${path}`),
   post: <T>(path: string, body?: Json) => api.post<T>(`/platform/vcf/${path}`, body),
+  put: <T>(path: string, body?: Json) => api.put<T>(`/platform/vcf/${path}`, body),
   patch: <T>(path: string, body?: Json) => api.patch<T>(`/platform/vcf/${path}`, body),
   del: <T>(path: string, body?: Json) => api.del<T>(`/platform/vcf/${path}`, body),
 };
@@ -172,6 +173,16 @@ const LABELS: Record<string, string> = {
   UNASSIGNED_UNUSEABLE: "Unusable",
   SDDC_MANAGER: "SDDC Manager",
   VMWARE_SOFTWARE: "VMware software",
+  VCENTER: "vCenter Server",
+  PSC: "vCenter SSO",
+  NSXT_MANAGER: "NSX Manager",
+  NSXT_EDGE: "NSX Edge",
+  ESXI: "ESXi",
+  VRSLCM: "Aria Suite Lifecycle",
+  SSO: "SSO",
+  SSH: "SSH",
+  API: "API",
+  SFTP: "SFTP",
 };
 
 export function words(s: string | undefined): string {

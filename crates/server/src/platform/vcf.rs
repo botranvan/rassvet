@@ -277,6 +277,18 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("clusters/validations/{id}"),
     Rule::get("clusters/{id}/validations/{id}"),
     Rule::get("edge-clusters/validations/{id}"),
+    // Certificates (no private keys pass: SDDC Manager makes them with the CSRs) and the
+    // certificate authority settings (a Microsoft CA's secret is write-only).
+    Rule::get("domains/{id}/resource-certificates"),
+    Rule::get("domains/{id}/resource-certificates/validations/{id}"),
+    Rule::get("domains/{id}/certificates"),
+    Rule::get("domains/{id}/csrs"),
+    Rule::get("certificate-authorities"),
+    Rule::get("certificate-authorities/{id}"),
+    // Backups (the SFTP password and the passphrase are never answered).
+    Rule::get("system/backup-configuration"),
+    // Password expiry checks; credential lists go through `vcf_ops`, which removes passwords.
+    Rule::get("credentials/expirations/{id}"),
     Rule::get("tasks"),
     Rule::get("tasks/{id}"),
     Rule::get("bundles"),
@@ -300,6 +312,22 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::post("clusters/{id}/validations").reads_only(),
     Rule::patch("clusters/{id}"),
     Rule::delete("clusters/{id}"),
+    // Certificates: CSRs, generate with the CA, install, upload signed ones (validated first).
+    Rule::put("domains/{id}/csrs"),
+    Rule::put("domains/{id}/certificates"),
+    Rule::patch("domains/{id}/certificates"),
+    Rule::put("domains/{id}/resource-certificates/validations").reads_only(),
+    Rule::put("domains/{id}/resource-certificates"),
+    Rule::put("certificate-authorities"),
+    Rule::patch("certificate-authorities"),
+    Rule::delete("certificate-authorities/{id}"),
+    // Backups: settings and a backup now.
+    Rule::put("system/backup-configuration"),
+    Rule::patch("system/backup-configuration"),
+    Rule::post("backups/tasks"),
+    // Passwords: check expiry (reads only), cancel a rotation task.
+    Rule::post("credentials/expirations").reads_only(),
+    Rule::delete("credentials/tasks/{id}"),
 ];
 
 /// `ANY /api/platform/vcf/{*path}`: forwards to the SDDC Manager's `/v1/{path}` with the
@@ -338,7 +366,8 @@ pub async fn gateway(
         .map_err(|_| ApiError::new(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"))?;
     let result = async {
         let t = access(&st, &sid, &cloud_id, c, l).await?;
-        let (status, value) = c.send(&t, method, &target, body).await.map_err(err)?;
+        let (status, mut value) = c.send(&t, method, &target, body).await.map_err(err)?;
+        hide_secrets(&mut value);
         let status = StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::OK);
         Ok((status, axum::Json(value)))
     }
@@ -347,6 +376,31 @@ pub async fn gateway(
         audit(&cloud_id, &l.user, &verb, &shown, &result);
     }
     super::signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await
+}
+
+/// Replaces values under keys that hold secrets (`*password*`, `*secret*`, `*passphrase*`,
+/// `apiKey`) with "(hidden)", whatever the answer: none of the allowed calls should carry one,
+/// and this keeps it so if an SDDC Manager version adds one.
+pub(crate) fn hide_secrets(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                let l = k.to_ascii_lowercase();
+                if (l.contains("password")
+                    || l.contains("secret")
+                    || l.contains("passphrase")
+                    || l == "apikey")
+                    && !x.is_null()
+                {
+                    *x = serde_json::Value::String("(hidden)".into());
+                } else {
+                    hide_secrets(x);
+                }
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(hide_secrets),
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -393,5 +447,21 @@ mod tests {
         assert!(!ok(Method::PATCH, "hosts/h-1"));
         assert!(!ok(Method::PATCH, "credentials"));
         assert!(!ok(Method::DELETE, "domains"));
+        // Credentials only through `vcf_ops` (passwords removed); changes only as rotations there.
+        assert!(!ok(Method::GET, "credentials/tasks"));
+        assert!(!ok(
+            Method::GET,
+            "credentials/tasks/t-1/resource-credentials"
+        ));
+        assert!(ok(Method::DELETE, "credentials/tasks/t-1"));
+        assert!(ok(Method::PUT, "domains/d-1/csrs"));
+        assert!(ok(Method::PATCH, "system/backup-configuration"));
+        assert!(!ok(Method::POST, "restores/tasks"));
+        let mut v = serde_json::json!({"a": [{"password": "x", "apiKey": "k", "n": {"passphrase": "p"}}], "username": "u"});
+        super::hide_secrets(&mut v);
+        assert_eq!(v["a"][0]["password"], "(hidden)");
+        assert_eq!(v["a"][0]["apiKey"], "(hidden)");
+        assert_eq!(v["a"][0]["n"]["passphrase"], "(hidden)");
+        assert_eq!(v["username"], "u");
     }
 }

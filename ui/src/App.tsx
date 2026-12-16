@@ -86,6 +86,7 @@ import VsFolders from "@/platforms/vsphere/Folders";
 import VsRoles from "@/platforms/vsphere/Roles";
 import { CustomizationSpecs as VsCustomizationSpecs, StoragePolicies as VsStoragePolicies } from "@/platforms/vsphere/Policies";
 import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
+import { Backups as VcfBackups, Certificates as VcfCertificates, Passwords as VcfPasswords } from "@/platforms/vcf/Security";
 import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
 
 export default function App() {
@@ -150,6 +151,9 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
               <Route path="vcf/edge-clusters" element={<VcfEdgeClusters />} />
               <Route path="vcf/vcenters" element={<VcfVcenters />} />
               <Route path="vcf/nsx-managers" element={<VcfNsx />} />
+              <Route path="vcf/certificates" element={<VcfCertificates />} />
+              <Route path="vcf/passwords" element={<VcfPasswords />} />
+              <Route path="vcf/backups" element={<VcfBackups />} />
               <Route path="vcf/bundles" element={<VcfBundles />} />
               <Route path="vcf/tasks" element={<VcfTasks />} />
             </>
