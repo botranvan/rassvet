@@ -589,3 +589,34 @@ After every phase:
 - Tested against the mock vCenter. To check on a real vCenter: scheduler fields as vCenter
   answers them for tasks made in the vSphere Client, time zones with daylight saving (the
   browser's current offset is used), and roles with privileges on parents (`onParent`).
+
+### Phase 19 — customization specs, tag and library edits, VM register / unregister (REST, vim25)
+- **Gateway:** a `{name}` path segment (`rules.rs`, `name_like`): 1–80 letters, digits, spaces
+  and `-_.()+,@`, decoded first, so a slash, `%`, `?`, `#`, `..` or control character never
+  matches. The forwarded path is encoded again segment by segment (`encode_path`).
+- **Customization specs** (passwords never reach the browser):
+  - REST: `GET …/customization-specs/{name}` with every password, secret and product key
+    replaced by `(hidden)` in the gateway (`hide_secrets`); `DELETE …/{name}`; `POST
+    …?action=import` (only reads: answers a create spec) and `POST …` (create); `PUT
+    vcenter/vm/{vm}/guest/customization` (apply to a powered-off VM, used at its next power-on).
+  - Not allowed: `PUT …/{name}` and `?action=export`, which would carry the spec's
+    passwords through the browser.
+  - vim25 `CustomizationSpecManager` (`customization.rs`): `DuplicateCustomizationSpec`,
+    `RenameCustomizationSpec`, so copies keep their encrypted passwords inside vCenter. Routes
+    `POST customization-specs/{name}/duplicate|rename` `{new_name}`.
+- **Tags:** `PATCH cis/tagging/tag/{id}` and `category/{id}` (name, description).
+- **Content libraries:** `GET/PATCH/DELETE content/local-library/{id}`, `PATCH
+  content/library/item/{id}` (name, description), `POST
+  content/subscribed-library/{id}?action=sync`.
+- **VMs** (`vm_register.rs`): `RegisterVM_Task` (`.vmx` path checked, folder, resource pool,
+  optional host) as `POST vms/register`; `UnregisterVM` on powered-off VMs (409 otherwise) as
+  `POST vms/{vm}/unregister`. `InvalidPowerState` / `InvalidState` faults answer 409.
+- **UI:** customization specs page: view settings, duplicate, rename, delete, import from a
+  file (`Specs.tsx`). VM menu: "Customize guest OS" and "Remove from inventory" (powered off
+  only). Tags and categories: edit name and description. Templates: edit an item, "Content
+  libraries" dialog (edit / delete local libraries, sync subscribed ones, `Libraries.tsx`).
+  Datastore browser: register a `.vmx` file as a VM.
+- Tested against the mock vCenter. To check on a real vCenter: the REST spec detail's field
+  names (any password field not named `*password*` / `*secret*` / `product_key` would show),
+  importing files exported from another vCenter, and registering VMs on clusters without DRS
+  (they need a host).

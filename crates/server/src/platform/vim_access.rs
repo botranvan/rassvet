@@ -17,6 +17,10 @@
 //! * `POST   /api/platform/vim/{vc}/vms/{vm}/scheduled-tasks/{task}` (same body: reconfigure)
 //! * `POST   /api/platform/vim/{vc}/vms/{vm}/scheduled-tasks/{task}/run`
 //! * `DELETE /api/platform/vim/{vc}/vms/{vm}/scheduled-tasks/{task}`
+//! * `POST   /api/platform/vim/{vc}/customization-specs/{name}/duplicate` `{new_name}` (201)
+//! * `POST   /api/platform/vim/{vc}/customization-specs/{name}/rename` `{new_name}` (204)
+//! * `POST   /api/platform/vim/{vc}/vms/register` `{datastore, path, name, folder, pool, host}`
+//! * `POST   /api/platform/vim/{vc}/vms/{vm}/unregister` (powered-off VMs; files kept)
 
 use axum::{
     Json, Router,
@@ -28,12 +32,14 @@ use axum::{
 };
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
+    customization,
     datastore_files::{self, file_path_ok},
     permissions::{
         Permission, PermissionSpec, Privileges, Role, RoleSpec, principal_ok, role_name_ok,
     },
     scheduled_tasks::{ScheduledTask, ScheduledTaskSpec},
     vim::moref_ok,
+    vm_register::RegisterSpec,
 };
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +59,15 @@ pub fn router() -> Router<AppState> {
             axum::routing::post(update_role).delete(delete_role),
         )
         .route("/{vc}/privileges", get(privileges))
+        .route("/{vc}/vms/register", axum::routing::post(register_vm))
+        .route(
+            "/{vc}/customization-specs/{name}/{op}",
+            axum::routing::post(copy_or_rename_spec),
+        )
+        .route(
+            "/{vc}/vms/{vm}/unregister",
+            axum::routing::post(unregister_vm),
+        )
         .route(
             "/{vc}/vms/{vm}/scheduled-tasks",
             get(scheduled_tasks).post(create_scheduled_task),
@@ -514,6 +529,104 @@ async fn remove_scheduled_task(
     Path((vc, vm, task)): Path<(String, String, String)>,
 ) -> Result<StatusCode, ApiError> {
     task_op(st, sid, sel, vc, vm, task, "remove", Method::DELETE).await
+}
+
+// ------------------------------------------------------------------ customization specs
+
+#[derive(Deserialize)]
+pub struct NewSpecName {
+    pub new_name: String,
+}
+
+async fn copy_or_rename_spec(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, name, op)): Path<(String, String, String)>,
+    Json(b): Json<NewSpecName>,
+) -> Result<StatusCode, ApiError> {
+    let copy = match op.as_str() {
+        "duplicate" => true,
+        "rename" => false,
+        _ => return Err(ApiError::new(StatusCode::NOT_FOUND, "unknown operation")),
+    };
+    let new_name = b.new_name.trim().to_owned();
+    if !customization::spec_name_ok(&name) || !customization::spec_name_ok(&new_name) {
+        return Err(bad(
+            "a spec name is 1 to 80 letters, digits, spaces or -_.()+,@",
+        ));
+    }
+    let ok = if copy {
+        StatusCode::CREATED
+    } else {
+        StatusCode::NO_CONTENT
+    };
+    let what = format!(
+        "{} customization spec {name:?} as {new_name:?}",
+        if copy { "duplicate" } else { "rename" }
+    );
+    with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        ok,
+        async |c, s| c.copy_or_rename_spec(&s, &name, &new_name, copy).await,
+    )
+    .await?;
+    Ok(ok)
+}
+
+// ------------------------------------------------------------------ register / unregister
+
+async fn register_vm(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+    Json(b): Json<RegisterSpec>,
+) -> Result<(StatusCode, Json<super::vim::Started>), ApiError> {
+    b.check().map_err(|e| match e {
+        rassvet_vsphere_client::Error::Api { message, .. } => bad(&message),
+        other => bad(&other.to_string()),
+    })?;
+    let what = format!(
+        "RegisterVM_Task {} {} into {} pool {}",
+        b.datastore, b.path, b.folder, b.pool
+    );
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.register_vm(&s, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(super::vim::Started { task })))
+}
+
+async fn unregister_vm(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    if !moref_ok(&vm) {
+        return Err(bad("invalid VM id"));
+    }
+    with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, format!("UnregisterVM {vm}"))),
+        StatusCode::NO_CONTENT,
+        async |c, s| c.unregister_vm(&s, &vm).await,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

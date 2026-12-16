@@ -1,6 +1,6 @@
 /**
  * vSphere tags and tag categories (vSphere Automation `cis/tagging`), across the vCenters:
- * create and delete. Tags are attached to virtual machines from the VM page.
+ * create, rename / describe and delete. Tags are attached to virtual machines from the VM page.
  */
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/DataTable";
@@ -8,6 +8,7 @@ import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
+import { EditDialog } from "./Libraries";
 import { type At, type Tag, type TagCategory, useAllTagging, useTagging, vs } from "./api";
 
 const enc = encodeURIComponent;
@@ -18,6 +19,7 @@ export default function Tags() {
   const [tab, setTab] = useState<Tab>("tags");
   const [creating, setCreating] = useState<Tab | null>(null);
   const [deleting, setDeleting] = useState<{ kind: Tab; vc: string; id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<{ kind: Tab; vc: string; id: string; name: string; description?: string } | null>(null);
   const label = (vc: string) => t.vcenters?.find((v) => v.id === vc)?.label ?? vc;
   const catName = (vc: string, id: string) => t.categories?.find((c) => c.vc === vc && c.id === id)?.name ?? id;
   const domain = <T extends { vc: string }>(): Column<T>[] =>
@@ -83,7 +85,11 @@ export default function Tags() {
           empty={tr("No tags.")}
           onRefresh={t.refetch}
           refreshing={t.fetching}
-          rowActions={(x) => [{ label: tr("Delete tag"), icon: "trash", danger: true, onSelect: () => setDeleting({ kind: "tags", vc: x.vc, id: x.id, name: x.name }) }]}
+          rowActions={(x) => [
+            { label: tr("Edit name and description"), icon: "pencil", onSelect: () => setEditing({ kind: "tags", ...x }) },
+            "-",
+            { label: tr("Delete tag"), icon: "trash", danger: true, onSelect: () => setDeleting({ kind: "tags", vc: x.vc, id: x.id, name: x.name }) },
+          ]}
         />
       ) : (
         <DataTable
@@ -97,11 +103,23 @@ export default function Tags() {
           empty={tr("No categories.")}
           onRefresh={t.refetch}
           refreshing={t.fetching}
-          rowActions={(c) => [{ label: tr("Delete category"), icon: "trash", danger: true, onSelect: () => setDeleting({ kind: "categories", vc: c.vc, id: c.id, name: c.name }) }]}
+          rowActions={(c) => [
+            { label: tr("Edit name and description"), icon: "pencil", onSelect: () => setEditing({ kind: "categories", ...c }) },
+            "-",
+            { label: tr("Delete category"), icon: "trash", danger: true, onSelect: () => setDeleting({ kind: "categories", vc: c.vc, id: c.id, name: c.name }) },
+          ]}
         />
       )}
       {creating === "categories" && <CreateCategory vcs={t.connected} onClose={() => setCreating(null)} />}
       {creating === "tags" && <CreateTag vcs={t.connected} onClose={() => setCreating(null)} />}
+      {editing && (
+        <EditDialog
+          title={editing.kind === "tags" ? tr("Edit tag {name}", { name: editing.name }) : tr("Edit category {name}", { name: editing.name })}
+          initial={editing}
+          onClose={() => setEditing(null)}
+          run={(b) => vs.patch(editing.vc, `cis/tagging/${editing.kind === "tags" ? "tag" : "category"}/${enc(editing.id)}`, b)}
+        />
+      )}
       {deleting && (
         <PlatformAction
           scope="vsphere"

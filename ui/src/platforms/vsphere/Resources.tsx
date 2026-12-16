@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
 import { ImportDialog, ImportsCard, useImports } from "./LibraryImport";
+import { EditDialog, LibrariesDialog } from "./Libraries";
 import { type PortGroup, PortGroupDialog, usePortGroups, vlanLabel } from "./PortGroups";
 import { DatastoreBrowser } from "./vimInventory";
 import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vim, vs, waitTask } from "./api";
@@ -28,6 +29,8 @@ export function Templates() {
   const [importing, setImporting] = useState<"url" | "file" | null>(null);
   const imports = useImports();
   const [deleting, setDeleting] = useState<At<LibraryItem> | null>(null);
+  const [editing, setEditing] = useState<At<LibraryItem> | null>(null);
+  const [libs, setLibs] = useState(false);
   const columns: Column<At<LibraryItem>>[] = [
     { key: "name", header: tr("Name"), cell: (i) => <span className="truncate font-medium">{i.name}</span>, value: (i) => i.name },
     { key: "type", header: tr("Type"), width: "9rem", cell: (i) => <Badge tone={i.type === "iso" ? "neutral" : "accent"}>{tr(ITEM_TYPES[i.type ?? ""] ?? i.type ?? "—")}</Badge>, value: (i) => i.type },
@@ -50,6 +53,10 @@ export function Templates() {
             <Button onClick={() => setImporting("url")}>
               <Icon name="link" />
               {tr("Import from URL")}
+            </Button>
+            <Button onClick={() => setLibs(true)}>
+              <Icon name="archive" />
+              {tr("Content libraries")}
             </Button>
             <Button onClick={() => setCreating(true)}>
               <Icon name="plus" />
@@ -74,11 +81,21 @@ export function Templates() {
         refreshing={list.fetching}
         rowActions={(i) => [
           i.type !== "iso" && { label: tr("Create a virtual machine"), icon: "plus", onSelect: () => navigate("/vsphere/vms/new") },
-          i.type !== "iso" && "-",
+          { label: tr("Edit name and description"), icon: "pencil", onSelect: () => setEditing(i) },
+          "-",
           { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setDeleting(i) },
         ]}
       />
       {creating && <CreateLibrary onClose={() => setCreating(false)} />}
+      {libs && <LibrariesDialog items={list.rows} onClose={() => setLibs(false)} />}
+      {editing && (
+        <EditDialog
+          title={tr("Edit {name}", { name: editing.name })}
+          initial={editing}
+          onClose={() => setEditing(null)}
+          run={(b) => vs.patch(editing.vc, `content/library/item/${encodeURIComponent(editing.id)}`, b)}
+        />
+      )}
       {deleting && (
         <PlatformAction
           scope="vsphere"

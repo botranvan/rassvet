@@ -63,6 +63,7 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("vcenter/vm/{id}/storage/policy"),
     Rule::get("vcenter/storage/policies"),
     Rule::get("vcenter/guest/customization-specs"),
+    Rule::get("vcenter/guest/customization-specs/{name}"),
     Rule::get("cis/tagging/category"),
     Rule::get("cis/tagging/category/{id}"),
     Rule::get("cis/tagging/tag"),
@@ -83,6 +84,27 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::patch("vcenter/vm/{id}/hardware/memory"),
     Rule::patch("vcenter/vm/{id}/hardware/boot"),
     Rule::put("vcenter/vm/{id}/hardware/boot/device"),
+    // Customization specs: create (from an imported file: import only reads, it answers a
+    // create spec), delete, apply to a powered-off VM. Duplicate and rename go through vim25
+    // (`/api/platform/vim/<vc>/customization-specs/...`) so passwords stay in vCenter; a
+    // spec read here has its passwords hidden (`hide_secrets`).
+    Rule::post("vcenter/guest/customization-specs"),
+    Rule::post("vcenter/guest/customization-specs")
+        .with_actions(&["import"])
+        .reads_only(),
+    Rule::delete("vcenter/guest/customization-specs/{name}"),
+    Rule::put("vcenter/vm/{id}/guest/customization"),
+    // Tags and categories: rename, describe (and a category's cardinality / types).
+    Rule::patch("cis/tagging/tag/{id}"),
+    Rule::patch("cis/tagging/category/{id}"),
+    // Content libraries: local library settings and delete, item name / description,
+    // subscribed library sync.
+    Rule::get("content/local-library/{id}"),
+    Rule::patch("content/local-library/{id}"),
+    Rule::delete("content/local-library/{id}"),
+    Rule::patch("content/library/item/{id}"),
+    Rule::get("content/subscribed-library/{id}"),
+    Rule::post("content/subscribed-library/{id}").with_actions(&["sync"]),
     Rule::post("vcenter/vm/{id}/hardware/disk"),
     Rule::delete("vcenter/vm/{id}/hardware/disk/{id}"),
     Rule::post("vcenter/vm/{id}/hardware/ethernet"),
@@ -230,8 +252,8 @@ pub async fn gateway(
         })?)
     };
     let target = match rules::canonical_query(uri.query()) {
-        Some(q) => format!("/api/{path}?{q}"),
-        None => format!("/api/{path}"),
+        Some(q) => format!("/api/{}?{q}", rules::encode_path(&path)),
+        None => format!("/api/{}", rules::encode_path(&path)),
     };
     let shown = format!("vCenter {vc} {target}");
     let verb = method.clone();
@@ -240,7 +262,10 @@ pub async fn gateway(
     let result = client
         .send(&session, method, &target, body)
         .await
-        .map(|(status, value)| {
+        .map(|(status, mut value)| {
+            if verb == Method::GET && path.starts_with("vcenter/guest/customization-specs/") {
+                hide_secrets(&mut value);
+            }
             (
                 StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::OK),
                 Json(value),
@@ -258,6 +283,27 @@ pub async fn gateway(
     signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await
 }
 
+/// Replaces every value under a key that names a password, key or secret with a marker
+/// (customization specs hold Windows administrator and domain passwords, and a product key).
+fn hide_secrets(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                let k = k.to_ascii_lowercase();
+                if (k.contains("password") || k.contains("secret") || k == "product_key")
+                    && !x.is_null()
+                {
+                    *x = serde_json::Value::String("(hidden)".into());
+                } else {
+                    hide_secrets(x);
+                }
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(hide_secrets),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use axum::http::Method;
@@ -265,6 +311,18 @@ mod tests {
     fn ok(m: Method, p: &str) -> bool {
         let (path, q) = p.split_once('?').map_or((p, None), |(a, b)| (a, Some(b)));
         super::rules::check(super::RULES, &m, path, q, p).is_ok()
+    }
+
+    #[test]
+    fn hides_spec_secrets() {
+        let mut v = serde_json::json!({"spec": {"configuration_spec": {"windows_config": {"sysprep": {
+            "gui_unattended": {"password": {"value": "p", "is_plain_text": true}, "auto_logon": false},
+            "domain": {"domain_password": "d", "domain": "corp"},
+            "user_data": {"product_key": "AAAA", "full_name": "x"}}}}}});
+        super::hide_secrets(&mut v);
+        let s = v.to_string();
+        assert!(!s.contains("\"p\"") && !s.contains("\"d\"") && !s.contains("AAAA"));
+        assert!(s.contains("corp") && s.contains("auto_logon"));
     }
 
     #[test]
@@ -299,6 +357,34 @@ mod tests {
             "vcenter/vm/vm-1/hardware/ethernet/4000?action=disconnect"
         ));
         assert!(ok(Method::POST, "vcenter/resource-pool"));
+        // Phase 19: specs by name, import / export read only, library and tag edits.
+        assert!(ok(
+            Method::DELETE,
+            "vcenter/guest/customization-specs/Linux web (DHCP)"
+        ));
+        assert!(ok(
+            Method::POST,
+            "vcenter/guest/customization-specs?action=import"
+        ));
+        assert!(!ok(
+            Method::POST,
+            "vcenter/guest/customization-specs/lin?action=export"
+        ));
+        assert!(!ok(Method::PUT, "vcenter/guest/customization-specs/lin"));
+        assert!(!ok(
+            Method::POST,
+            "vcenter/guest/customization-specs/lin?action=delete"
+        ));
+        assert!(ok(Method::PUT, "vcenter/vm/vm-1/guest/customization"));
+        assert!(ok(
+            Method::POST,
+            "content/subscribed-library/abc?action=sync"
+        ));
+        assert!(!ok(
+            Method::POST,
+            "content/subscribed-library/abc?action=evict"
+        ));
+        assert!(!ok(Method::DELETE, "content/subscribed-library/abc"));
         assert!(ok(Method::PATCH, "vcenter/vm/vm-1/hardware/boot"));
         assert!(ok(Method::PUT, "vcenter/vm/vm-1/hardware/boot/device"));
         assert!(!ok(Method::PUT, "vcenter/vm/vm-1/hardware/boot"));

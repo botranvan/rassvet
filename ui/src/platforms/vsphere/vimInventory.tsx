@@ -1,6 +1,6 @@
 /**
  * Inventory dialogs through vim25 (`/api/platform/vim/<vc>/...`): the datastore browser
- * (with new folder and delete),
+ * (with new folder, upload, download, delete, and registering a VM from its .vmx file),
  * cluster HA / DRS settings, and a host's performance.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -12,7 +12,7 @@ import { Button, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
-import { bytes, vim, waitTask } from "./api";
+import { type Cluster, type Folder, bytes, useVs, vim, vs, waitTask } from "./api";
 import { PerformancePanel } from "./Performance";
 
 const enc = encodeURIComponent;
@@ -38,7 +38,7 @@ const KIND: Record<string, { icon: string; label: string }> = {
 
 export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string; datastore: string; name: string; onClose: () => void }) {
   const [path, setPath] = useState("");
-  const [sub, setSub] = useState<{ kind: "folder" } | { kind: "upload" } | { kind: "delete"; file: DsFile } | null>(null);
+  const [sub, setSub] = useState<{ kind: "folder" } | { kind: "upload" } | { kind: "delete" | "register"; file: DsFile } | null>(null);
   const q = useQuery({
     queryKey: ["vsphere", vc, "vim:files", datastore, path],
     queryFn: () => vim.get<Listing>(vc, `datastores/${enc(datastore)}/files?path=${enc(path)}`),
@@ -117,6 +117,17 @@ export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string;
                     <td className="py-1.5 pr-3 text-right tabular-nums">{f.kind === "folder" ? "—" : bytes(f.size ?? undefined)}</td>
                     <td className="hidden py-1.5 text-muted md:table-cell">{fmtDate(f.modified)}</td>
                     <td className="py-1.5 text-right whitespace-nowrap">
+                      {f.kind === "config" && /\.vmx$/i.test(f.name) && (
+                        <button
+                          type="button"
+                          aria-label={tr("Register {name} as a virtual machine", { name: f.name })}
+                          title={tr("Register virtual machine")}
+                          className="rounded-md p-1 text-muted hover:bg-ink/5 hover:text-ink"
+                          onClick={() => setSub({ kind: "register", file: f })}
+                        >
+                          <Icon name="plus" className="size-4" />
+                        </button>
+                      )}
                       {f.kind !== "folder" && (
                         <a
                           href={withCloud(`/api/platform/vim/${enc(vc)}/datastores/${enc(datastore)}/download?path=${enc(path ? `${path}/${f.name}` : f.name)}`)}
@@ -147,6 +158,7 @@ export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string;
       </Dialog>
       {sub?.kind === "upload" && <UploadFileDialog vc={vc} datastore={datastore} name={name} path={path} existing={q.data?.files ?? []} onClose={() => setSub(null)} />}
       {sub?.kind === "folder" && <NewFolderDialog vc={vc} datastore={datastore} name={name} path={path} onClose={() => setSub(null)} />}
+      {sub?.kind === "register" && <RegisterVmDialog vc={vc} datastore={datastore} dsName={name} path={path ? `${path}/${sub.file.name}` : sub.file.name} onClose={() => setSub(null)} />}
       {sub?.kind === "delete" && <DeleteFileDialog vc={vc} datastore={datastore} name={name} path={path ? `${path}/${sub.file.name}` : sub.file.name} file={sub.file} onClose={() => setSub(null)} />}
     </>
   );
@@ -273,6 +285,50 @@ function NewFolderDialog({ vc, datastore, name, path, onClose }: { vc: string; d
       <Field label={tr("Name")} hint={folder && !ok ? tr("Up to 200 characters, without / \\ [ ] or control characters.") : undefined}>
         {(id) => <Input id={id} value={folder} onChange={(e) => setFolder(e.target.value)} maxLength={200} autoFocus />}
       </Field>
+    </PlatformAction>
+  );
+}
+
+/** Registers the VM whose .vmx file this is (`RegisterVM_Task`): name, folder and where it runs. */
+function RegisterVmDialog({ vc, datastore, dsName, path, onClose }: { vc: string; datastore: string; dsName: string; path: string; onClose: () => void }) {
+  const base = path.split("/").pop()!.replace(/\.vmx$/i, "");
+  const [name, setName] = useState(base);
+  const folders = useVs<Folder[]>(vc, "vcenter/folder?type=VIRTUAL_MACHINE");
+  const clusters = useVs<Cluster[]>(vc, "vcenter/cluster");
+  const pools = useVs<{ resource_pool: string; name: string }[]>(vc, "vcenter/resource-pool");
+  const [folderPick, setFolder] = useState("");
+  const folder = folderPick || (folders.data ?? []).find((f) => f.name === "vm" || f.name === "Discovered virtual machine")?.folder || folders.data?.[0]?.folder || "";
+  const [placePick, setPlace] = useState("");
+  const place = placePick || (clusters.data?.[0] ? `c:${clusters.data[0].cluster}` : "");
+  const options = [
+    ...(clusters.data ?? []).map((c) => ({ value: `c:${c.cluster}`, label: c.name, description: tr("Cluster"), icon: "layers" })),
+    ...(pools.data ?? []).filter((p) => p.name !== "Resources").map((p) => ({ value: `p:${p.resource_pool}`, label: p.name, description: tr("Resource pool"), icon: "folder-tree" })),
+  ];
+  const nameOk = name.length <= 80 && name.trim() === name && !/[\x00-\x1f]/.test(name);
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={onClose}
+      title={tr("Register {name}", { name: path.split("/").pop()! })}
+      description={tr("Adds the virtual machine described by [{ds}] {path} to the inventory, powered off. Its disks stay where they are.", { ds: dsName, path })}
+      submitLabel={tr("Register")}
+      done={(r: "done" | "running") => (r === "done" ? tr("{name} registered", { name: name || base }) : tr("Still running in vCenter: {what}", { what: tr("{name} registered", { name: name || base }) }))}
+      canSubmit={nameOk && !!folder && !!place}
+      run={async () => {
+        const pool = place.startsWith("c:") ? (await vs.get<{ resource_pool: string }>(vc, `vcenter/cluster/${enc(place.slice(2))}`)).resource_pool : place.slice(2);
+        return waitTask(vc, await vim.post<{ task: string }>(vc, "vms/register", { datastore, path, name, folder, pool }));
+      }}
+    >
+      <div className="space-y-4">
+        <Field label={tr("Name")} hint={tr("Empty: the name in the .vmx file.")}>
+          {(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />}
+        </Field>
+        <Field label={tr("Folder")}>
+          {(id) => <Picker id={id} value={folder} onChange={setFolder} loading={folders.isPending} options={(folders.data ?? []).map((f) => ({ value: f.folder, label: f.name, icon: "folder" }))} />}
+        </Field>
+        <Field label={tr("Runs in")}>{(id) => <Picker id={id} value={place} onChange={setPlace} loading={clusters.isPending || pools.isPending} options={options} />}</Field>
+        <ErrorNotice error={folders.error ?? clusters.error ?? pools.error} />
+      </div>
     </PlatformAction>
   );
 }

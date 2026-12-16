@@ -1,13 +1,17 @@
 /**
  * Storage policies (`vcenter/storage/policies`) and guest customization specs
  * (`vcenter/guest/customization-specs`) of the vCenters. Policies are applied to VMs from the
- * VM page; specs when deploying a VM template.
+ * VM page; specs when deploying a VM template or to a powered-off VM. Specs are viewed,
+ * duplicated, renamed, deleted and imported (`Specs.tsx`).
  */
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Badge, ErrorNotice, PageHeader } from "@/components/ui";
+import { Badge, Button, ErrorNotice, Icon, PageHeader } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
-import { type At, type CustomizationSpec, type StoragePolicy, useAcross } from "./api";
+import { PlatformAction } from "../vcf/common";
+import { type At, type CustomizationSpec, type StoragePolicy, useAcross, vs } from "./api";
+import { CopyRenameSpec, ImportSpec, SpecDetails } from "./Specs";
 
 function useLabel(vcenters?: { id: string; label: string }[]) {
   return (vc: string) => vcenters?.find((v) => v.id === vc)?.label ?? vc;
@@ -37,6 +41,8 @@ export function StoragePolicies() {
 export function CustomizationSpecs() {
   const list = useAcross<CustomizationSpec>("vcenter/guest/customization-specs");
   const label = useLabel(list.vcenters);
+  const [op, setOp] = useState<{ kind: "view" | "copy" | "rename" | "delete"; s: At<CustomizationSpec> } | { kind: "import" } | null>(null);
+  const close = () => setOp(null);
   const columns: Column<At<CustomizationSpec>>[] = [
     { key: "name", header: tr("Name"), cell: (s) => <span className="truncate font-medium">{s.name}</span>, value: (s) => s.name },
     { key: "os", header: tr("Guest OS"), width: "8rem", cell: (s) => <Badge>{s.os_type === "WINDOWS" ? "Windows" : s.os_type === "LINUX" ? "Linux" : (s.os_type ?? "—")}</Badge>, value: (s) => s.os_type },
@@ -48,10 +54,42 @@ export function CustomizationSpecs() {
     <>
       <PageHeader
         title={tr("Customization specs")}
-        description={tr("Guest customization specifications: host name, network and domain settings applied when a VM template is deployed.")}
+        description={tr("Guest customization specifications: host name, network and domain settings applied when a VM template is deployed, or to a powered-off VM from its menu.")}
+        actions={
+          <Button onClick={() => setOp({ kind: "import" })}>
+            <Icon name="upload" />
+            {tr("Import spec")}
+          </Button>
+        }
       />
       <ErrorNotice error={list.error} className="mb-4" />
-      <DataTable rows={list.rows} columns={columns} rowKey={(s) => `${s.vc}/${s.name}`} loading={list.loading} tableId="vs-customization-specs" noun={tr("specs")} rowLabel={(s) => s.name} empty={tr("No customization specs.")} onRefresh={list.refetch} refreshing={list.fetching} />
+      <DataTable rows={list.rows} columns={columns} rowKey={(s) => `${s.vc}/${s.name}`} loading={list.loading} tableId="vs-customization-specs" noun={tr("specs")} rowLabel={(s) => s.name} empty={tr("No customization specs.")}
+        onRefresh={list.refetch}
+        refreshing={list.fetching}
+        rowActions={(x) => [
+          { label: tr("View settings"), icon: "eye", onSelect: () => setOp({ kind: "view", s: x }) },
+          { label: tr("Duplicate"), icon: "copy-plus", onSelect: () => setOp({ kind: "copy", s: x }) },
+          { label: tr("Rename"), icon: "pencil", onSelect: () => setOp({ kind: "rename", s: x }) },
+          "-",
+          { label: tr("Delete spec"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", s: x }) },
+        ]}
+      />
+      {op?.kind === "view" && <SpecDetails spec={op.s} onClose={close} />}
+      {(op?.kind === "copy" || op?.kind === "rename") && <CopyRenameSpec spec={op.s} copy={op.kind === "copy"} onClose={close} />}
+      {op?.kind === "import" && <ImportSpec onClose={close} />}
+      {op?.kind === "delete" && (
+        <PlatformAction
+          scope="vsphere"
+          danger
+          onClose={close}
+          title={tr("Delete {name}?", { name: op.s.name })}
+          submitLabel={tr("Delete spec")}
+          done={tr("{name} deleted", { name: op.s.name })}
+          run={() => vs.del(op.s.vc, `vcenter/guest/customization-specs/${encodeURIComponent(op.s.name)}`)}
+        >
+          <p className="text-sm">{tr("Virtual machines already customized with it keep their settings.")}</p>
+        </PlatformAction>
+      )}
     </>
   );
 }

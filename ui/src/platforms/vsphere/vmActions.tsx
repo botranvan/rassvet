@@ -5,7 +5,8 @@ import { Picker } from "@/components/Picker";
 import { Field, Input, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
-import { type PowerState, type VmInfo, mib, useVs, vs } from "./api";
+import { type PowerState, type VmInfo, mib, useVs, vim, vs } from "./api";
+import { ApplySpecDialog } from "./Specs";
 import { CloneDialog, MigrateDialog, TemplateDialog } from "./vmManage";
 
 /** A VM as the actions need it. */
@@ -18,7 +19,7 @@ export interface VmRef {
   memory_size_MiB?: number;
 }
 
-type Dialog = { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template"; vm: VmRef } | null;
+type Dialog = { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister"; vm: VmRef } | null;
 
 const enc = encodeURIComponent;
 
@@ -71,7 +72,20 @@ export function useVmActions(onDeleted?: () => void) {
       { label: tr("Clone"), icon: "copy-plus", onSelect: () => setDialog({ kind: "clone", vm }) },
       { label: tr("Migrate"), icon: "arrow-right-left", onSelect: () => setDialog({ kind: "migrate", vm }) },
       { label: tr("Save as template"), icon: "archive", onSelect: () => setDialog({ kind: "template", vm }) },
+      {
+        label: tr("Customize guest OS"),
+        icon: "settings",
+        disabled: vm.power_state !== "POWERED_OFF" && tr("Power the virtual machine off first"),
+        onSelect: () => setDialog({ kind: "customize", vm }),
+      },
       "-",
+      {
+        label: tr("Remove from inventory"),
+        icon: "unlink",
+        danger: true,
+        disabled: vm.power_state !== "POWERED_OFF" && tr("Power the virtual machine off first"),
+        onSelect: () => setDialog({ kind: "unregister", vm }),
+      },
       { label: tr("Delete virtual machine"), icon: "trash", danger: true, onSelect: () => setDialog({ kind: "delete", vm }) },
     ];
   };
@@ -83,6 +97,23 @@ export function useVmActions(onDeleted?: () => void) {
       {dialog.kind === "clone" && <CloneDialog vm={dialog.vm} onClose={close} />}
       {dialog.kind === "migrate" && <MigrateDialog vm={dialog.vm} onClose={close} />}
       {dialog.kind === "template" && <TemplateDialog vm={dialog.vm} onClose={close} />}
+      {dialog.kind === "customize" && <ApplySpecDialog vm={dialog.vm} onClose={close} />}
+      {dialog.kind === "unregister" && (
+        <PlatformAction
+          scope="vsphere"
+          danger
+          onClose={close}
+          title={tr("Remove {name} from the inventory?", { name: dialog.vm.name })}
+          submitLabel={tr("Remove from inventory")}
+          done={tr("{name} removed from the inventory", { name: dialog.vm.name })}
+          onDone={() => onDeleted?.()}
+          run={() => vim.post(dialog.vm.vc, `vms/${enc(dialog.vm.vm)}/unregister`)}
+        >
+          <p className="text-sm">
+            {tr("vCenter forgets the virtual machine but its files stay on the datastore: register its .vmx file again from the datastore browser to bring it back. Its snapshots stay, its tags, permissions and scheduled tasks are lost.")}
+          </p>
+        </PlatformAction>
+      )}
       {(dialog.kind === "stop" || dialog.kind === "reset") && (
         <PlatformAction
           scope="vsphere"

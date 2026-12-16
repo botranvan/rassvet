@@ -5,7 +5,8 @@
 use axum::http::{Method, StatusCode};
 use rassvet_ext_api::ApiError;
 
-/// One allowed call. `path` segments are literal, or `{id}` for one id-like segment.
+/// One allowed call. `path` segments are literal, `{id}` for one id-like segment, or
+/// `{name}` for one name segment (see [`name_like`]).
 /// `actions`: the values of `?action=` the call may carry (empty: none allowed).
 pub struct Rule {
     pub method: Method,
@@ -77,6 +78,29 @@ fn id_like(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
+/// A name segment (customization spec names: `Linux web (DHCP)`), already percent-decoded:
+/// 1–80 characters, letters, digits, spaces and `-_.()+,@`, not only dots, no leading or
+/// trailing space. No slashes, `%`, `?`, `#` or control characters.
+fn name_like(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars().count() <= 80
+        && s.chars().any(|c| c.is_alphanumeric())
+        && s.trim() == s
+        && s.chars().all(|c| {
+            c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.' | '(' | ')' | '+' | ',' | '@')
+        })
+}
+
+/// The path to send on: each (decoded) segment percent-encoded again, so a name with spaces
+/// or other characters reaches the server as one segment.
+pub fn encode_path(path: &str) -> String {
+    let mut u = url::Url::parse("rassvet:/").expect("static URL");
+    if let Ok(mut segs) = u.path_segments_mut() {
+        segs.clear().extend(path.split('/'));
+    }
+    u.path().trim_start_matches('/').to_owned()
+}
+
 fn path_matches(pattern: &str, path: &str) -> bool {
     let mut p = pattern.split('/');
     let mut s = path.split('/');
@@ -84,6 +108,7 @@ fn path_matches(pattern: &str, path: &str) -> bool {
         match (p.next(), s.next()) {
             (None, None) => return true,
             (Some("{id}"), Some(seg)) if id_like(seg) => {}
+            (Some("{name}"), Some(seg)) if name_like(seg) => {}
             (Some(lit), Some(seg)) if lit == seg => {}
             _ => return false,
         }
@@ -163,6 +188,29 @@ mod tests {
 
     fn kind(m: Method, p: &str, q: Option<&str>) -> Option<Kind> {
         check(RULES, &m, p, q, p).ok()
+    }
+
+    #[test]
+    fn name_segments() {
+        const R: &[Rule] = &[Rule::delete("vcenter/guest/customization-specs/{name}")];
+        let ok = |p: &str| check(R, &Method::DELETE, p, None, p).is_ok();
+        assert!(ok("vcenter/guest/customization-specs/Linux web (DHCP)"));
+        assert!(ok("vcenter/guest/customization-specs/win-2022_std"));
+        assert!(!ok("vcenter/guest/customization-specs/.."));
+        assert!(!ok("vcenter/guest/customization-specs/a/b"));
+        assert!(!ok("vcenter/guest/customization-specs/a?x"));
+        assert!(!ok("vcenter/guest/customization-specs/a%2Fb"));
+        assert!(!ok("vcenter/guest/customization-specs/ lead"));
+        assert!(!ok("vcenter/guest/customization-specs/a\nb"));
+        assert!(!ok(&format!(
+            "vcenter/guest/customization-specs/{}",
+            "a".repeat(81)
+        )));
+        assert_eq!(
+            encode_path("vcenter/guest/customization-specs/Linux web (DHCP)"),
+            "vcenter/guest/customization-specs/Linux%20web%20(DHCP)"
+        );
+        assert_eq!(encode_path("vcenter/vm/vm-42"), "vcenter/vm/vm-42");
     }
 
     #[test]
