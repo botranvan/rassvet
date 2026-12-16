@@ -468,3 +468,13 @@ export function taskLabel(name: string) {
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
 }
+
+/** `GET vcenter/vm/{vm}/guest/networking/interfaces` (VMware Tools). */
+export interface GuestInterface {
+  mac_address?: string;
+  nic?: string;
+  ip?: { ip_addresses?: { ip_address: string; prefix_length: number; state?: string }[] };
+}
+
+/** `GET vcenter/vm/{vm}/guest/local-filesystem` (VMware Tools): keyed by mount point. */
+export type GuestFilesystems = Record<string, { capacity: number; free_space: number; filesystem?: string }>;

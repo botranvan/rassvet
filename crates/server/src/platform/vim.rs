@@ -28,6 +28,13 @@
 //! * `POST   /api/platform/vim/{vc}/hosts/{host}/power` `{action: "reboot" | "shutdown"}`
 //! * `GET    /api/platform/vim/{vc}/datastores/{datastore}/files?path=`
 //!
+//! And one REST flow kept server side (several calls that must go together):
+//!
+//! * `POST   /api/platform/vim/{vc}/library/imports` `{library, name, description?, url}`
+//!   (an `.ova` or `.iso` vCenter downloads itself; answers `{item, session}`)
+//! * `GET    /api/platform/vim/{vc}/library/imports/{session}`
+//! * `DELETE /api/platform/vim/{vc}/library/imports/{session}` (cancel)
+//!
 //! Changes answer `{task}`; the page follows it with the tasks route.
 
 use axum::{
@@ -38,7 +45,7 @@ use axum::{
 };
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
-    Session, Vsphere,
+    Session, Vsphere, library,
     vim::{
         AlarmState, ClusterSettings, DatastoreListing, EventInfo, FolderInfo, Perf, RecentTask,
         Snapshots, TaskInfo, VmSnapshotSummary,
@@ -87,6 +94,11 @@ pub fn router() -> Router<AppState> {
         )
         .route("/{vc}/hosts/{host}/power", post(host_power))
         .route("/{vc}/datastores/{datastore}/files", get(browse))
+        .route("/{vc}/library/imports", post(start_import))
+        .route(
+            "/{vc}/library/imports/{session}",
+            get(import_status).delete(cancel_import),
+        )
 }
 
 #[derive(Serialize)]
@@ -732,6 +744,96 @@ async fn browse(
     .map(Json)
 }
 
+#[derive(Deserialize)]
+pub struct NewImport {
+    pub library: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub url: String,
+}
+
+/// The URL as the audit log shows it: scheme, host and path, never the query or fragment
+/// (pre-signed links carry their credentials there).
+fn shown_url(raw: &str) -> String {
+    reqwest::Url::parse(raw)
+        .map(|u| {
+            format!(
+                "{}://{}{}",
+                u.scheme(),
+                u.host_str().unwrap_or_default(),
+                u.path()
+            )
+        })
+        .unwrap_or_else(|_| "(invalid URL)".into())
+}
+
+async fn start_import(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+    Json(b): Json<NewImport>,
+) -> Result<(StatusCode, Json<library::ImportStarted>), ApiError> {
+    if !name_ok(&b.name) || b.description.len() > 1024 {
+        return Err(bad(
+            "the name must be 1 to 80 characters and the description at most 1024",
+        ));
+    }
+    library::check_url(&b.url).map_err(map)?;
+    let what = format!(
+        "library import into {} name={} from {}",
+        b.library,
+        b.name.trim(),
+        shown_url(&b.url)
+    );
+    let started = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| {
+            c.import_from_url(&s, &b.library, b.name.trim(), &b.description, &b.url)
+                .await
+        },
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(started)))
+}
+
+async fn import_status(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, session)): Path<(String, String)>,
+) -> Result<Json<library::ImportStatus>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.import_status(&s, &session).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn cancel_import(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, session)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let what = format!("library import cancel {session}");
+    with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::DELETE, what)),
+        async |c, s| c.cancel_import(&s, &session).await,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -743,5 +845,9 @@ mod tests {
         assert!(super::folder_name_ok("Production"));
         assert!(!super::folder_name_ok("a/b"));
         assert!(!super::folder_name_ok("50%"));
+        assert_eq!(
+            super::shown_url("https://s3.example.com/b/x.ova?X-Amz-Signature=secret#f"),
+            "https://s3.example.com/b/x.ova"
+        );
     }
 }

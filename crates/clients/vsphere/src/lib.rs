@@ -11,6 +11,7 @@
 //! what the Automation REST API lacks: snapshots, rename, disk extend ([`vim`]).
 
 pub mod error;
+pub mod library;
 mod soap;
 pub mod vim;
 pub mod xml;

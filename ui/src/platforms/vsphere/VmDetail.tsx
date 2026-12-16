@@ -27,6 +27,7 @@ import {
   useVsInvalidate,
 } from "./api";
 import { useVmActions } from "./vmActions";
+import { GuestDetailsCard } from "./GuestDetails";
 import { PerformancePanel } from "./Performance";
 import { EventsPanel, ExtendDiskDialog, MoveToFolderDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
 import {
@@ -219,6 +220,13 @@ export default function VmDetail() {
                     </p>
                   )}
                 </Card>
+                {on && guest.data && (
+                  <GuestDetailsCard
+                    vc={vc}
+                    vm={vm}
+                    nicLabels={Object.fromEntries(nics.map(([k, n]) => [k, n.label]))}
+                  />
+                )}
                 <Card title={tr("Hardware")}>
                   <dl>
                     <Detail label={tr("vCPUs")}>

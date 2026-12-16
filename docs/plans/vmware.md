@@ -393,3 +393,27 @@ After every phase:
   Edit HA and DRS, datastore row action Browse files (`vimInventory.tsx`).
 - Tested against the mock vCenter. To check on a real vCenter: statistics level 1 counters
   present, the browser's typed queries, and HA / DRS reconfiguration on a real cluster.
+
+### Phase 12 — image import from a URL, guest networking and file systems (REST)
+- **Client** (`library.rs`): content library import that vCenter downloads itself (PULL).
+  `POST content/library/item` (type `ovf` for `.ova`, `iso` for `.iso`) →
+  `POST content/library/item/update-session` →
+  `POST content/library/item/updatesession/file/{session}?action=add` (`source_type: PULL`,
+  `source_endpoint.uri`) → `?action=complete`. If a step fails, the session is cancelled
+  and the empty item deleted. Status from `GET update-session/{id}` (`state`,
+  `client_progress`, `error_message`); cancel with `?action=cancel`. URLs are checked:
+  http(s) only, a host, no user name or password, at most 2048 bytes, path ending in
+  `.ova` or `.iso`. A bare `.ovf` is not offered: it needs its disk files too.
+- **Server** (`platform/vim.rs`): `POST library/imports {library,name,description,url}`,
+  `GET` / `DELETE library/imports/{session}`. Audited; the audit line keeps the URL
+  without its query string or fragment, so a pre-signed URL's signature is never logged.
+  vCenter REST gateway rules: `GET vcenter/vm/{id}/guest/networking/interfaces` and
+  `GET vcenter/vm/{id}/guest/local-filesystem`.
+- **UI:** Templates page “Import from URL” (vCenter, local library, URL, name defaulted
+  from the file name, description) and an Imports card that follows each import (progress,
+  error, cancel; kept in sessionStorage for the tab, no URL stored). VM overview “Guest
+  networking and storage” card (VMware Tools: IP addresses per adapter, mount points with
+  usage) while the guest reports its identity.
+- Tested against the mock vCenter. To check on a real vCenter: the update session's state
+  sequence after `complete` (ACTIVE → DONE / ERROR), an `.ova` landing as an OVF template,
+  and whether vCenter error messages echo the source URL (the audit stores error text).

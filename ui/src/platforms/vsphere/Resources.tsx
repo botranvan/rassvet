@@ -6,6 +6,7 @@ import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader } from "@/co
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
+import { ImportDialog, ImportsCard, useImports } from "./LibraryImport";
 import { DatastoreBrowser } from "./vimInventory";
 import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vs } from "./api";
 
@@ -22,6 +23,8 @@ export function Templates() {
   const navigate = useNavigate();
   const label = useLabel(list.vcenters);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const imports = useImports();
   const [deleting, setDeleting] = useState<At<LibraryItem> | null>(null);
   const columns: Column<At<LibraryItem>>[] = [
     { key: "name", header: tr("Name"), cell: (i) => <span className="truncate font-medium">{i.name}</span>, value: (i) => i.name },
@@ -37,13 +40,21 @@ export function Templates() {
         title={tr("Templates")}
         description={tr("VM templates, OVF templates and ISO images of the vCenter content libraries: the images new virtual machines start from. Save a virtual machine as a template from its menu.")}
         actions={
-          <Button onClick={() => setCreating(true)}>
-            <Icon name="plus" />
-            {tr("Create content library")}
-          </Button>
+          <>
+            <Button onClick={() => setImporting(true)}>
+              <Icon name="upload" />
+              {tr("Import from URL")}
+            </Button>
+            <Button onClick={() => setCreating(true)}>
+              <Icon name="plus" />
+              {tr("Create content library")}
+            </Button>
+          </>
         }
       />
       <ErrorNotice error={list.error} className="mb-4" />
+      <ImportsCard imports={imports} />
+      {importing && <ImportDialog onClose={() => setImporting(false)} onStarted={imports.add} defaultVc={list.rows?.[0]?.vc} />}
       <DataTable
         rows={list.rows}
         columns={columns}

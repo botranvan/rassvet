@@ -5357,6 +5357,21 @@ const vi: Record<string, string> = {
   "NVRAM": "NVRAM",
   "Floppy image": "Ảnh đĩa mềm",
   "Template configuration": "Cấu hình template",
+  "vCenter downloads the file itself and adds it to the content library: an .ova becomes an OVF template, an .iso an ISO image.": "vCenter tự tải tệp và thêm vào thư viện nội dung: tệp .ova thành OVF template, tệp .iso thành ảnh ISO.",
+  "Start import": "Bắt đầu nhập",
+  "Import of {name} started": "Đã bắt đầu nhập {name}",
+  "This vCenter has no local content library: create one first.": "vCenter này chưa có thư viện nội dung cục bộ: hãy tạo một thư viện trước.",
+  "An http(s) link to an .ova or .iso that vCenter can reach. No user name or password in the link: use a public or pre-signed URL.": "Liên kết http(s) tới tệp .ova hoặc .iso mà vCenter truy cập được. Không đưa tên đăng nhập hay mật khẩu vào liên kết: dùng URL công khai hoặc URL đã ký sẵn.",
+  "Imported": "Đã nhập",
+  "Cancel the import of {name}?": "Hủy việc nhập {name}?",
+  "Cancel import": "Hủy nhập",
+  "Import of {name} cancelled": "Đã hủy nhập {name}",
+  "vCenter stops the download. The library item stays, empty: delete it from the list if you don't need it.": "vCenter dừng tải. Mục thư viện vẫn còn nhưng trống: xóa khỏi danh sách nếu không cần.",
+  "Guest networking and storage": "Mạng và lưu trữ của hệ điều hành khách",
+  "No IP address": "Không có địa chỉ IP",
+  "File systems": "Hệ thống tệp",
+  "{used} of {total} used": "Đã dùng {used} / {total}",
+  "Not reported by VMware Tools.": "VMware Tools không báo cáo.",
 };
 
 export default vi;

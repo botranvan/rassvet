@@ -33,6 +33,8 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("vcenter/vm/{id}"),
     Rule::get("vcenter/vm/{id}/power"),
     Rule::get("vcenter/vm/{id}/guest/identity"),
+    Rule::get("vcenter/vm/{id}/guest/networking/interfaces"),
+    Rule::get("vcenter/vm/{id}/guest/local-filesystem"),
     Rule::get("vcenter/vm/{id}/hardware/ethernet"),
     Rule::get("vcenter/vm/{id}/hardware/ethernet/{id}"),
     Rule::get("vcenter/vm/{id}/hardware/disk"),
