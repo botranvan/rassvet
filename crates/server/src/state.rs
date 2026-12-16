@@ -58,6 +58,19 @@ pub fn build(config: Config, extensions: Vec<Arc<dyn Extension>>) -> anyhow::Res
             Some(p) => Some(std::fs::read(p).with_context(|| format!("reading CA file {p}"))?),
             None => None,
         };
+        if c.insecure_tls {
+            tracing::warn!(
+                cloud = %c.id,
+                "insecure_tls = true: TLS certificates of this cloud are NOT verified; anyone on the network path can read passwords and tokens. Use ca_file instead"
+            );
+        }
+        let plain: Vec<&str> = std::iter::once(c.auth_url.as_str())
+            .chain(c.vcenter_urls.values().map(String::as_str))
+            .filter(|u| u.trim().to_ascii_lowercase().starts_with("http://"))
+            .collect();
+        if !plain.is_empty() {
+            tracing::warn!(cloud = %c.id, urls = ?plain, "plain http:// endpoints: passwords and tokens cross the network unencrypted");
+        }
         let http = rassvet_os_client::http_client(c.insecure_tls, ca.as_deref())
             .with_context(|| format!("HTTP client for cloud '{}'", c.id))?;
         let client = match c.platform {

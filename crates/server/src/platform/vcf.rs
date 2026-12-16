@@ -314,7 +314,7 @@ pub async fn gateway(
             ApiError::new(StatusCode::BAD_REQUEST, format!("invalid JSON body: {e}"))
         })?)
     };
-    let target = match uri.query() {
+    let target = match rules::canonical_query(uri.query()) {
         Some(q) => format!("/v1/{path}?{q}"),
         None => format!("/v1/{path}"),
     };

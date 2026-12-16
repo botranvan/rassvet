@@ -90,13 +90,24 @@ fn path_matches(pattern: &str, path: &str) -> bool {
     }
 }
 
-/// The values of `action` in a query string.
-fn actions(query: Option<&str>) -> Vec<&str> {
-    query
-        .unwrap_or_default()
-        .split('&')
-        .filter_map(|kv| kv.strip_prefix("action="))
+/// The values of `action` in a query string, decoded the way the VMware server decodes it
+/// (`%61ction=delete` is an `action` too).
+fn actions(query: Option<&str>) -> Vec<String> {
+    url::form_urlencoded::parse(query.unwrap_or_default().as_bytes())
+        .filter(|(k, _)| k == "action")
+        .map(|(_, v)| v.into_owned())
         .collect()
+}
+
+/// The query string to forward: decoded and encoded again, so the server receives exactly
+/// the pairs [`check`] looked at, whatever escapes the browser sent.
+pub fn canonical_query(query: Option<&str>) -> Option<String> {
+    let q = query.filter(|q| !q.is_empty())?;
+    let mut out = url::form_urlencoded::Serializer::new(String::new());
+    for (k, v) in url::form_urlencoded::parse(q.as_bytes()) {
+        out.append_pair(&k, &v);
+    }
+    Some(out.finish())
 }
 
 /// What a matched call is.
@@ -122,7 +133,7 @@ pub fn check(
             && path_matches(r.path, path)
             && match acts.as_slice() {
                 [] => r.actions.is_empty() || *method == Method::GET,
-                [a] => r.actions.contains(a),
+                [a] => r.actions.contains(&a.as_str()),
                 _ => false,
             }
     });
@@ -197,6 +208,23 @@ mod tests {
         );
         assert_eq!(kind(Method::DELETE, "vcenter/vm/..", None), None);
         assert_eq!(kind(Method::DELETE, "vcenter/vm/%2e%2e", None), None);
+        // An escaped key is still an action: not allowed where the rule has none.
+        assert_eq!(
+            kind(Method::DELETE, "vcenter/vm/vm-1", Some("%61ction=start")),
+            None
+        );
+        assert_eq!(
+            kind(
+                Method::POST,
+                "vcenter/vm/vm-1/power",
+                Some("action=start&%61ction=stop")
+            ),
+            None
+        );
+        assert_eq!(
+            canonical_query(Some("%61ction=start&x=a%20b&y")).as_deref(),
+            Some("action=start&x=a+b&y=")
+        );
         assert_eq!(kind(Method::GET, "vcenter/vm/a/b", None), None);
         assert_eq!(kind(Method::GET, "vcenter/vm/", None), None);
         assert_eq!(kind(Method::PUT, "vcenter/vm/vm-1", None), None);

@@ -64,6 +64,29 @@ pub fn check_url(raw: &str) -> Result<(ImportKind, String)> {
     if url.host_str().is_none_or(str::is_empty) {
         return Err(bad("the URL has no host"));
     }
+    // vCenter fetches the URL itself: don't let it be pointed at its own local services or
+    // at link-local addresses (cloud metadata endpoints).
+    let local = match url.host() {
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback() || ip.is_link_local() || ip.is_unspecified(),
+        Some(url::Host::Ipv6(ip)) => {
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || (ip.segments()[0] & 0xffc0) == 0xfe80
+                || ip
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| v4.is_loopback() || v4.is_link_local())
+        }
+        Some(url::Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            d == "localhost" || d.ends_with(".localhost")
+        }
+        None => true,
+    };
+    if local {
+        return Err(bad(
+            "the URL points to a local or link-local address, which vCenter must not fetch",
+        ));
+    }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(bad(
             "the URL must not carry a user name or password: use a pre-signed or public link",
@@ -370,6 +393,23 @@ impl Vsphere {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_local_urls() {
+        for u in [
+            "http://127.0.0.1/a.iso",
+            "http://localhost:5480/a.iso",
+            "http://169.254.169.254/latest/a.iso",
+            "http://[::1]/a.iso",
+            "http://[fe80::1]/a.iso",
+            "http://[::ffff:127.0.0.1]/a.iso",
+            "http://0.0.0.0/a.iso",
+            "http://x.localhost./a.iso",
+        ] {
+            assert!(check_url(u).is_err(), "{u}");
+        }
+        assert!(check_url("http://10.0.0.5/images/a.iso").is_ok());
+    }
 
     #[test]
     fn checks_upload_file_names() {

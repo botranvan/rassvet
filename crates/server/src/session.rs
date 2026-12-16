@@ -267,7 +267,7 @@ impl SessionStore {
         }
         if r.cipher.is_none() {
             tracing::warn!(
-                "[memcached] has no secret_key: Keystone tokens are stored unencrypted in memcached"
+                "[memcached] has no secret_key: Keystone tokens, vCenter sessions and SDDC Manager tokens are stored unencrypted in memcached"
             );
         }
     }
