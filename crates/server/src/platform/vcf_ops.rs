@@ -45,6 +45,7 @@ pub fn router() -> Router<AppState> {
         .route("/credentials/tasks/{id}", get(credential_task))
         .route("/credentials/rotate", post(rotate))
         .route("/credentials/auto-rotate", post(auto_rotate))
+        .route("/health-summary/{id}/data", get(health_data))
         .route("/{kind}/validations", post(validate))
         .route("/{kind}", post(create))
 }
@@ -600,4 +601,58 @@ mod tests {
             json!({"elements": [{"username": "root", "resource": {}}]})
         );
     }
+}
+
+/// Largest health summary bundle passed on to the browser.
+const MAX_HEALTH_BUNDLE: usize = 128 << 20;
+
+/// `GET /api/platform/vcf-ops/health-summary/{id}/data`: the tar.gz of a finished health
+/// check (`GET /v1/system/health-summary/{id}/data`), as a download.
+async fn health_data(
+    State(st): State<AppState>,
+    sid_ext: Option<Extension<SessionId>>,
+    selected: Option<Extension<SelectedCloud>>,
+    Path(id): Path<String>,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+    if !(1..=64).contains(&id.len()) || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid health summary id",
+        ));
+    }
+    let (sid, cloud_id, cloud, login) = super::resolve(&st, sid_ext, selected).await?;
+    let (Client::Vcf(c), CloudLogin::Vcf(l)) = (&cloud.client, &login) else {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "this is not a VMware Cloud Foundation cloud",
+        ));
+    };
+    let result = async {
+        let t = vcf::access(&st, &sid, &cloud_id, c, l).await?;
+        c.download(
+            &t,
+            &format!("/v1/system/health-summary/{id}/data"),
+            MAX_HEALTH_BUNDLE,
+        )
+        .await
+        .map_err(vcf::err)
+    }
+    .await;
+    let bytes = super::signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await?;
+    Ok((
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                "application/gzip".to_string(),
+            ),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"health-summary-{id}.tar.gz\""),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
 }

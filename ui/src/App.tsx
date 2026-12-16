@@ -86,6 +86,7 @@ import VsFolders from "@/platforms/vsphere/Folders";
 import VsRoles from "@/platforms/vsphere/Roles";
 import { CustomizationSpecs as VsCustomizationSpecs, StoragePolicies as VsStoragePolicies } from "@/platforms/vsphere/Policies";
 import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
+import { ClusterImages as VcfClusterImages, HealthChecks as VcfHealth, Licenses as VcfLicenses, SystemSettings as VcfSettings, Upgrades as VcfUpgrades, Users as VcfUsers } from "@/platforms/vcf/Admin";
 import { Backups as VcfBackups, Certificates as VcfCertificates, Passwords as VcfPasswords } from "@/platforms/vcf/Security";
 import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
 
@@ -155,6 +156,12 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
               <Route path="vcf/passwords" element={<VcfPasswords />} />
               <Route path="vcf/backups" element={<VcfBackups />} />
               <Route path="vcf/bundles" element={<VcfBundles />} />
+              <Route path="vcf/upgrades" element={<VcfUpgrades />} />
+              <Route path="vcf/cluster-images" element={<VcfClusterImages />} />
+              <Route path="vcf/health" element={<VcfHealth />} />
+              <Route path="vcf/licenses" element={<VcfLicenses />} />
+              <Route path="vcf/users" element={<VcfUsers />} />
+              <Route path="vcf/settings" element={<VcfSettings />} />
               <Route path="vcf/tasks" element={<VcfTasks />} />
             </>
           )}

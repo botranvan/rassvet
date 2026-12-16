@@ -730,3 +730,30 @@ Checked against the VCF API reference 5.2.5 (`CsrGenerationSpec`, `CertificatesG
 - Tested against the mock SDDC Manager. To check on a real one: the resource types SDDC Manager
   expects in CSR / certificate specs for NSX (`NSXT_MANAGER`) and SDDC Manager, and the
   certificate validation answer.
+
+### Phase 24 — VCF upgrades, health checks, settings, licenses, users, cluster images
+Checked against the VCF API reference 5.2.5 (`/v1/system/upgradables`, `UpgradeSpec`,
+`PrecheckSpec` (deprecated in 5.2 but served), `HealthSummarySpec`, `HealthSummary`,
+`DnsConfiguration`, `NtpConfiguration`, `DepotSettings`, `LicenseKey`, `User`, `Role`,
+`PersonalityUploadSpec` / `PersonalityUploadSpecReferred`, `Cluster.managedObjectReferenceId`).
+- **Upgrades** (Lifecycle → Upgrades, `Admin.tsx`): what each domain / cluster can be upgraded to;
+  precheck (`POST system/prechecks`, polled at `system/prechecks/tasks/{id}`, sub-checks and
+  errors shown; counts as a read); upgrade now or at a time (`POST upgrades`); planned and past
+  upgrades with reschedule (`PATCH upgrades/{id}`).
+- **Health checks** (Operations → Health checks): choose the checks and domains, start
+  (`POST system/health-summary`), list; the report (a tar.gz) is downloaded through
+  `GET /api/platform/vcf-ops/health-summary/{id}/data` (id checked, at most 128 MiB, the token
+  stays on the server).
+- **Settings** (Management → Settings): DNS (up to 3, primary first) and NTP (up to 5) servers,
+  validated by SDDC Manager before `PUT`; the online depot account (`PUT` / `DELETE
+  system/settings/depot`, password sent once, never read back).
+- **License keys**: list with usage and expiry, add (key format checked), remove.
+- **SDDC Manager users**: SSO users and groups and service accounts with their role (Admin,
+  Operator, Viewer); add (`POST users`, an array), remove. Service accounts' API keys are hidden
+  in every answer, the create answer included: copy them from SDDC Manager.
+- **Cluster images** (Lifecycle → Cluster images): vLCM personalities; import from a cluster
+  (`uploadMode: REFERRED` with the SDDC Manager vCenter id and the cluster's vCenter MoID in
+  `clusterId` and `clusterMorId`); delete (`DELETE personalities?personalityId=`).
+- Tested against the mock SDDC Manager. To check on a real one: which of `clusterId` /
+  `clusterMorId` SDDC Manager reads, the `system/upgradables` component fields, the
+  `sso-domains` answer shape, and the newer check-sets precheck API on VCF 9.

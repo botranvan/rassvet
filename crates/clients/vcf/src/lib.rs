@@ -212,6 +212,32 @@ impl Vcf {
         Ok((status, value))
     }
 
+    /// A file the SDDC Manager serves (a health summary's tar.gz), at most `max` bytes.
+    pub async fn download(&self, t: &Tokens, path: &str, max: usize) -> Result<Vec<u8>> {
+        let mut resp = check(
+            self.http
+                .get(format!("{}{path}", self.base))
+                .bearer_auth(&t.access_token)
+                .header(header::ACCEPT, "application/octet-stream")
+                .send()
+                .await?,
+        )
+        .await?;
+        let too_big =
+            || Error::InvalidResponse(format!("the file is larger than {} MiB", max >> 20));
+        if resp.content_length().is_some_and(|n| n > max as u64) {
+            return Err(too_big());
+        }
+        let mut buf = Vec::new();
+        while let Some(chunk) = resp.chunk().await? {
+            if buf.len() + chunk.len() > max {
+                return Err(too_big());
+            }
+            buf.extend_from_slice(&chunk);
+        }
+        Ok(buf)
+    }
+
     pub async fn sddc_managers(&self, t: &Tokens) -> Result<Vec<SddcManager>> {
         Ok(self.get::<Page<_>>(t, "/v1/sddc-managers").await?.elements)
     }

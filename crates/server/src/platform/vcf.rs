@@ -289,6 +289,31 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("system/backup-configuration"),
     // Password expiry checks; credential lists go through `vcf_ops`, which removes passwords.
     Rule::get("credentials/expirations/{id}"),
+    // Upgrades and prechecks.
+    Rule::get("system/upgradables"),
+    Rule::get("upgradables/domains/{id}"),
+    Rule::get("upgrades"),
+    Rule::get("upgrades/{id}"),
+    Rule::get("upgrades/{id}/prechecks/{id}"),
+    Rule::get("system/prechecks/tasks/{id}"),
+    // System settings: DNS, NTP, depot (its password comes back null, hidden anyway).
+    Rule::get("system/dns-configuration"),
+    Rule::get("system/dns-configuration/validations/{id}"),
+    Rule::get("system/ntp-configuration"),
+    Rule::get("system/ntp-configuration/validations/{id}"),
+    Rule::get("system/settings/depot"),
+    // Licenses, users and roles (service users' API keys are hidden), cluster images.
+    Rule::get("license-keys"),
+    Rule::get("license-keys/{id}"),
+    Rule::get("license-keys/product-types"),
+    Rule::get("users"),
+    Rule::get("roles"),
+    Rule::get("sso-domains"),
+    Rule::get("personalities"),
+    Rule::get("personalities/{id}"),
+    // Health checks (the result tar.gz is served by vcf-ops).
+    Rule::get("system/health-summary"),
+    Rule::get("system/health-summary/{id}"),
     Rule::get("tasks"),
     Rule::get("tasks/{id}"),
     Rule::get("bundles"),
@@ -328,6 +353,26 @@ pub(crate) const RULES: &[Rule] = &[
     // Passwords: check expiry (reads only), cancel a rotation task.
     Rule::post("credentials/expirations").reads_only(),
     Rule::delete("credentials/tasks/{id}"),
+    // Upgrades: plan / schedule, reschedule, prechecks (they only read).
+    Rule::post("upgrades"),
+    Rule::patch("upgrades/{id}"),
+    Rule::post("upgrades/{id}/prechecks").reads_only(),
+    Rule::post("system/prechecks").reads_only(),
+    // DNS and NTP (validate first), depot account.
+    Rule::post("system/dns-configuration/validations").reads_only(),
+    Rule::put("system/dns-configuration"),
+    Rule::post("system/ntp-configuration/validations").reads_only(),
+    Rule::put("system/ntp-configuration"),
+    Rule::put("system/settings/depot"),
+    Rule::delete("system/settings/depot"),
+    // Licenses, users, cluster images.
+    Rule::post("license-keys"),
+    Rule::delete("license-keys/{id}"),
+    Rule::post("users"),
+    Rule::delete("users/{id}"),
+    Rule::post("personalities"),
+    Rule::delete("personalities"),
+    Rule::post("system/health-summary").reads_only(),
 ];
 
 /// `ANY /api/platform/vcf/{*path}`: forwards to the SDDC Manager's `/v1/{path}` with the
@@ -426,7 +471,7 @@ mod tests {
             "credentials",
             "credentials/x",
             "domains/../tokens",
-            "system/ntp-configuration",
+            "system/settings",
             "",
         ] {
             assert!(!ok(Method::GET, p), "{p}");
@@ -438,6 +483,20 @@ mod tests {
         assert!(ok(Method::POST, "clusters"));
         assert!(ok(Method::POST, "clusters/validations"));
         assert!(ok(Method::GET, "clusters/c-1/validations/v-1"));
+        assert!(ok(
+            Method::DELETE,
+            "license-keys/AAAAA-BBBBB-CCCCC-DDDDD-EEEEE"
+        ));
+        assert!(ok(Method::GET, "system/upgradables"));
+        assert!(ok(Method::PATCH, "upgrades/u-1"));
+        assert!(!ok(Method::PATCH, "users/u-1"));
+        assert!(!ok(Method::PUT, "system/settings"));
+        let kind = |m: Method, p: &str| super::rules::check(super::RULES, &m, p, None, p).unwrap();
+        assert_eq!(
+            kind(Method::POST, "system/prechecks"),
+            super::rules::Kind::Read
+        );
+        assert_eq!(kind(Method::POST, "upgrades"), super::rules::Kind::Change);
         assert!(ok(Method::PATCH, "clusters/c-1"));
         assert!(ok(Method::DELETE, "clusters/c-1"));
         // Specs with passwords go through `vcf_ops`, never the plain gateway.
