@@ -560,3 +560,32 @@ After every phase:
 - Tested against the mock vCenter. To check on a real vCenter: `/folder` access through a
   load balancer or with a datacenter inside folders, very large downloads, and permission
   changes on objects where the signed-in user only has partial rights.
+
+### Phase 18 — scheduled VM tasks, custom vCenter roles, CPU/memory settings (vim25, REST)
+- **Client:**
+  - `scheduled_tasks.rs`: `ScheduledTaskManager` (read from `ServiceContent`):
+    `RetrieveEntityScheduledTask` + `ScheduledTask.info`, `CreateScheduledTask`,
+    `ReconfigureScheduledTask`, `RunScheduledTask`, `RemoveScheduledTask`. Actions are a fixed
+    list (power on / off, guest shutdown / restart, suspend, snapshot → `MethodAction` on the
+    VM); schedules once (`OnceTaskScheduler`, must be in the future), every N days
+    (`DailyTaskScheduler`) or every N weeks on chosen days (`WeeklyTaskScheduler`), times in
+    UTC. Other schedulers (hourly, monthly, after startup) are listed but not edited. A task
+    id is checked to belong to the VM before run / change / delete.
+  - `permissions.rs`: `privilegeList` with labels from `AuthorizationManager.description`;
+    `AddAuthorizationRole`, `UpdateAuthorizationRole`, `RemoveAuthorizationRole`
+    (`failIfUsed=true`). Built-in roles are refused (409); privileges must be ones vCenter
+    lists; role names 1–80 characters without `<>&`. `RemoveFailed` faults answer 409.
+- **Server** (`platform/vim_access.rs`): `GET privileges`, `POST roles` (201 `{id}`), `POST /
+  DELETE roles/{id}` (204), `GET / POST vms/{vm}/scheduled-tasks` (201 `{task}`), `POST /
+  DELETE vms/{vm}/scheduled-tasks/{task}` (204), `POST …/{task}/run` (204). Changes audited
+  with the answered status.
+- **UI:** VM page tab "Scheduled tasks" (`ScheduledTasks.tsx`: list with next / last run and
+  last error; create / edit with action, snapshot options and schedule in the browser's time
+  zone, converted to UTC with weekdays moved across midnight; run now, enable / disable,
+  delete). Menu entry "vCenter roles" (`Roles.tsx`: built-in roles viewable, create / clone /
+  edit with a searchable privilege tree by group, delete custom roles). "Change CPU and
+  memory" gains cores per socket (divisors of the vCPU count) and CPU / memory hot add, which
+  change only while the VM is powered off (REST `PATCH hardware/cpu`, `hardware/memory`).
+- Tested against the mock vCenter. To check on a real vCenter: scheduler fields as vCenter
+  answers them for tasks made in the vSphere Client, time zones with daylight saving (the
+  browser's current offset is used), and roles with privileges on parents (`onParent`).

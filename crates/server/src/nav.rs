@@ -162,6 +162,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
             item("Inventory", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
             item("Inventory", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
+            item("Inventory", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
         ]].concat(),
         Platform::Vcf => [vsphere(), vec![
             item("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
@@ -175,6 +176,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),
             item("Management", "vcf-vcenters", "vCenter Servers", "/vcf/vcenters", "server-cog"),
             item("Management", "vcf-nsx", "NSX Managers", "/vcf/nsx-managers", "shield"),
+            item("Management", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
             item("Lifecycle", "vcf-bundles", "Bundles", "/vcf/bundles", "package"),
             item("Operations", "vcf-tasks", "Tasks", "/vcf/tasks", "list-checks"),
         ]].concat(),

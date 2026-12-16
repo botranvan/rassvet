@@ -5,7 +5,7 @@ import {
   Network, Package, Router, Search, Server, ServerCog, Shield, Split, Sun, Tags, Users, UsersRound,
   Waypoints, Terminal, Plug, Copy, Download, Plus, Trash2, Pencil, X, UserPlus, User, TriangleAlert,
   ArrowLeft, KeyRound as Key, CircleCheck, Info, Ellipsis, ShieldCheck, LockOpen, Lock, Upload, HardDriveUpload, RefreshCw, Columns3, FileDown, ChevronsLeft, ChevronsRight,
-  ChevronLeft, ChevronRight, Ban, Power,
+  ChevronLeft, ChevronRight, Ban, Power, Clock,
   EllipsisVertical, ExternalLink, Maximize2, ArrowUp, ArrowDown, Unlink, Link2, ScrollText, History,
   RotateCcw, LifeBuoy, MoveRight, Pause, Play, Cable, Image, Eye, EyeOff, ArrowRightLeft, Expand, Undo2,
   Scaling, Hammer, Unplug, ShieldPlus, Rocket, CopyPlus, SquarePen, Settings2,
@@ -44,7 +44,7 @@ const registry: Record<string, LucideIcon> = {
   "list-plus": ListPlus, "list-minus": ListMinus, minus: Minus, share: Share2, "chart-bar": ChartBar, cloud: Cloud, minimize: Minimize2,
   radio: Radio, container: Container, "sliders-horizontal": SlidersHorizontal, "radio-tower": RadioTower, "ethernet-port": EthernetPort, file: File, "folder-plus": FolderPlus, "folder-up": FolderUp, "folder-open": FolderOpen,
   wrench: Wrench, eraser: Eraser, "file-code": FileCode, "panel-left-close": PanelLeftClose, "panel-left-open": PanelLeftOpen, "list-checks": ListChecks,
-  bell: Bell, "log-in": LogIn,
+  bell: Bell, "log-in": LogIn, clock: Clock,
 };
 
 export function registerIcons(icons: Record<string, LucideIcon>) {

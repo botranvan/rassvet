@@ -82,7 +82,7 @@ fn fault_status(text: &str) -> Option<StatusCode> {
     let ty = ty.rsplit(':').next().unwrap_or(ty);
     Some(match ty {
         "FileAlreadyExists" | "DuplicateName" | "AlreadyExists" | "ConcurrentAccess"
-        | "ResourceInUse" => StatusCode::CONFLICT,
+        | "ResourceInUse" | "RemoveFailed" => StatusCode::CONFLICT,
         "FileNotFound" | "ManagedObjectNotFound" | "NotFound" => StatusCode::NOT_FOUND,
         "InvalidArgument" | "InvalidDatastorePath" | "InvalidName" | "UserNotFound" => {
             StatusCode::BAD_REQUEST
@@ -104,6 +104,7 @@ pub(crate) struct ServiceContent {
     pub perf_manager: Option<String>,
     pub file_manager: Option<String>,
     pub authorization_manager: Option<String>,
+    pub scheduled_task_manager: Option<String>,
 }
 
 pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Result<ServiceContent> {
@@ -138,6 +139,7 @@ pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Resul
         perf_manager: text_of(&xml, "perfManager"),
         file_manager: text_of(&xml, "fileManager"),
         authorization_manager: text_of(&xml, "authorizationManager"),
+        scheduled_task_manager: text_of(&xml, "scheduledTaskManager"),
     })
 }
 

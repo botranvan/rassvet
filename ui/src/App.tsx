@@ -83,6 +83,7 @@ import { Clusters as VsClusters, Hosts as VsHosts, ResourcePools as VsResourcePo
 import VsTags from "@/platforms/vsphere/Tags";
 import { Alarms as VsAlarms, RecentTasks as VsRecentTasks, SnapshotReport as VsSnapshotReport } from "@/platforms/vsphere/Monitoring";
 import VsFolders from "@/platforms/vsphere/Folders";
+import VsRoles from "@/platforms/vsphere/Roles";
 import { CustomizationSpecs as VsCustomizationSpecs, StoragePolicies as VsStoragePolicies } from "@/platforms/vsphere/Policies";
 import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
 import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
@@ -134,6 +135,7 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/alarms" element={<VsAlarms />} />
           <Route path="vsphere/tasks" element={<VsRecentTasks />} />
           <Route path="vsphere/folders" element={<VsFolders />} />
+          <Route path="vsphere/roles" element={<VsRoles />} />
           <Route path="vsphere/snapshots" element={<VsSnapshotReport />} />
           <Route path="vsphere/storage-policies" element={<VsStoragePolicies />} />
           <Route path="vsphere/customization-specs" element={<VsCustomizationSpecs />} />

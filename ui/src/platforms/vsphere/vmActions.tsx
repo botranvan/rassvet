@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { MenuEntry } from "@/components/Menu";
 import { useToast } from "@/components/Toast";
-import { Field, Input } from "@/components/ui";
+import { Picker } from "@/components/Picker";
+import { Field, Input, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
-import { type PowerState, mib, vs } from "./api";
+import { type PowerState, type VmInfo, mib, useVs, vs } from "./api";
 import { CloneDialog, MigrateDialog, TemplateDialog } from "./vmManage";
 
 /** A VM as the actions need it. */
@@ -122,38 +123,118 @@ export function useVmActions(onDeleted?: () => void) {
 }
 
 function ResizeDialog({ vm, onClose }: { vm: VmRef; onClose: () => void }) {
+  const info = useVs<VmInfo>(vm.vc, `vcenter/vm/${encodeURIComponent(vm.vm)}`);
   const [cpu, setCpu] = useState(String(vm.cpu_count ?? 1));
   const [mem, setMem] = useState(String((vm.memory_size_MiB ?? 1024) / 1024));
+  const [cores, setCores] = useState<string>();
+  const [cpuHot, setCpuHot] = useState<boolean>();
+  const [memHot, setMemHot] = useState<boolean>();
+  const off = vm.power_state === "POWERED_OFF";
+  const now = info.data;
   const cpuN = Number(cpu);
   const memMiB = Math.round(Number(mem) * 1024);
-  const valid = cpuN >= 1 && cpuN <= 768 && memMiB >= 4 && (cpuN !== vm.cpu_count || memMiB !== vm.memory_size_MiB);
+  const nowCores = now?.cpu?.cores_per_socket ?? 1;
+  const coresN = Number(cores ?? nowCores);
+  // Cores per socket must divide the vCPU count; the list follows the count being typed.
+  const coreOptions = Number.isInteger(cpuN) && cpuN >= 1 && cpuN <= 768 ? Array.from({ length: cpuN }, (_, i) => i + 1).filter((n) => cpuN % n === 0) : [];
+  const coresChanged = !!now && coresN !== nowCores;
+  const cpuHotChanged = !!now && cpuHot !== undefined && cpuHot !== !!now.cpu?.hot_add_enabled;
+  const memHotChanged = !!now && memHot !== undefined && memHot !== !!now.memory?.hot_add_enabled;
+  const cpuChanged = cpuN !== vm.cpu_count;
+  const memChanged = memMiB !== vm.memory_size_MiB;
+  const valid =
+    Number.isInteger(cpuN) &&
+    cpuN >= 1 &&
+    cpuN <= 768 &&
+    memMiB >= 4 &&
+    cpuN % coresN === 0 &&
+    (cpuChanged || memChanged || coresChanged || cpuHotChanged || memHotChanged);
   return (
     <PlatformAction
       scope="vsphere"
       onClose={onClose}
+      size="lg"
       title={tr("Change CPU and memory of {name}", { name: vm.name })}
       description={
-        vm.power_state === "POWERED_ON"
-          ? tr("The virtual machine is running: only increases allowed by CPU / memory hot add work without powering it off.")
-          : undefined
+        off
+          ? undefined
+          : tr("The virtual machine is running: only increases allowed by CPU / memory hot add work. Cores per socket and the hot add switches change only while it is powered off.")
       }
       submitLabel={tr("Apply")}
       done={tr("{name} changed", { name: vm.name })}
       canSubmit={valid}
       run={async () => {
         const id = encodeURIComponent(vm.vm);
-        if (cpuN !== vm.cpu_count) await vs.patch(vm.vc, `vcenter/vm/${id}/hardware/cpu`, { count: cpuN });
-        if (memMiB !== vm.memory_size_MiB) await vs.patch(vm.vc, `vcenter/vm/${id}/hardware/memory`, { size_MiB: memMiB });
+        const c: Record<string, unknown> = {};
+        if (cpuChanged) c.count = cpuN;
+        if (coresChanged || (cpuChanged && cpuN % nowCores !== 0)) c.cores_per_socket = coresN;
+        if (cpuHotChanged) c.hot_add_enabled = cpuHot;
+        if (Object.keys(c).length) await vs.patch(vm.vc, `vcenter/vm/${id}/hardware/cpu`, c);
+        const m: Record<string, unknown> = {};
+        if (memChanged) m.size_MiB = memMiB;
+        if (memHotChanged) m.hot_add_enabled = memHot;
+        if (Object.keys(m).length) await vs.patch(vm.vc, `vcenter/vm/${id}/hardware/memory`, m);
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={tr("vCPUs")} hint={tr("Now {n}", { n: vm.cpu_count ?? "—" })}>
-          {(id) => <Input id={id} type="number" min={1} max={768} value={cpu} onChange={(e) => setCpu(e.target.value)} />}
+          {(id) => (
+            <Input
+              id={id}
+              type="number"
+              min={1}
+              max={768}
+              value={cpu}
+              onChange={(e) => {
+                setCpu(e.target.value);
+                const n = Number(e.target.value);
+                if (n >= 1 && n % coresN !== 0) setCores(off ? "1" : String(nowCores));
+              }}
+            />
+          )}
         </Field>
         <Field label={tr("Memory (GiB)")} hint={tr("Now {n}", { n: mib(vm.memory_size_MiB) })}>
           {(id) => <Input id={id} type="number" min={0.25} step={0.25} value={mem} onChange={(e) => setMem(e.target.value)} />}
         </Field>
+        <Field
+          label={tr("Cores per socket")}
+          hint={
+            now
+              ? cpuN % coresN === 0
+                ? tr("{s} socket(s) · now {n} per socket", { n: nowCores, s: coresN ? cpuN / coresN : "—" })
+                : tr("Must divide the vCPU count.")
+              : tr("Loading…")
+          }
+        >
+          {(id) => (
+            <Picker
+              id={id}
+              value={String(coresN)}
+              onChange={setCores}
+              disabled={!off || !now}
+              loading={info.isLoading}
+              options={coreOptions.map((n) => ({ value: String(n), label: String(n), description: tr("{s} socket(s)", { s: cpuN / n }) }))}
+            />
+          )}
+        </Field>
+        <div className="grid content-start gap-3 pt-1">
+          <Switch
+            checked={cpuHot ?? !!now?.cpu?.hot_add_enabled}
+            onChange={setCpuHot}
+            disabled={!off || !now}
+            label={tr("CPU hot add")}
+            hint={tr("Add vCPUs while the virtual machine runs.")}
+          />
+          <Switch
+            checked={memHot ?? !!now?.memory?.hot_add_enabled}
+            onChange={setMemHot}
+            disabled={!off || !now}
+            label={tr("Memory hot add")}
+            hint={tr("Add memory while the virtual machine runs.")}
+          />
+        </div>
       </div>
+      {info.error && <p className="mt-3 text-sm text-led-red">{tr("Could not read the current settings: {e}", { e: String((info.error as Error).message) })}</p>}
     </PlatformAction>
   );
 }

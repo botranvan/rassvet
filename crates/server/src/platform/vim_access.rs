@@ -7,6 +7,16 @@
 //! * `GET    /api/platform/vim/{vc}/permissions/{type}/{id}` (set here and inherited)
 //! * `POST   /api/platform/vim/{vc}/permissions/{type}/{id}` `{principal, group, role, propagate}`
 //! * `DELETE /api/platform/vim/{vc}/permissions/{type}/{id}?principal=&group=`
+//! * `GET    /api/platform/vim/{vc}/privileges`
+//! * `POST   /api/platform/vim/{vc}/roles` `{name, privileges}` (answers `{id}`)
+//! * `POST   /api/platform/vim/{vc}/roles/{id}` (same body: rename, set privileges)
+//! * `DELETE /api/platform/vim/{vc}/roles/{id}` (custom roles no permission uses)
+//! * `GET    /api/platform/vim/{vc}/vms/{vm}/scheduled-tasks`
+//! * `POST   /api/platform/vim/{vc}/vms/{vm}/scheduled-tasks` `{name, action, schedule, …}`
+//!   (answers `{task}`)
+//! * `POST   /api/platform/vim/{vc}/vms/{vm}/scheduled-tasks/{task}` (same body: reconfigure)
+//! * `POST   /api/platform/vim/{vc}/vms/{vm}/scheduled-tasks/{task}/run`
+//! * `DELETE /api/platform/vim/{vc}/vms/{vm}/scheduled-tasks/{task}`
 
 use axum::{
     Json, Router,
@@ -19,10 +29,13 @@ use axum::{
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
     datastore_files::{self, file_path_ok},
-    permissions::{Permission, PermissionSpec, Role, principal_ok},
+    permissions::{
+        Permission, PermissionSpec, Privileges, Role, RoleSpec, principal_ok, role_name_ok,
+    },
+    scheduled_tasks::{ScheduledTask, ScheduledTaskSpec},
     vim::moref_ok,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::vim::{Sel, Sid, bad, with, with_status};
 use crate::state::AppState;
@@ -34,7 +47,24 @@ pub fn router() -> Router<AppState> {
             "/{vc}/datastores/{datastore}/upload",
             axum::routing::put(upload).layer(DefaultBodyLimit::disable()),
         )
-        .route("/{vc}/roles", get(roles))
+        .route("/{vc}/roles", get(roles).post(create_role))
+        .route(
+            "/{vc}/roles/{id}",
+            axum::routing::post(update_role).delete(delete_role),
+        )
+        .route("/{vc}/privileges", get(privileges))
+        .route(
+            "/{vc}/vms/{vm}/scheduled-tasks",
+            get(scheduled_tasks).post(create_scheduled_task),
+        )
+        .route(
+            "/{vc}/vms/{vm}/scheduled-tasks/{task}",
+            axum::routing::post(reconfigure_scheduled_task).delete(remove_scheduled_task),
+        )
+        .route(
+            "/{vc}/vms/{vm}/scheduled-tasks/{task}/run",
+            axum::routing::post(run_scheduled_task),
+        )
         .route(
             "/{vc}/permissions/{ty}/{id}",
             get(permissions)
@@ -256,6 +286,234 @@ async fn remove_permission(
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn privileges(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+) -> Result<Json<Privileges>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.privileges(&s).await
+    })
+    .await
+    .map(Json)
+}
+
+#[derive(Serialize)]
+pub struct CreatedRole {
+    pub id: i32,
+}
+
+fn check_role(b: &RoleSpec) -> Result<(), ApiError> {
+    if !role_name_ok(&b.name) {
+        return Err(bad(
+            "the role name must be 1 to 80 characters, without < > &",
+        ));
+    }
+    if b.privileges.len() > rassvet_vsphere_client::permissions::MAX_PRIVILEGES
+        || b.privileges.iter().any(|p| !moref_ok(p) || p.len() > 128)
+    {
+        return Err(bad("invalid privilege list"));
+    }
+    Ok(())
+}
+
+async fn create_role(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+    Json(b): Json<RoleSpec>,
+) -> Result<(StatusCode, Json<CreatedRole>), ApiError> {
+    check_role(&b)?;
+    let what = format!(
+        "new role {} with {} privileges",
+        b.name.trim(),
+        b.privileges.len()
+    );
+    let id = with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        StatusCode::CREATED,
+        async |c, s| c.create_role(&s, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(CreatedRole { id })))
+}
+
+async fn update_role(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, id)): Path<(String, i32)>,
+    Json(b): Json<RoleSpec>,
+) -> Result<StatusCode, ApiError> {
+    check_role(&b)?;
+    let what = format!(
+        "role {id} name={} privileges={}",
+        b.name.trim(),
+        b.privileges.len()
+    );
+    with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        StatusCode::NO_CONTENT,
+        async |c, s| c.update_role(&s, id, &b).await,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_role(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, id)): Path<(String, i32)>,
+) -> Result<StatusCode, ApiError> {
+    with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::DELETE, format!("delete role {id}"))),
+        StatusCode::NO_CONTENT,
+        async |c, s| c.delete_role(&s, id).await,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn check_vm_task(vm: &str, task: Option<&str>) -> Result<(), ApiError> {
+    if !moref_ok(vm) || task.is_some_and(|t| !moref_ok(t)) {
+        return Err(bad("invalid id"));
+    }
+    Ok(())
+}
+
+async fn scheduled_tasks(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm)): Path<(String, String)>,
+) -> Result<Json<Vec<ScheduledTask>>, ApiError> {
+    check_vm_task(&vm, None)?;
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.vm_scheduled_tasks(&s, &vm).await
+    })
+    .await
+    .map(Json)
+}
+
+fn task_what(b: &ScheduledTaskSpec) -> String {
+    format!(
+        "{} action={} enabled={} schedule={}",
+        b.name.trim(),
+        b.action,
+        b.enabled,
+        serde_json::to_string(&b.schedule).unwrap_or_default()
+    )
+}
+
+#[derive(Serialize)]
+pub struct CreatedTask {
+    pub task: String,
+}
+
+async fn create_scheduled_task(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm)): Path<(String, String)>,
+    Json(b): Json<ScheduledTaskSpec>,
+) -> Result<(StatusCode, Json<CreatedTask>), ApiError> {
+    check_vm_task(&vm, None)?;
+    b.check(chrono::Utc::now()).map_err(super::vim::map)?;
+    let what = format!("VM {vm} new scheduled task {}", task_what(&b));
+    let task = with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        StatusCode::CREATED,
+        async |c, s| c.create_scheduled_task(&s, &vm, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(CreatedTask { task })))
+}
+
+async fn reconfigure_scheduled_task(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm, task)): Path<(String, String, String)>,
+    Json(b): Json<ScheduledTaskSpec>,
+) -> Result<StatusCode, ApiError> {
+    check_vm_task(&vm, Some(&task))?;
+    b.check(chrono::Utc::now()).map_err(super::vim::map)?;
+    let what = format!("VM {vm} scheduled task {task}: {}", task_what(&b));
+    with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        StatusCode::NO_CONTENT,
+        async |c, s| c.reconfigure_scheduled_task(&s, &vm, &task, &b).await,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn task_op(
+    st: AppState,
+    sid: Sid,
+    sel: Sel,
+    vc: String,
+    vm: String,
+    task: String,
+    op: &str,
+    method: Method,
+) -> Result<StatusCode, ApiError> {
+    check_vm_task(&vm, Some(&task))?;
+    with_status(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((method, format!("VM {vm} scheduled task {task} {op}"))),
+        StatusCode::NO_CONTENT,
+        async |c, s| c.scheduled_task_op(&s, &vm, &task, op).await,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn run_scheduled_task(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm, task)): Path<(String, String, String)>,
+) -> Result<StatusCode, ApiError> {
+    task_op(st, sid, sel, vc, vm, task, "run", Method::POST).await
+}
+
+async fn remove_scheduled_task(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm, task)): Path<(String, String, String)>,
+) -> Result<StatusCode, ApiError> {
+    task_op(st, sid, sel, vc, vm, task, "remove", Method::DELETE).await
 }
 
 #[cfg(test)]

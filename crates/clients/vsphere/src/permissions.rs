@@ -35,6 +35,49 @@ pub struct Role {
     /// Built in (Administrator, Read-only, No access, …): can't be changed.
     pub system: bool,
     pub privileges: usize,
+    /// The privilege ids (`VirtualMachine.Interact.PowerOn`, …).
+    pub privilege_ids: Vec<String>,
+}
+
+/// One vCenter privilege, with its group and label.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Privilege {
+    pub id: String,
+    pub group: String,
+    pub label: String,
+    pub summary: String,
+}
+
+/// A privilege group (`VirtualMachine.Interact`, …) and its label.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct PrivilegeGroup {
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Privileges {
+    pub groups: Vec<PrivilegeGroup>,
+    pub privileges: Vec<Privilege>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RoleSpec {
+    pub name: String,
+    #[serde(default)]
+    pub privileges: Vec<String>,
+}
+
+/// Most privileges a role may list.
+pub const MAX_PRIVILEGES: usize = 2000;
+
+/// A role name: 1–80 characters, no control characters or `<>&`.
+pub fn role_name_ok(n: &str) -> bool {
+    let c = n.trim().chars().count();
+    (1..=80).contains(&c)
+        && !n
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '<' | '>' | '&'))
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -99,6 +142,7 @@ fn role(e: &Element) -> Option<Role> {
             .unwrap_or_default(),
         system: e.child_text("system").as_deref() == Some("true"),
         privileges: e.all("privilege").count(),
+        privilege_ids: e.all("privilege").map(Element::text).collect(),
     })
 }
 
@@ -137,6 +181,160 @@ impl Vsphere {
             .unwrap_or_default();
         out.sort_by(|a, b| b.system.cmp(&a.system).then(a.name.cmp(&b.name)));
         Ok(out)
+    }
+
+    /// Every privilege vCenter knows, with labels, and the groups.
+    pub async fn privileges(&self, s: &Session) -> Result<Privileges> {
+        let am = self.authorization_manager(s)?;
+        let objs = [("AuthorizationManager".to_owned(), am)];
+        let got = self
+            .properties_many(
+                s,
+                &objs,
+                &[("AuthorizationManager", &["privilegeList", "description"])],
+            )
+            .await?;
+        let o = got
+            .first()
+            .ok_or_else(|| Error::InvalidResponse("no AuthorizationManager".into()))?;
+        let desc = o.get("description");
+        let labels = |tag: &str| -> Vec<(String, String, String)> {
+            desc.map(|d| {
+                d.all(tag)
+                    .map(|e| {
+                        (
+                            e.child_text("key").unwrap_or_default(),
+                            e.child_text("label").unwrap_or_default(),
+                            e.child_text("summary").unwrap_or_default(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+        };
+        let plabels = labels("privilege");
+        let glabels = labels("privilegeGroup");
+        let mut privileges: Vec<Privilege> = o
+            .get("privilegeList")
+            .map(|l| {
+                l.elements()
+                    .filter_map(|p| {
+                        let id = p.child_text("privId")?;
+                        let l = plabels.iter().find(|(k, _, _)| *k == id);
+                        Some(Privilege {
+                            group: p.child_text("privGroupName").unwrap_or_default(),
+                            label: l.map(|x| x.1.clone()).unwrap_or_else(|| id.clone()),
+                            summary: l.map(|x| x.2.clone()).unwrap_or_default(),
+                            id,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        privileges.sort_by(|a, b| a.id.cmp(&b.id));
+        let mut groups: Vec<PrivilegeGroup> = glabels
+            .into_iter()
+            .map(|(id, label, _)| PrivilegeGroup { id, label })
+            .collect();
+        groups.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(Privileges { groups, privileges })
+    }
+
+    async fn check_role_spec(&self, s: &Session, spec: &RoleSpec) -> Result<String> {
+        if !role_name_ok(&spec.name) {
+            return Err(bad(
+                "the role name must be 1 to 80 characters, without < > &",
+            ));
+        }
+        if spec.privileges.len() > MAX_PRIVILEGES {
+            return Err(bad("too many privileges"));
+        }
+        let known = self.privileges(s).await?;
+        if let Some(p) = spec
+            .privileges
+            .iter()
+            .find(|p| !known.privileges.iter().any(|k| &k.id == *p))
+        {
+            return Err(Error::Api {
+                status: StatusCode::BAD_REQUEST,
+                message: format!("vCenter has no privilege {p}"),
+            });
+        }
+        Ok(spec
+            .privileges
+            .iter()
+            .map(|p| format!("<urn:privIds>{}</urn:privIds>", escape(p)))
+            .collect())
+    }
+
+    async fn custom_role(&self, s: &Session, id: i32) -> Result<Role> {
+        let r = self
+            .roles(s)
+            .await?
+            .into_iter()
+            .find(|r| r.id == id)
+            .ok_or_else(|| Error::Api {
+                status: StatusCode::NOT_FOUND,
+                message: format!("vCenter has no role {id}"),
+            })?;
+        if r.system || id < 0 {
+            return Err(Error::Api {
+                status: StatusCode::CONFLICT,
+                message: format!("{} is a built-in role and can't be changed", r.name),
+            });
+        }
+        Ok(r)
+    }
+
+    /// Creates a role; answers its id.
+    pub async fn create_role(&self, s: &Session, spec: &RoleSpec) -> Result<i32> {
+        let privs = self.check_role_spec(s, spec).await?;
+        let am = self.authorization_manager(s)?;
+        let root = self
+            .vim_call(
+                s,
+                &format!(
+                    r#"<urn:AddAuthorizationRole><urn:_this type="AuthorizationManager">{}</urn:_this><urn:name>{}</urn:name>{privs}</urn:AddAuthorizationRole>"#,
+                    escape(&am),
+                    escape(spec.name.trim())
+                ),
+            )
+            .await?;
+        root.find("returnval")
+            .and_then(|r| r.text().parse().ok())
+            .ok_or_else(|| Error::InvalidResponse("AddAuthorizationRole answered no id".into()))
+    }
+
+    /// Renames a custom role and sets its privileges.
+    pub async fn update_role(&self, s: &Session, id: i32, spec: &RoleSpec) -> Result<()> {
+        self.custom_role(s, id).await?;
+        let privs = self.check_role_spec(s, spec).await?;
+        let am = self.authorization_manager(s)?;
+        self.vim_call(
+            s,
+            &format!(
+                r#"<urn:UpdateAuthorizationRole><urn:_this type="AuthorizationManager">{}</urn:_this><urn:roleId>{id}</urn:roleId><urn:newName>{}</urn:newName>{privs}</urn:UpdateAuthorizationRole>"#,
+                escape(&am),
+                escape(spec.name.trim())
+            ),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Deletes a custom role; refused while a permission uses it.
+    pub async fn delete_role(&self, s: &Session, id: i32) -> Result<()> {
+        self.custom_role(s, id).await?;
+        let am = self.authorization_manager(s)?;
+        self.vim_call(
+            s,
+            &format!(
+                r#"<urn:RemoveAuthorizationRole><urn:_this type="AuthorizationManager">{}</urn:_this><urn:roleId>{id}</urn:roleId><urn:failIfUsed>true</urn:failIfUsed></urn:RemoveAuthorizationRole>"#,
+                escape(&am)
+            ),
+        )
+        .await
+        .map(|_| ())
     }
 
     /// The permissions that apply to an object: set on it and inherited.

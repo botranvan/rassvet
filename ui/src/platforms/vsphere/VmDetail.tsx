@@ -32,6 +32,7 @@ import { BootCard, NotesCard, ResourcesCard } from "./VmSettings";
 import { EjectIsoDialog, InsertIsoDialog } from "./DatastoreIso";
 import { PermissionsDialog } from "./Permissions";
 import { PerformancePanel } from "./Performance";
+import { ScheduledTasksPanel } from "./ScheduledTasks";
 import { EventsPanel, ExtendDiskDialog, MoveToFolderDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
 import {
   AddDiskDialog,
@@ -45,7 +46,7 @@ import {
   ToolsCard,
 } from "./vmManage";
 
-type Tab = "overview" | "performance" | "disks" | "nics" | "cdroms" | "snapshots" | "events";
+type Tab = "overview" | "performance" | "disks" | "nics" | "cdroms" | "snapshots" | "scheduled" | "events";
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
@@ -164,6 +165,7 @@ export default function VmDetail() {
                 label: tr("CD/DVD drives ({n})", { n: cdroms.length }),
               },
               { id: "snapshots", label: tr("Snapshots") },
+              { id: "scheduled", label: tr("Scheduled tasks") },
               { id: "events", label: tr("Events") },
             ]}
           />
@@ -273,6 +275,7 @@ export default function VmDetail() {
             </section>
           )}
           {tab === "snapshots" && ref && <SnapshotsPanel vm={ref} />}
+          {tab === "scheduled" && ref && <ScheduledTasksPanel vm={ref} />}
           {tab === "events" && ref && <EventsPanel vm={ref} />}
           {tab === "performance" && <PerformancePanel vc={vc} type="VirtualMachine" entity={vm} />}
           {tab === "disks" && (

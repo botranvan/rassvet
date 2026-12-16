@@ -17,6 +17,7 @@ pub mod error;
 pub mod host;
 pub mod library;
 pub mod permissions;
+pub mod scheduled_tasks;
 mod soap;
 pub mod vim;
 pub mod xml;
@@ -89,6 +90,8 @@ pub struct VimSession {
     pub file_manager: Option<String>,
     #[serde(default)]
     pub authorization_manager: Option<String>,
+    #[serde(default)]
+    pub scheduled_task_manager: Option<String>,
 }
 
 /// Header carrying the vCenter REST session.
@@ -178,6 +181,7 @@ impl Vsphere {
                                     perf_manager: sc.perf_manager.clone(),
                                     file_manager: sc.file_manager.clone(),
                                     authorization_manager: sc.authorization_manager.clone(),
+                                    scheduled_task_manager: sc.scheduled_task_manager.clone(),
                                 }))
                             }
                             Err(e) => {

@@ -179,7 +179,7 @@ pub struct Started {
 pub(super) type Sid = Option<axum::Extension<SessionId>>;
 pub(super) type Sel = Option<axum::Extension<SelectedCloud>>;
 
-fn map(e: rassvet_vsphere_client::Error) -> ApiError {
+pub(super) fn map(e: rassvet_vsphere_client::Error) -> ApiError {
     match e {
         rassvet_vsphere_client::Error::Unauthorized(m) => {
             ApiError::new(StatusCode::UNAUTHORIZED, m)
