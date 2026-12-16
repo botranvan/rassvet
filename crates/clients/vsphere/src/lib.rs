@@ -10,8 +10,10 @@
 //! On vCenter, sign-in also opens a vim25 SOAP session (best effort, see [`VimSession`]) for
 //! what the Automation REST API lacks: snapshots, rename, disk extend ([`vim`]).
 
+pub mod drs_groups;
 pub mod dvs;
 pub mod error;
+pub mod host;
 pub mod library;
 mod soap;
 pub mod vim;

@@ -472,3 +472,30 @@ After every phase:
 - Tested against the mock vCenter. To check on a real vCenter: the REST network list's
   `types` filter, port group creation on a VDS with several hosts, and the pool allocation
   fields on 7.0 U1 and 8.0.
+
+### Phase 15 — host detail page and services, DRS groups and VM-host rules (vim25)
+- **Client:**
+  - `host.rs`: host details from one `RetrievePropertiesEx` (`summary.hardware`,
+    `summary.config.product`, `summary.quickStats`, `runtime.connectionState`,
+    `runtime.powerState`, `runtime.inMaintenanceMode`, `runtime.bootTime`,
+    `config.network.pnic`, `config.service`). Services through the host's
+    `configManager.serviceSystem`: `StartService`, `StopService`, `RestartService`,
+    `UpdateServicePolicy` (`on`, `off`, `automatic`); service keys checked
+    (`[A-Za-z0-9._-]{1,64}`).
+  - `drs_groups.rs`: `configurationEx.group` (`ClusterVmGroup`, `ClusterHostGroup`, member
+    names read); `groupSpec` add / edit (members, at most 500) / remove (`removeKey` as
+    `xsd:string`, the group name), in a `ClusterConfigSpecEx` with only `groupSpec`.
+  - `vim.rs`: DRS rules also create and edit `ClusterVmHostRuleInfo` (VM group, host group,
+    must / should / must not / should not: `mandatory` and `affineHostGroupName` or
+    `antiAffineHostGroupName`); rules read back with their groups and relation.
+- **Server** (`platform/vim.rs`): `GET hosts/{h}/details`, `POST hosts/{h}/services/{key}`
+  `{action}` or `{policy}`, `GET/POST clusters/{c}/groups`, `POST/DELETE
+  clusters/{c}/groups/{name}` (renaming refused). All changes audited.
+- **UI:** host names on `/vsphere/hosts` open `/vsphere/hosts/{vc}/{host}` (`HostDetail.tsx`):
+  Overview (hardware, ESXi version and build, boot time, uptime, CPU / memory use, physical
+  adapters with link state), Services (start / stop / restart, startup policy; required
+  services can't be stopped; starting SSH or the ESXi Shell warns), Performance, Events.
+  DRS rules dialog: Rules and Groups tabs, “VMs on hosts” rules, groups with members (a
+  group a rule uses can't be deleted).
+- Tested against the mock vCenter. To check on a real vCenter: service start / stop faults
+  (e.g. lockdown mode), a group edit on a cluster with many hosts, VM-host rule compliance.

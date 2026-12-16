@@ -1375,6 +1375,10 @@ pub struct DrsRule {
     pub vms: Vec<NamedRef>,
     /// VM-host rules: `vm group → must / should (not) run on host group`.
     pub detail: Option<String>,
+    /// VM-host rules: the groups and `must`, `should`, `must-not` or `should-not`.
+    pub vm_group: Option<String>,
+    pub host_group: Option<String>,
+    pub relation: Option<String>,
 }
 
 /// A managed object with its name.
@@ -1384,14 +1388,29 @@ pub struct NamedRef {
     pub name: String,
 }
 
-/// A VM-VM rule to create, or the new state of one.
+/// A rule to create, or the new state of one: VM-VM (`affinity`, `anti-affinity`, with
+/// `vms`) or VM-host (`vm-host`, with `vm_group`, `host_group` and `relation`).
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 pub struct DrsRuleSpec {
     pub name: String,
-    /// `affinity` or `anti-affinity`.
     pub kind: String,
     pub enabled: bool,
+    #[serde(default)]
     pub vms: Vec<String>,
+    #[serde(default)]
+    pub vm_group: String,
+    #[serde(default)]
+    pub host_group: String,
+    #[serde(default)]
+    pub relation: String,
+}
+
+/// How a VM-host rule ties its VM group to its host group.
+pub const RELATIONS: &[&str] = &["must", "should", "must-not", "should-not"];
+
+/// A DRS group name: 1–80 characters, no control characters.
+pub fn group_name_ok(n: &str) -> bool {
+    rule_name_ok(n)
 }
 
 /// CPU (MHz) or memory (MB) allocation of a VM (`ResourceAllocationInfo`).
@@ -1424,8 +1443,22 @@ impl DrsRuleSpec {
         if !rule_name_ok(&self.name) {
             return Err(bad("the rule name must be 1 to 80 characters"));
         }
+        if self.kind == "vm-host" {
+            if !group_name_ok(&self.vm_group) || !group_name_ok(&self.host_group) {
+                return Err(bad("a VM-host rule needs a VM group and a host group"));
+            }
+            if !RELATIONS.contains(&self.relation.as_str()) {
+                return Err(bad("invalid VM-host relation"));
+            }
+            if !self.vms.is_empty() {
+                return Err(bad("a VM-host rule names groups, not VMs"));
+            }
+            return Ok(());
+        }
         if !matches!(self.kind.as_str(), "affinity" | "anti-affinity") {
-            return Err(bad("the rule kind must be affinity or anti-affinity"));
+            return Err(bad(
+                "the rule kind must be affinity, anti-affinity or vm-host",
+            ));
         }
         if !(2..=100).contains(&self.vms.len()) {
             return Err(bad("a rule needs 2 to 100 virtual machines"));
@@ -1441,6 +1474,24 @@ impl DrsRuleSpec {
     }
 
     fn xml(&self, key: Option<i64>) -> String {
+        if self.kind == "vm-host" {
+            // ClusterVmHostRuleInfo: the ClusterRuleInfo fields, then vmGroupName and one of
+            // affineHostGroupName / antiAffineHostGroupName. `mandatory` makes it a must rule.
+            let host_tag = if self.relation.ends_with("-not") {
+                "antiAffineHostGroupName"
+            } else {
+                "affineHostGroupName"
+            };
+            let key = key.map_or(String::new(), |k| format!("<urn:key>{k}</urn:key>"));
+            return format!(
+                r#"<urn:info xsi:type="urn:ClusterVmHostRuleInfo">{key}<urn:enabled>{}</urn:enabled><urn:name>{}</urn:name><urn:mandatory>{}</urn:mandatory><urn:vmGroupName>{}</urn:vmGroupName><urn:{host_tag}>{}</urn:{host_tag}></urn:info>"#,
+                self.enabled,
+                escape(self.name.trim()),
+                self.relation.starts_with("must"),
+                escape(self.vm_group.trim()),
+                escape(self.host_group.trim()),
+            );
+        }
         let ty = if self.kind == "affinity" {
             "ClusterAffinityRuleSpec"
         } else {
@@ -1557,6 +1608,19 @@ fn drs_rule(r: &Element) -> DrsRule {
         )),
         _ => None,
     };
+    let (host_group, relation) = if kind == "vm-host" {
+        let must = flag("mandatory") == Some(true);
+        match (
+            r.child_text("affineHostGroupName"),
+            r.child_text("antiAffineHostGroupName"),
+        ) {
+            (Some(h), _) => (Some(h), Some(if must { "must" } else { "should" })),
+            (None, Some(h)) => (Some(h), Some(if must { "must-not" } else { "should-not" })),
+            _ => (None, None),
+        }
+    } else {
+        (None, None)
+    };
     DrsRule {
         key: r
             .child_text("key")
@@ -1575,6 +1639,11 @@ fn drs_rule(r: &Element) -> DrsRule {
             })
             .collect(),
         detail,
+        vm_group: (kind == "vm-host")
+            .then(|| r.child_text("vmGroupName"))
+            .flatten(),
+        host_group,
+        relation: relation.map(str::to_owned),
     }
 }
 
@@ -1832,6 +1901,38 @@ mod tests {
         assert_eq!(rules[0].in_compliance, Some(true));
         assert_eq!(rules[1].kind, "vm-host");
         assert_eq!(rules[1].detail.as_deref(), Some("ml must run on gpu-hosts"));
+        assert_eq!(rules[1].vm_group.as_deref(), Some("ml"));
+        assert_eq!(rules[1].relation.as_deref(), Some("must"));
+        let vh = DrsRuleSpec {
+            name: "gpu".into(),
+            kind: "vm-host".into(),
+            enabled: true,
+            vms: vec![],
+            vm_group: "ml".into(),
+            host_group: "gpu-hosts".into(),
+            relation: "should-not".into(),
+        };
+        assert!(vh.check().is_ok());
+        assert_eq!(
+            vh.xml(Some(4)),
+            r#"<urn:info xsi:type="urn:ClusterVmHostRuleInfo"><urn:key>4</urn:key><urn:enabled>true</urn:enabled><urn:name>gpu</urn:name><urn:mandatory>false</urn:mandatory><urn:vmGroupName>ml</urn:vmGroupName><urn:antiAffineHostGroupName>gpu-hosts</urn:antiAffineHostGroupName></urn:info>"#
+        );
+        assert!(
+            DrsRuleSpec {
+                relation: "maybe".into(),
+                ..vh.clone()
+            }
+            .check()
+            .is_err()
+        );
+        assert!(
+            DrsRuleSpec {
+                host_group: "".into(),
+                ..vh
+            }
+            .check()
+            .is_err()
+        );
     }
 
     #[test]
@@ -1841,6 +1942,9 @@ mod tests {
             kind: "anti-affinity".into(),
             enabled: true,
             vms: vec!["vm-1".into(), "vm-2".into()],
+            vm_group: String::new(),
+            host_group: String::new(),
+            relation: String::new(),
         };
         assert!(r.check().is_ok());
         assert!(r.xml(Some(7)).starts_with(r#"<urn:info xsi:type="urn:ClusterAntiAffinityRuleSpec"><urn:key>7</urn:key><urn:enabled>true</urn:enabled><urn:name>db apart</urn:name>"#));

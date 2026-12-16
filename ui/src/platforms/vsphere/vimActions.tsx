@@ -267,10 +267,11 @@ export function MoveToFolderDialog({ vm, onClose }: { vm: VmRef; onClose: () => 
 }
 
 /** The VM's newest vCenter events. */
-export function EventsPanel({ vm }: { vm: VmRef }) {
+/** Events of a VM (default) or another entity type vCenter keeps events for (`HostSystem`). */
+export function EventsPanel({ vm, type = "VirtualMachine" }: { vm: Pick<VmRef, "vc" | "vm">; type?: string }) {
   const q = useQuery({
-    queryKey: ["vsphere", vm.vc, "vim:events", vm.vm],
-    queryFn: () => vim.get<VcEvent[]>(vm.vc, `events/VirtualMachine/${enc(vm.vm)}`),
+    queryKey: ["vsphere", vm.vc, "vim:events", type, vm.vm],
+    queryFn: () => vim.get<VcEvent[]>(vm.vc, `events/${type}/${enc(vm.vm)}`),
     retry: false,
     refetchInterval: 30_000,
   });

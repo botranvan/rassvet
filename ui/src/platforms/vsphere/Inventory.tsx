@@ -5,12 +5,14 @@
  * `vcenter/cluster`, `vcenter/host`, `vcenter/resource-pool`).
  */
 import { useState } from "react";
+import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { DrsRulesDialog } from "./DrsRules";
+import { hostPath } from "./HostDetail";
 import { PoolAllocationDialog } from "./PoolAllocation";
 import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
 import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
@@ -94,7 +96,16 @@ export function Hosts() {
   const inMaintenance = (h: At<Host>) => maint.rows?.find((m) => m.vc === h.vc && m.host === h.host)?.maintenance;
   const rows = list.rows?.filter((h) => !state || h.connection_state === state);
   const columns: Column<At<Host>>[] = [
-    { key: "name", header: tr("Host"), cell: (h) => <span className="truncate font-medium">{h.name}</span>, value: (h) => h.name },
+    {
+      key: "name",
+      header: tr("Host"),
+      cell: (h) => (
+        <Link to={hostPath(h.vc, h.host)} className="truncate font-medium text-cable hover:underline">
+          {h.name}
+        </Link>
+      ),
+      value: (h) => h.name,
+    },
     {
       key: "state",
       header: tr("Connection"),

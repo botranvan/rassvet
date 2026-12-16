@@ -34,6 +34,12 @@
 //! * `GET    /api/platform/vim/{vc}/vms/{vm}/resources` (CPU / memory reservation, limit, shares)
 //! * `POST   /api/platform/vim/{vc}/vms/{vm}/resources` `{cpu, memory}`
 //! * `GET    /api/platform/vim/{vc}/vms/{vm}/notes`, `POST` `{notes}`
+//! * `GET    /api/platform/vim/{vc}/clusters/{cluster}/groups` (DRS VM and host groups)
+//! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/groups` `{name, kind, members}`
+//! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/groups/{name}` (same body: new members)
+//! * `DELETE /api/platform/vim/{vc}/clusters/{cluster}/groups/{name}`
+//! * `GET    /api/platform/vim/{vc}/hosts/{host}/details` (hardware, version, NICs, services)
+//! * `POST   /api/platform/vim/{vc}/hosts/{host}/services/{key}` `{action}` or `{policy}`
 //! * `GET    /api/platform/vim/{vc}/port-groups` (distributed switches and port groups)
 //! * `POST   /api/platform/vim/{vc}/switches/{switch}/port-groups` `{name, vlan, ports, description?}`
 //! * `POST   /api/platform/vim/{vc}/port-groups/{pg}` (same body: reconfigure)
@@ -57,7 +63,9 @@ use axum::{
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
     Session, Vsphere,
+    drs_groups::{DrsGroup, DrsGroupSpec},
     dvs::{PortGroupSpec, Switches, Vlan},
+    host::HostDetails,
     library,
     vim::{
         AlarmState, ClusterSettings, DatastoreListing, DrsRule, DrsRuleSpec, EventInfo, FolderInfo,
@@ -120,6 +128,16 @@ pub fn router() -> Router<AppState> {
             get(vm_resources).post(set_vm_resources),
         )
         .route("/{vc}/vms/{vm}/notes", get(vm_notes).post(set_vm_notes))
+        .route(
+            "/{vc}/clusters/{cluster}/groups",
+            get(drs_groups).post(add_drs_group),
+        )
+        .route(
+            "/{vc}/clusters/{cluster}/groups/{name}",
+            post(edit_drs_group).delete(remove_drs_group),
+        )
+        .route("/{vc}/hosts/{host}/details", get(host_details))
+        .route("/{vc}/hosts/{host}/services/{key}", post(host_service))
         .route("/{vc}/port-groups", get(port_groups))
         .route(
             "/{vc}/switches/{switch}/port-groups",
@@ -903,12 +921,21 @@ async fn drs_rules(
 }
 
 fn rule_what(op: &str, cluster: &str, b: &DrsRuleSpec) -> String {
+    let members = if b.kind == "vm-host" {
+        format!(
+            "{} {} {}",
+            b.vm_group.trim(),
+            b.relation,
+            b.host_group.trim()
+        )
+    } else {
+        format!("vms={}", b.vms.join(","))
+    };
     format!(
-        "DRS rule {op} on {cluster} {} name={} enabled={} vms={}",
+        "DRS rule {op} on {cluster} {} name={} enabled={} {members}",
         b.kind,
         b.name.trim(),
         b.enabled,
-        b.vms.join(",")
     )
 }
 
@@ -1159,4 +1186,155 @@ async fn delete_port_group(
     )
     .await?;
     Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+// ------------------------------------------------------------ DRS groups, host details
+
+async fn drs_groups(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+) -> Result<Json<Vec<DrsGroup>>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.drs_groups(&s, &cluster).await
+    })
+    .await
+    .map(Json)
+}
+
+fn group_what(op: &str, cluster: &str, b: &DrsGroupSpec) -> String {
+    format!(
+        "DRS {} group {op} on {cluster} name={} members={}",
+        b.kind,
+        b.name.trim(),
+        b.members.join(",")
+    )
+}
+
+async fn add_drs_group(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+    Json(b): Json<DrsGroupSpec>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    b.check().map_err(map)?;
+    let what = group_what("add", &cluster, &b);
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.add_drs_group(&s, &cluster, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn edit_drs_group(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster, name)): Path<(String, String, String)>,
+    Json(b): Json<DrsGroupSpec>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    b.check().map_err(map)?;
+    // Groups are keyed by name: renaming is not an edit vCenter supports.
+    if b.name.trim() != name.trim() {
+        return Err(bad("a group can't be renamed: create a new one"));
+    }
+    let what = group_what("edit", &cluster, &b);
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.edit_drs_group(&s, &cluster, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn remove_drs_group(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster, name)): Path<(String, String, String)>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    if !rassvet_vsphere_client::vim::group_name_ok(&name) {
+        return Err(bad("invalid group name"));
+    }
+    let what = format!("DRS group remove on {cluster} name={}", name.trim());
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::DELETE, what)),
+        async |c, s| c.remove_drs_group(&s, &cluster, &name).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn host_details(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, host)): Path<(String, String)>,
+) -> Result<Json<HostDetails>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.host_details(&s, &host).await
+    })
+    .await
+    .map(Json)
+}
+
+#[derive(Deserialize)]
+pub struct ServiceChange {
+    pub action: Option<String>,
+    pub policy: Option<String>,
+}
+
+async fn host_service(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, host, key)): Path<(String, String, String)>,
+    Json(b): Json<ServiceChange>,
+) -> Result<StatusCode, ApiError> {
+    use rassvet_vsphere_client::host::{SERVICE_ACTIONS, SERVICE_POLICIES, service_key_ok};
+    if !service_key_ok(&key) {
+        return Err(bad("invalid service"));
+    }
+    let what = match (&b.action, &b.policy) {
+        (Some(a), None) if SERVICE_ACTIONS.contains(&a.as_str()) => {
+            format!("host {host} service {key} {a}")
+        }
+        (None, Some(p)) if SERVICE_POLICIES.contains(&p.as_str()) => {
+            format!("host {host} service {key} policy={p}")
+        }
+        _ => {
+            return Err(bad(
+                "give either action (start, stop, restart) or policy (on, off, automatic)",
+            ));
+        }
+    };
+    with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| match (&b.action, &b.policy) {
+            (Some(a), _) => c.host_service_action(&s, &host, &key, a).await,
+            (_, Some(p)) => c.host_service_policy(&s, &host, &key, p).await,
+            _ => unreachable!(),
+        },
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
