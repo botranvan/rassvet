@@ -12,7 +12,8 @@ import { Button, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
-import { type Cluster, type Folder, bytes, useVs, vim, vs, waitTask } from "./api";
+import { bytes, vim, waitTask } from "./api";
+import { usePlacement } from "./Placement";
 import { PerformancePanel } from "./Performance";
 
 const enc = encodeURIComponent;
@@ -293,17 +294,7 @@ function NewFolderDialog({ vc, datastore, name, path, onClose }: { vc: string; d
 function RegisterVmDialog({ vc, datastore, dsName, path, onClose }: { vc: string; datastore: string; dsName: string; path: string; onClose: () => void }) {
   const base = path.split("/").pop()!.replace(/\.vmx$/i, "");
   const [name, setName] = useState(base);
-  const folders = useVs<Folder[]>(vc, "vcenter/folder?type=VIRTUAL_MACHINE");
-  const clusters = useVs<Cluster[]>(vc, "vcenter/cluster");
-  const pools = useVs<{ resource_pool: string; name: string }[]>(vc, "vcenter/resource-pool");
-  const [folderPick, setFolder] = useState("");
-  const folder = folderPick || (folders.data ?? []).find((f) => f.name === "vm" || f.name === "Discovered virtual machine")?.folder || folders.data?.[0]?.folder || "";
-  const [placePick, setPlace] = useState("");
-  const place = placePick || (clusters.data?.[0] ? `c:${clusters.data[0].cluster}` : "");
-  const options = [
-    ...(clusters.data ?? []).map((c) => ({ value: `c:${c.cluster}`, label: c.name, description: tr("Cluster"), icon: "layers" })),
-    ...(pools.data ?? []).filter((p) => p.name !== "Resources").map((p) => ({ value: `p:${p.resource_pool}`, label: p.name, description: tr("Resource pool"), icon: "folder-tree" })),
-  ];
+  const where = usePlacement(vc);
   const nameOk = name.length <= 80 && name.trim() === name && !/[\x00-\x1f]/.test(name);
   return (
     <PlatformAction
@@ -313,21 +304,17 @@ function RegisterVmDialog({ vc, datastore, dsName, path, onClose }: { vc: string
       description={tr("Adds the virtual machine described by [{ds}] {path} to the inventory, powered off. Its disks stay where they are.", { ds: dsName, path })}
       submitLabel={tr("Register")}
       done={(r: "done" | "running") => (r === "done" ? tr("{name} registered", { name: name || base }) : tr("Still running in vCenter: {what}", { what: tr("{name} registered", { name: name || base }) }))}
-      canSubmit={nameOk && !!folder && !!place}
+      canSubmit={nameOk && where.ready}
       run={async () => {
-        const pool = place.startsWith("c:") ? (await vs.get<{ resource_pool: string }>(vc, `vcenter/cluster/${enc(place.slice(2))}`)).resource_pool : place.slice(2);
-        return waitTask(vc, await vim.post<{ task: string }>(vc, "vms/register", { datastore, path, name, folder, pool }));
+        const pool = await where.pool();
+        return waitTask(vc, await vim.post<{ task: string }>(vc, "vms/register", { datastore, path, name, folder: where.folder, pool }));
       }}
     >
       <div className="space-y-4">
         <Field label={tr("Name")} hint={tr("Empty: the name in the .vmx file.")}>
           {(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />}
         </Field>
-        <Field label={tr("Folder")}>
-          {(id) => <Picker id={id} value={folder} onChange={setFolder} loading={folders.isPending} options={(folders.data ?? []).map((f) => ({ value: f.folder, label: f.name, icon: "folder" }))} />}
-        </Field>
-        <Field label={tr("Runs in")}>{(id) => <Picker id={id} value={place} onChange={setPlace} loading={clusters.isPending || pools.isPending} options={options} />}</Field>
-        <ErrorNotice error={folders.error ?? clusters.error ?? pools.error} />
+        {where.fields}
       </div>
     </PlatformAction>
   );

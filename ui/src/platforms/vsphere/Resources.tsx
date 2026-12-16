@@ -2,12 +2,13 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Picker } from "@/components/Picker";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader } from "@/components/ui";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Tabs } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
 import { ImportDialog, ImportsCard, useImports } from "./LibraryImport";
 import { EditDialog, LibrariesDialog } from "./Libraries";
+import { RenameEntityDialog, VmTemplatesTable } from "./VmTemplates";
 import { type PortGroup, PortGroupDialog, usePortGroups, vlanLabel } from "./PortGroups";
 import { DatastoreBrowser } from "./vimInventory";
 import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vim, vs, waitTask } from "./api";
@@ -31,6 +32,7 @@ export function Templates() {
   const [deleting, setDeleting] = useState<At<LibraryItem> | null>(null);
   const [editing, setEditing] = useState<At<LibraryItem> | null>(null);
   const [libs, setLibs] = useState(false);
+  const [tab, setTab] = useState<"library" | "vcenter">("library");
   const columns: Column<At<LibraryItem>>[] = [
     { key: "name", header: tr("Name"), cell: (i) => <span className="truncate font-medium">{i.name}</span>, value: (i) => i.name },
     { key: "type", header: tr("Type"), width: "9rem", cell: (i) => <Badge tone={i.type === "iso" ? "neutral" : "accent"}>{tr(ITEM_TYPES[i.type ?? ""] ?? i.type ?? "—")}</Badge>, value: (i) => i.type },
@@ -43,7 +45,7 @@ export function Templates() {
     <>
       <PageHeader
         title={tr("Templates")}
-        description={tr("VM templates, OVF templates and ISO images of the vCenter content libraries: the images new virtual machines start from. Save a virtual machine as a template from its menu.")}
+        description={tr("VM templates, OVF templates and ISO images of the vCenter content libraries, and vCenter's own VM templates: the images new virtual machines start from. Save or convert a virtual machine to a template from its menu.")}
         actions={
           <>
             <Button onClick={() => setImporting("file")}>
@@ -65,6 +67,17 @@ export function Templates() {
           </>
         }
       />
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        className="mb-5"
+        tabs={[
+          { id: "library", label: tr("Content libraries") },
+          { id: "vcenter", label: tr("vCenter templates") },
+        ]}
+      />
+      {tab === "vcenter" && <VmTemplatesTable />}
+      <div hidden={tab !== "library"}>
       <ErrorNotice error={list.error} className="mb-4" />
       <ImportsCard imports={imports} />
       {importing && <ImportDialog mode={importing} onClose={() => setImporting(null)} onStarted={imports.add} defaultVc={list.rows?.[0]?.vc} />}
@@ -86,6 +99,7 @@ export function Templates() {
           { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setDeleting(i) },
         ]}
       />
+      </div>
       {creating && <CreateLibrary onClose={() => setCreating(false)} />}
       {libs && <LibrariesDialog items={list.rows} onClose={() => setLibs(false)} />}
       {editing && (
@@ -168,6 +182,7 @@ export function Datastores() {
   const label = useLabel(list.vcenters);
   const [type, setType] = useState("");
   const [browsing, setBrowsing] = useState<At<Datastore> | null>(null);
+  const [renamingDs, setRenamingDs] = useState<At<Datastore> | null>(null);
   const [perm, setPerm] = useState<PermissionTarget | null>(null);
   const types = [...new Set((list.rows ?? []).map((d) => d.type).filter((t): t is string => !!t))].sort();
   const rows = list.rows?.filter((d) => !type || d.type === type);
@@ -195,8 +210,9 @@ export function Datastores() {
         onRefresh={list.refetch}
         refreshing={list.fetching}
         toolbar={<Picker value={type} onChange={setType} size="sm" aria-label={tr("Type")} className="w-36" options={[{ value: "", label: tr("All types") }, ...types.map((t) => ({ value: t, label: t }))]} />}
-        rowActions={(d) => [{ label: tr("Browse files"), icon: "folder-open", onSelect: () => setBrowsing(d) }, { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: d.vc, type: "Datastore", id: d.datastore, name: d.name }) }]}
+        rowActions={(d) => [{ label: tr("Browse files"), icon: "folder-open", onSelect: () => setBrowsing(d) }, { label: tr("Rename"), icon: "pencil", onSelect: () => setRenamingDs(d) }, { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: d.vc, type: "Datastore", id: d.datastore, name: d.name }) }]}
       />
+      {renamingDs && <RenameEntityDialog vc={renamingDs.vc} type="Datastore" id={renamingDs.datastore} name={renamingDs.name} onClose={() => setRenamingDs(null)} />}
       {browsing && <DatastoreBrowser vc={browsing.vc} datastore={browsing.datastore} name={browsing.name} onClose={() => setBrowsing(null)} />}
       {perm && <PermissionsDialog target={perm} onClose={() => setPerm(null)} />}
     </>

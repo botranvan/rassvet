@@ -10,6 +10,7 @@
 //! On vCenter, sign-in also opens a vim25 SOAP session (best effort, see [`VimSession`]) for
 //! what the Automation REST API lacks: snapshots, rename, disk extend ([`vim`]).
 
+pub mod custom_fields;
 pub mod customization;
 pub mod datastore_files;
 pub mod drs_groups;
@@ -20,6 +21,7 @@ pub mod library;
 pub mod permissions;
 pub mod scheduled_tasks;
 mod soap;
+pub mod templates;
 pub mod vim;
 pub mod vm_register;
 pub mod xml;
@@ -96,6 +98,10 @@ pub struct VimSession {
     pub scheduled_task_manager: Option<String>,
     #[serde(default)]
     pub customization_spec_manager: Option<String>,
+    #[serde(default)]
+    pub view_manager: Option<String>,
+    #[serde(default)]
+    pub custom_fields_manager: Option<String>,
 }
 
 /// Header carrying the vCenter REST session.
@@ -189,6 +195,8 @@ impl Vsphere {
                                     customization_spec_manager: sc
                                         .customization_spec_manager
                                         .clone(),
+                                    view_manager: sc.view_manager.clone(),
+                                    custom_fields_manager: sc.custom_fields_manager.clone(),
                                 }))
                             }
                             Err(e) => {

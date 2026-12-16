@@ -108,6 +108,8 @@ pub(crate) struct ServiceContent {
     pub authorization_manager: Option<String>,
     pub scheduled_task_manager: Option<String>,
     pub customization_spec_manager: Option<String>,
+    pub view_manager: Option<String>,
+    pub custom_fields_manager: Option<String>,
 }
 
 pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Result<ServiceContent> {
@@ -144,6 +146,8 @@ pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Resul
         authorization_manager: text_of(&xml, "authorizationManager"),
         scheduled_task_manager: text_of(&xml, "scheduledTaskManager"),
         customization_spec_manager: text_of(&xml, "customizationSpecManager"),
+        view_manager: text_of(&xml, "viewManager"),
+        custom_fields_manager: text_of(&xml, "customFieldsManager"),
     })
 }
 

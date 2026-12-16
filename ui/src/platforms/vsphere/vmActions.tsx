@@ -7,6 +7,7 @@ import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { type PowerState, type VmInfo, mib, useVs, vim, vs } from "./api";
 import { ApplySpecDialog } from "./Specs";
+import { MakeTemplateDialog } from "./VmTemplates";
 import { CloneDialog, MigrateDialog, TemplateDialog } from "./vmManage";
 
 /** A VM as the actions need it. */
@@ -19,7 +20,7 @@ export interface VmRef {
   memory_size_MiB?: number;
 }
 
-type Dialog = { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister"; vm: VmRef } | null;
+type Dialog = { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister" | "make-template"; vm: VmRef } | null;
 
 const enc = encodeURIComponent;
 
@@ -73,6 +74,12 @@ export function useVmActions(onDeleted?: () => void) {
       { label: tr("Migrate"), icon: "arrow-right-left", onSelect: () => setDialog({ kind: "migrate", vm }) },
       { label: tr("Save as template"), icon: "archive", onSelect: () => setDialog({ kind: "template", vm }) },
       {
+        label: tr("Convert to template"),
+        icon: "archive-restore",
+        disabled: vm.power_state !== "POWERED_OFF" && tr("Power the virtual machine off first"),
+        onSelect: () => setDialog({ kind: "make-template", vm }),
+      },
+      {
         label: tr("Customize guest OS"),
         icon: "settings",
         disabled: vm.power_state !== "POWERED_OFF" && tr("Power the virtual machine off first"),
@@ -98,6 +105,7 @@ export function useVmActions(onDeleted?: () => void) {
       {dialog.kind === "migrate" && <MigrateDialog vm={dialog.vm} onClose={close} />}
       {dialog.kind === "template" && <TemplateDialog vm={dialog.vm} onClose={close} />}
       {dialog.kind === "customize" && <ApplySpecDialog vm={dialog.vm} onClose={close} />}
+      {dialog.kind === "make-template" && <MakeTemplateDialog vm={dialog.vm} onClose={close} onDone={() => onDeleted?.()} />}
       {dialog.kind === "unregister" && (
         <PlatformAction
           scope="vsphere"

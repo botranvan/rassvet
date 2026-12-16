@@ -48,6 +48,7 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(super::vim_templates::router())
         .route("/{vc}/datastores/{datastore}/download", get(download))
         .route(
             "/{vc}/datastores/{datastore}/upload",

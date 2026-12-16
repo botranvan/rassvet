@@ -29,6 +29,7 @@ import {
 import { useVmActions } from "./vmActions";
 import { GuestDetailsCard } from "./GuestDetails";
 import { BootCard, NotesCard, ResourcesCard } from "./VmSettings";
+import { ConsolidationNotice, CustomAttributesCard } from "./CustomAttributes";
 import { EjectIsoDialog, InsertIsoDialog } from "./DatastoreIso";
 import { PermissionsDialog } from "./Permissions";
 import { PerformancePanel } from "./Performance";
@@ -169,6 +170,7 @@ export default function VmDetail() {
               { id: "events", label: tr("Events") },
             ]}
           />
+          {ref && <ConsolidationNotice vm={ref} />}
           {tab === "overview" && (
             <section className="grid items-start gap-6 lg:grid-cols-2">
               <div className="space-y-6">
@@ -271,6 +273,7 @@ export default function VmDetail() {
                 </Card>
                 {ref && <TagsCard vm={ref} />}
                 {ref && <NotesCard vm={ref} />}
+                {ref && <CustomAttributesCard vm={ref} />}
               </div>
             </section>
           )}

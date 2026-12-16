@@ -620,3 +620,33 @@ After every phase:
   names (any password field not named `*password*` / `*secret*` / `product_key` would show),
   importing files exported from another vCenter, and registering VMs on clusters without DRS
   (they need a host).
+
+### Phase 20 — VM templates, custom attributes, disk consolidation, datastore / cluster rename (vim25)
+- **VM templates** (`templates.rs`, routes in `vim_templates.rs`):
+  - `GET templates`: every VM of the vCenter through a `ContainerView` (`CreateContainerView`
+    on the root folder, `view`, then `DestroyView`), batched `config.template` reads, at most
+    20 000 VMs. Each template: name, guest, vCPUs, memory, notes, folder.
+  - `POST vms/{vm}/make-template` (`MarkAsTemplate`, powered-off VMs only, 409 otherwise);
+    `POST templates/{vm}/convert` `{pool, host?}` (`MarkAsVirtualMachine`);
+    `POST templates/{vm}/deploy` `{name, folder, pool, datastore?, host?, power_on}`
+    (`CloneVM_Task`, answers `{task}`); `DELETE templates/{vm}` (`Destroy_Task`).
+    Template routes refuse VMs that are not templates (409), so they never delete a VM.
+  - The REST VM list already leaves templates out, so they only show on the Templates page.
+- **Custom attributes** (`custom_fields.rs`, `CustomFieldsManager`): `GET/POST custom-fields`
+  (for all objects, VMs or hosts), `POST/DELETE custom-fields/{key}` (rename, remove),
+  `GET vms/{vm}/custom-values`, `POST vms/{vm}/custom-values/{key}` `{value}` (`SetField`, ≤ 1024
+  characters, empty clears it; only attributes that apply to VMs). The audit log records the
+  value's length, not the value.
+- **Disk consolidation:** `GET vms/{vm}/consolidation` (`runtime.consolidationNeeded`), `POST
+  vms/{vm}/consolidate` (`ConsolidateVMDisks_Task`).
+- **Rename:** `POST rename/{Datastore|ClusterComputeResource}/{id}` `{name}` (`Rename_Task`;
+  datastores ≤ 42 characters, clusters ≤ 80, no `/ \ %` or control characters).
+- **UI:** Templates page tabs "Content libraries" / "vCenter templates" (deploy, convert,
+  delete, `VmTemplates.tsx`); VM menu "Convert to template"; VM overview: amber banner with
+  "Consolidate disks" and a "Custom attributes" card with a "Manage" dialog
+  (`CustomAttributes.tsx`); Datastores and Clusters: "Rename". Shared folder / pool / datastore
+  pickers in `Placement.tsx` (also used by "Register VM").
+- Container view morefs are session-scoped (`session[…]…`), checked by their own validator.
+- Tested against the mock vCenter. To check on a real vCenter: template listing time on very
+  large inventories, deploying onto clusters without DRS (needs a host), and renaming a vSAN
+  datastore.
