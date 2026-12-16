@@ -1082,7 +1082,7 @@ impl Vsphere {
     }
 
     /// Waits (at most about 30 s) for a short task and answers its `info.result`.
-    async fn task_result(&self, s: &Session, task: &str) -> Result<Option<Element>> {
+    pub(crate) async fn task_result(&self, s: &Session, task: &str) -> Result<Option<Element>> {
         let mut wait = 200;
         for _ in 0..40 {
             let info = self

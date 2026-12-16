@@ -139,6 +139,15 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::delete("vcenter/resource-pool/{id}"),
     // ESXi host connection (adding / removing hosts stays with vCenter / SDDC Manager).
     Rule::post("vcenter/host/{id}").with_actions(&["connect", "disconnect"]),
+    // Virtual serial ports.
+    Rule::get("vcenter/vm/{id}/hardware/serial"),
+    Rule::get("vcenter/vm/{id}/hardware/serial/{id}"),
+    Rule::post("vcenter/vm/{id}/hardware/serial"),
+    Rule::patch("vcenter/vm/{id}/hardware/serial/{id}"),
+    Rule::delete("vcenter/vm/{id}/hardware/serial/{id}"),
+    Rule::post("vcenter/vm/{id}/hardware/serial/{id}").with_actions(&["connect", "disconnect"]),
+    // A VM captured as an OVF package in a content library item (OVF export).
+    Rule::post("vcenter/ovf/library-item"),
     // Asynchronous operations started with `vmw-task=true` (vLCM).
     Rule::get("cis/tasks/{id}"),
     // vSphere Lifecycle Manager cluster images (`esx/settings`): the image, its last

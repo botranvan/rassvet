@@ -849,3 +849,35 @@ the govmomi bindings for vLCM drafts (`software/drafts`, `base-image`, `componen
 - All changes audited (gateway and vim25 audit lines). Tested against the mock vCenter. To check
   on a real one: the vSAN SOAPAction version, the health test fields and that `VsanClusterReconfig`
   returns a plain vim25 task; vLCM task ids in `cis/tasks`; the renew body.
+
+## Phase 28: VM devices, Fault Tolerance, console screenshot, OVF export
+
+Checked against the vSphere Automation API reference (9.1.2): `vcenter/vm/{vm}/hardware/serial`
+(list, get `Info`, create `CreateSpec {backing {type, file, host_device, pipe, no_rx_loss,
+network_location, proxy}, start_connected, yield_on_poll, allow_guest_control}`, update, delete,
+connect / disconnect; `BackingType` values) and `vcenter/ovf/library-item` (create:
+`{source {type, id}, target {library_id}, create_spec {name, description}}` →
+`{succeeded, ovf_library_item_id, error}`); and govmomi `vim25/types` for `CreateScreenshot_Task`,
+`CreateSecondaryVMEx_Task`, `TurnOffFaultToleranceForVM_Task`, `VirtualUSBXHCIController`,
+`VirtualPCIPassthroughVmiopBackingInfo`, `HostConfigInfo.sharedPassthruGpuTypes`,
+`VirtualMachineRuntimeInfo.faultToleranceState` and the `VirtualMachineConfigSpec` field order
+(`deviceChange` before `memoryReservationLockedToMax`). Client `vm_devices.rs`, routes
+`vim_vm_devices.rs`; serial ports and OVF export go through the vCenter REST gateway rules.
+- **VM page → Other devices** (`VmDevices.tsx`):
+  - Fault Tolerance state; turn on (vCenter places the secondary) and off.
+  - Serial ports: add, edit and remove (VM powered off), connect / disconnect (powered on);
+    network (`telnet://:2001`, `tcp://host:port`, optional serial port concentrator), datastore
+    file, named pipe or host device, each checked in the browser.
+  - A USB 3 controller (one per VM) and NVIDIA vGPUs with a profile the VM's host offers (the
+    same change reserves all VM memory, as vGPUs need; the server refuses a profile the host
+    doesn't list); remove either.
+- **Actions → Console screenshot**: vCenter writes a PNG next to the VM's files, the server reads
+  it back through the datastore HTTP access (at most 16 MiB, checked to be a PNG), deletes it and
+  answers the image; shown with a download link and "Take again".
+- **Actions → Export as OVF to a library**: captures the VM as an OVF package in a local content
+  library; vCenter's error list is shown when it refuses (for example a name already in use).
+- Not done: vTPM and VM encryption (they need a key provider set up in vCenter; Rassvet has no key
+  provider pages yet) and PCI passthrough of whole devices (DirectPath I/O).
+- All changes audited. Tested against the mock vCenter. To check on a real one:
+  `CreateSecondaryVMEx_Task` without a spec (vCenter picks the secondary's host and datastores),
+  where `CreateScreenshot_Task` writes the file, and the vGPU profiles' names on the host.

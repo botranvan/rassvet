@@ -14,6 +14,7 @@ mod vim_templates;
 mod vim_host_admin;
 mod vim_policy_admin;
 mod vim_vm_admin;
+mod vim_vm_devices;
 pub mod vsphere;
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};

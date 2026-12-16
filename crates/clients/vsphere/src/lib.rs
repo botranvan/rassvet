@@ -29,6 +29,7 @@ pub mod storage_pods;
 pub mod templates;
 pub mod vim;
 pub mod vm_admin;
+pub mod vm_devices;
 pub mod vm_register;
 pub mod vsan;
 pub mod xml;

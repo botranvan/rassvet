@@ -34,6 +34,7 @@ import { CompatibilityValue, QuestionNotice } from "./VmUpkeep";
 import { EjectIsoDialog, InsertIsoDialog } from "./DatastoreIso";
 import { PermissionsDialog } from "./Permissions";
 import { PerformancePanel } from "./Performance";
+import { DevicesPanel, ExportOvfDialog, ScreenshotDialog } from "./VmDevices";
 import { ScheduledTasksPanel } from "./ScheduledTasks";
 import { EventsPanel, ExtendDiskDialog, MoveToFolderDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
 import {
@@ -48,7 +49,7 @@ import {
   ToolsCard,
 } from "./vmManage";
 
-type Tab = "overview" | "performance" | "disks" | "nics" | "cdroms" | "snapshots" | "scheduled" | "events";
+type Tab = "overview" | "performance" | "disks" | "nics" | "cdroms" | "devices" | "snapshots" | "scheduled" | "events";
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
@@ -68,7 +69,7 @@ export default function VmDetail() {
   const actions = useVmActions(() => navigate("/vsphere/vms"));
   const [tab, setTab] = useState<Tab>("overview");
   const [hw, setHw] = useState<
-    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" | "permissions" }
+    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" | "permissions" | "screenshot" | "ovf" }
     | { kind: "insert"; cdrom: string; label: string }
     | { kind: "eject"; cdrom: string; label: string; iso: string }
     | { kind: "extend"; disk: string; label: string; capacity?: number }
@@ -132,6 +133,8 @@ export default function VmDetail() {
                   { label: tr("Rename"), icon: "pencil", onSelect: () => setHw({ kind: "rename" }) },
                   { label: tr("Move to folder"), icon: "folder-up", onSelect: () => setHw({ kind: "move" }) },
                   { label: tr("Permissions"), icon: "shield", onSelect: () => setHw({ kind: "permissions" }) },
+                  { label: tr("Console screenshot"), icon: "camera", disabled: !on && tr("Power on the virtual machine first"), onSelect: () => setHw({ kind: "screenshot" }) },
+                  { label: tr("Export as OVF to a library"), icon: "download", onSelect: () => setHw({ kind: "ovf" }) },
                   {
                     label: tr("Upgrade compatibility"),
                     icon: "arrow-up",
@@ -166,6 +169,7 @@ export default function VmDetail() {
                 id: "cdroms",
                 label: tr("CD/DVD drives ({n})", { n: cdroms.length }),
               },
+              { id: "devices", label: tr("Other devices") },
               { id: "snapshots", label: tr("Snapshots") },
               { id: "scheduled", label: tr("Scheduled tasks") },
               { id: "events", label: tr("Events") },
@@ -279,6 +283,7 @@ export default function VmDetail() {
               </div>
             </section>
           )}
+          {tab === "devices" && ref && <DevicesPanel vc={vc} vm={vm} name={ref.name} powered={v.power_state !== "POWERED_OFF"} />}
           {tab === "snapshots" && ref && <SnapshotsPanel vm={ref} />}
           {tab === "scheduled" && ref && <ScheduledTasksPanel vm={ref} />}
           {tab === "events" && ref && <EventsPanel vm={ref} />}
@@ -446,6 +451,8 @@ export default function VmDetail() {
       )}
       {ref && hw?.kind === "insert" && <InsertIsoDialog vc={vc} vm={vm} cdrom={hw.cdrom} label={hw.label} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "eject" && <EjectIsoDialog vc={vc} vm={vm} cdrom={hw.cdrom} label={hw.label} iso={hw.iso} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "screenshot" && <ScreenshotDialog vc={vc} vm={vm} name={ref.name} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "ovf" && <ExportOvfDialog vc={vc} vm={vm} name={ref.name} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "permissions" && <PermissionsDialog target={{ vc, type: "VirtualMachine", id: vm, name: ref.name }} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "rename" && <RenameDialog vm={ref} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "move" && <MoveToFolderDialog vm={ref} onClose={() => setHw(null)} />}

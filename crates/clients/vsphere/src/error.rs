@@ -63,8 +63,8 @@ pub(crate) async fn check(resp: reqwest::Response) -> Result<reqwest::Response> 
 /// Largest answer body read from the endpoint: a bigger one is an error, not a memory spike.
 pub const MAX_BODY: usize = 32 * 1024 * 1024;
 
-/// The body of `resp` as text, at most `max` bytes.
-pub(crate) async fn read_text(mut resp: reqwest::Response, max: usize) -> Result<String> {
+/// The body of `resp`, at most `max` bytes.
+pub(crate) async fn read_bytes(mut resp: reqwest::Response, max: usize) -> Result<Vec<u8>> {
     let too_big =
         || Error::InvalidResponse(format!("the answer is larger than {} KiB", max / 1024));
     if resp.content_length().is_some_and(|n| n > max as u64) {
@@ -77,7 +77,12 @@ pub(crate) async fn read_text(mut resp: reqwest::Response, max: usize) -> Result
         }
         buf.extend_from_slice(&chunk);
     }
-    Ok(String::from_utf8_lossy(&buf).into_owned())
+    Ok(buf)
+}
+
+/// The body of `resp` as text, at most `max` bytes.
+pub(crate) async fn read_text(resp: reqwest::Response, max: usize) -> Result<String> {
+    Ok(String::from_utf8_lossy(&read_bytes(resp, max).await?).into_owned())
 }
 
 /// The JSON body of `resp` (at most [`MAX_BODY`]); `what` names it in errors.
