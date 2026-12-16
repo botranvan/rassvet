@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
-import { Button, ErrorNotice, Icon, PageHeader, StatusDot } from "@/components/ui";
+import { Button, ErrorNotice, Field, Icon, Input, PageHeader, StatusDot, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
-import { type At, type VmSummary, mib, powerLabel, powerTone, useAcross, useVsInvalidate, vs } from "./api";
+import { type At, type VmSummary, mib, powerLabel, powerTone, useAcross, useVsInvalidate, vim, vs, waitTask } from "./api";
 import { useVmActions } from "./vmActions";
 
 const POWER_FILTERS = [
@@ -15,6 +15,33 @@ const POWER_FILTERS = [
 ];
 
 export const vmPath = (vc: string, vm: string) => `/vsphere/vms/${encodeURIComponent(vc)}/${encodeURIComponent(vm)}`;
+
+type SnapInput = { name: string; description: string; memory: boolean };
+
+/** Name, description and memory of the snapshots a bulk action takes. */
+function SnapshotForm({ onChange }: { onChange: (v: unknown) => void }) {
+  const [name, setName] = useState(() => tr("Before change {date}", { date: new Date().toISOString().slice(0, 10) }));
+  const [description, setDescription] = useState("");
+  const [memory, setMemory] = useState(false);
+  const ok = name.trim().length > 0 && name.trim().length <= 80;
+  useEffect(() => onChange(ok ? ({ name: name.trim(), description, memory } satisfies SnapInput) : undefined), [ok, name, description, memory, onChange]);
+  return (
+    <div className="space-y-3">
+      <Field label={tr("Snapshot name")}>{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />}</Field>
+      <Field label={tr("Description")}>{(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />}</Field>
+      <Switch checked={memory} onChange={setMemory} label={tr("Include the memory of running virtual machines")} />
+    </div>
+  );
+}
+
+/** Schedules the host's default compatibility (the newest one when the VM already has it) at the next guest shutdown. */
+async function scheduleUpgrade(v: At<VmSummary>) {
+  const path = `vms/${encodeURIComponent(v.vm)}/compatibility`;
+  const c = await vim.get<{ upgrades: { key: string; default: boolean }[] }>(v.vc, path);
+  const target = c.upgrades.find((u) => u.default) ?? c.upgrades[0];
+  if (!target) throw new Error(tr("already at the newest version its host supports"));
+  return waitTask(v.vc, await vim.post<{ task: string }>(v.vc, `${path}/schedule`, { policy: "onSoftPowerOff", version: target.key }));
+}
 
 export default function VirtualMachines() {
   const list = useAcross<VmSummary>("vcenter/vm", { refetchInterval: 20_000 });
@@ -44,7 +71,7 @@ export default function VirtualMachines() {
     { key: "id", header: tr("ID"), width: "8rem", hideBelow: "lg", mono: true, cell: (v) => v.vm, value: (v) => v.vm },
   ];
 
-  const bulk = (label: string, past: string, run: (v: At<VmSummary>) => Promise<unknown>, danger = false, body?: string) => ({
+  const bulk = (label: string, past: string, run: (v: At<VmSummary>, input?: unknown) => Promise<unknown>, danger = false, body?: string) => ({
     id: label,
     label,
     danger,
@@ -98,6 +125,26 @@ export default function VirtualMachines() {
         bulkActions={[
           { ...bulk(tr("Power on"), tr("powered on"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/power?action=start`)), icon: "play", check: (v) => v.power_state !== "POWERED_ON" || tr("already powered on") },
           { ...bulk(tr("Shut down"), tr("shut down"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/guest/power?action=shutdown`)), icon: "power", check: (v) => v.power_state === "POWERED_ON" || tr("not running") },
+          { ...bulk(tr("Restart guest OS"), tr("restarted"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/guest/power?action=reboot`)), icon: "refresh", menu: tr("More"), title: tr("Restart the guest OS of the selected virtual machines?"), check: (v) => v.power_state === "POWERED_ON" || tr("not running") },
+          { ...bulk(tr("Suspend"), tr("suspended"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/power?action=suspend`)), icon: "pause", menu: tr("More"), check: (v) => v.power_state === "POWERED_ON" || tr("not running") },
+          { ...bulk(tr("Reset"), tr("reset"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/power?action=reset`), true, tr("Like pressing the reset button: the guest OS doesn't shut down cleanly.")), icon: "refresh", menu: tr("More"), check: (v) => v.power_state === "POWERED_ON" || tr("not running") },
+          {
+            ...bulk(tr("Take snapshot"), tr("snapshotted"), async (v, input) => {
+              const i = input as SnapInput;
+              return waitTask(v.vc, await vim.post<{ task: string }>(v.vc, `vms/${encodeURIComponent(v.vm)}/snapshots`, { name: i.name, description: i.description, memory: i.memory && v.power_state === "POWERED_ON", quiesce: false }), 600_000);
+            }),
+            icon: "camera",
+            title: tr("Take a snapshot of the selected virtual machines?"),
+            menu: tr("More"),
+            divider: true,
+            form: SnapshotForm,
+          },
+          {
+            ...bulk(tr("Schedule compatibility upgrade"), tr("scheduled for a compatibility upgrade"), scheduleUpgrade, false, tr("Each virtual machine is upgraded at its next guest OS shutdown to its host's default compatibility, or to the newest one when it is already there. It can't be undone.")),
+            icon: "clock",
+            menu: tr("More"),
+            title: tr("Schedule a compatibility upgrade of the selected virtual machines?"),
+          },
           {
             ...bulk(tr("Power off"), tr("powered off"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/power?action=stop`), true, tr("The guest OS doesn't shut down cleanly.")),
             icon: "ban",

@@ -10,6 +10,7 @@ pub mod vcf;
 pub mod vim;
 mod vim_access;
 mod vim_templates;
+mod vim_vm_admin;
 pub mod vsphere;
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};

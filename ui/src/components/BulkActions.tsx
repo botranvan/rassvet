@@ -15,8 +15,13 @@ export interface BulkAction<T> {
   danger?: boolean;
   /** `true` when the action applies to the row, else the reason it is skipped. */
   check?: (row: T) => true | string;
-  /** Performs the action on one row. Errors are reported per row. */
-  run: (row: T) => Promise<unknown>;
+  /** Performs the action on one row, with the form's value if it has one. Errors are reported per row. */
+  run: (row: T, input?: unknown) => Promise<unknown>;
+  /**
+   * Asks for input before running (e.g. a snapshot name): a component that reports its value,
+   * `undefined` while incomplete. `run` gets the value. Built once when the dialog opens.
+   */
+  form?: (props: { onChange: (value: unknown) => void }) => ReactNode;
   /** Dialog title, e.g. "Delete images?". */
   title: string;
   /** Extra explanation shown above the list (consequences, irreversibility). */
@@ -69,6 +74,8 @@ export function BulkActionDialog<T>({
     ),
   );
   const [phase, setPhase] = useState<"confirm" | "running" | "done">("confirm");
+  const [input, setInput] = useState<unknown>(undefined);
+  const Form = action.form;
 
   const runnable = rows.filter((r) => states[rowKey(r)].state === "pending");
   const skipped = rows.length - runnable.length;
@@ -84,7 +91,7 @@ export function BulkActionDialog<T>({
         const k = rowKey(r);
         set(k, { state: "running" });
         try {
-          await action.run(r);
+          await action.run(r, input);
           ok.push(k);
           set(k, { state: "ok" });
         } catch (e) {
@@ -114,7 +121,7 @@ export function BulkActionDialog<T>({
       onClose={phase === "running" ? () => {} : onClose}
       title={action.title}
       size="md"
-      onSubmit={phase === "confirm" ? start : onClose}
+      onSubmit={phase === "confirm" ? () => (runnable.length && !(Form && input === undefined) ? start() : undefined) : onClose}
       description={
         phase === "done"
           ? tr("{v} {past}, {v2} failed{v3}.", { v: counts.ok ?? 0, past: action.past, v2: counts.error ?? 0, v3: skipped ? tr(", {skipped} skipped", { skipped }) : "" })
@@ -136,8 +143,8 @@ export function BulkActionDialog<T>({
               type="submit"
               variant={action.danger ? "danger" : "primary"}
               busy={phase === "running"}
-              disabled={runnable.length === 0}
-              autoFocus
+              disabled={runnable.length === 0 || (!!Form && input === undefined)}
+              autoFocus={!Form}
             >
               {action.label} {runnable.length || ""}
             </Button>
@@ -146,6 +153,7 @@ export function BulkActionDialog<T>({
       }
     >
       {action.body && phase === "confirm" && <div className="text-sm">{action.body}</div>}
+      {Form && phase === "confirm" && <Form onChange={setInput} />}
       <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line text-sm">
         {rows.map((r) => {
           const s = states[rowKey(r)];

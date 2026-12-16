@@ -23,6 +23,7 @@ pub mod scheduled_tasks;
 mod soap;
 pub mod templates;
 pub mod vim;
+pub mod vm_admin;
 pub mod vm_register;
 pub mod xml;
 

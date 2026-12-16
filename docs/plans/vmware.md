@@ -650,3 +650,25 @@ After every phase:
 - Tested against the mock vCenter. To check on a real vCenter: template listing time on very
   large inventories, deploying onto clusters without DRS (needs a host), and renaming a vSAN
   datastore.
+
+### Phase 21 — VM questions, VM compatibility upgrade, bulk actions with input (vim25, REST)
+- **VM questions** (`vm_admin.rs`, routes in `vim_vm_admin.rs`): `GET vms/{vm}/question`
+  (`runtime.question`: id, text, choices, default; `null` when none) and `POST
+  vms/{vm}/question` `{id, choice}` (`AnswerVM`). The answer is checked against the question
+  pending now: another id answers 409, a choice it doesn't offer 400.
+- **VM compatibility:** `GET vms/{vm}/compatibility` (`config.version`, the VM host's
+  versions from `EnvironmentBrowser.QueryConfigOptionDescriptor`, newer ones that allow an
+  upgrade, `config.scheduledHardwareUpgradeInfo`); `POST …/compatibility/upgrade` `{version}`
+  (`UpgradeVM_Task`, powered-off VMs only, 409 otherwise); `POST …/compatibility/schedule`
+  `{policy, version}` (`ReconfigVM_Task` with `scheduledHardwareUpgradeInfo`; `onSoftPowerOff`,
+  `always`, or `never` to cancel). Only versions the host offers as newer are accepted.
+- **Bulk actions with input:** `BulkAction.form` (a component reporting its value; `run` gets
+  it). VM list "More": restart guest OS, suspend, reset, take snapshot (name, description,
+  memory of running VMs), schedule a compatibility upgrade (the host's default version, or the
+  newest when the VM already has it).
+- **UI:** VM overview: amber banner when the VM waits for an answer (polled every 15 s) with
+  an "Answer" dialog; the hardware version row shows the version's description, a scheduled
+  upgrade and "Upgrade" / "Change" (`VmUpkeep.tsx`).
+- Tested against the mock vCenter. To check on a real vCenter: the question texts and choice
+  keys of real questions, and the descriptors' `upgradeSupported` flags on mixed-version
+  clusters.

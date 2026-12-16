@@ -30,6 +30,7 @@ import { useVmActions } from "./vmActions";
 import { GuestDetailsCard } from "./GuestDetails";
 import { BootCard, NotesCard, ResourcesCard } from "./VmSettings";
 import { ConsolidationNotice, CustomAttributesCard } from "./CustomAttributes";
+import { CompatibilityValue, QuestionNotice } from "./VmUpkeep";
 import { EjectIsoDialog, InsertIsoDialog } from "./DatastoreIso";
 import { PermissionsDialog } from "./Permissions";
 import { PerformancePanel } from "./Performance";
@@ -170,6 +171,7 @@ export default function VmDetail() {
               { id: "events", label: tr("Events") },
             ]}
           />
+          {ref && <QuestionNotice vm={ref} />}
           {ref && <ConsolidationNotice vm={ref} />}
           {tab === "overview" && (
             <section className="grid items-start gap-6 lg:grid-cols-2">
@@ -187,7 +189,7 @@ export default function VmDetail() {
                       {v.boot?.type ?? "—"}
                     </Detail>
                     <Detail label={tr("Hardware version")}>
-                      {v.hardware?.version?.replace("VMX_", "") ?? "—"}
+                      {ref ? <CompatibilityValue vm={ref} fallback={v.hardware?.version?.replace("VMX_", "") ?? "—"} /> : (v.hardware?.version?.replace("VMX_", "") ?? "—")}
                     </Detail>
                     <Detail label={tr("Instance UUID")}>
                       <Mono>{v.identity?.instance_uuid ?? "—"}</Mono>
