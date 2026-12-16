@@ -28,6 +28,7 @@ import {
 } from "./api";
 import { useVmActions } from "./vmActions";
 import { GuestDetailsCard } from "./GuestDetails";
+import { BootCard, NotesCard, ResourcesCard } from "./VmSettings";
 import { PerformancePanel } from "./Performance";
 import { EventsPanel, ExtendDiskDialog, MoveToFolderDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
 import {
@@ -189,6 +190,8 @@ export default function VmDetail() {
                 </Card>
                 {ref && <ToolsCard vm={ref} on={on} />}
                 {ref && <StoragePolicyCard vm={ref} diskLabels={Object.fromEntries(disks.map(([k, d]) => [k, d.label]))} />}
+                {ref && <ResourcesCard vm={ref} />}
+                {ref && v && <BootCard vm={ref} info={v} on={on} />}
               </div>
               <div className="space-y-6">
                 <Card title={tr("Guest")}>
@@ -260,6 +263,7 @@ export default function VmDetail() {
                   </dl>
                 </Card>
                 {ref && <TagsCard vm={ref} />}
+                {ref && <NotesCard vm={ref} />}
               </div>
             </section>
           )}

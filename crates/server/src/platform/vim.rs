@@ -27,6 +27,13 @@
 //! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/settings` `{ha_enabled, drs_enabled, drs_behavior}`
 //! * `POST   /api/platform/vim/{vc}/hosts/{host}/power` `{action: "reboot" | "shutdown"}`
 //! * `GET    /api/platform/vim/{vc}/datastores/{datastore}/files?path=`
+//! * `GET    /api/platform/vim/{vc}/clusters/{cluster}/rules` (DRS rules)
+//! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/rules` `{name, kind, enabled, vms}`
+//! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/rules/{key}` (same body: edit)
+//! * `DELETE /api/platform/vim/{vc}/clusters/{cluster}/rules/{key}`
+//! * `GET    /api/platform/vim/{vc}/vms/{vm}/resources` (CPU / memory reservation, limit, shares)
+//! * `POST   /api/platform/vim/{vc}/vms/{vm}/resources` `{cpu, memory}`
+//! * `GET    /api/platform/vim/{vc}/vms/{vm}/notes`, `POST` `{notes}`
 //!
 //! And one REST flow kept server side (several calls that must go together):
 //!
@@ -47,8 +54,8 @@ use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
     Session, Vsphere, library,
     vim::{
-        AlarmState, ClusterSettings, DatastoreListing, EventInfo, FolderInfo, Perf, RecentTask,
-        Snapshots, TaskInfo, VmSnapshotSummary,
+        AlarmState, ClusterSettings, DatastoreListing, DrsRule, DrsRuleSpec, EventInfo, FolderInfo,
+        Perf, RecentTask, Snapshots, TaskInfo, VmResources, VmSnapshotSummary,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -94,6 +101,19 @@ pub fn router() -> Router<AppState> {
         )
         .route("/{vc}/hosts/{host}/power", post(host_power))
         .route("/{vc}/datastores/{datastore}/files", get(browse))
+        .route(
+            "/{vc}/clusters/{cluster}/rules",
+            get(drs_rules).post(add_drs_rule),
+        )
+        .route(
+            "/{vc}/clusters/{cluster}/rules/{key}",
+            post(edit_drs_rule).delete(remove_drs_rule),
+        )
+        .route(
+            "/{vc}/vms/{vm}/resources",
+            get(vm_resources).post(set_vm_resources),
+        )
+        .route("/{vc}/vms/{vm}/notes", get(vm_notes).post(set_vm_notes))
         .route("/{vc}/library/imports", post(start_import))
         .route(
             "/{vc}/library/imports/{session}",
@@ -850,4 +870,176 @@ mod tests {
             "https://s3.example.com/b/x.ova"
         );
     }
+}
+
+// ------------------------------------------------------------ DRS rules, VM resources, notes
+
+async fn drs_rules(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+) -> Result<Json<Vec<DrsRule>>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.drs_rules(&s, &cluster).await
+    })
+    .await
+    .map(Json)
+}
+
+fn rule_what(op: &str, cluster: &str, b: &DrsRuleSpec) -> String {
+    format!(
+        "DRS rule {op} on {cluster} {} name={} enabled={} vms={}",
+        b.kind,
+        b.name.trim(),
+        b.enabled,
+        b.vms.join(",")
+    )
+}
+
+async fn add_drs_rule(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+    Json(b): Json<DrsRuleSpec>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    b.check().map_err(map)?;
+    let what = rule_what("add", &cluster, &b);
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.add_drs_rule(&s, &cluster, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn edit_drs_rule(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster, key)): Path<(String, String, i64)>,
+    Json(b): Json<DrsRuleSpec>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    b.check().map_err(map)?;
+    let what = rule_what(&format!("edit {key}"), &cluster, &b);
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.edit_drs_rule(&s, &cluster, key, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn remove_drs_rule(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster, key)): Path<(String, String, i64)>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    let what = format!("DRS rule remove {key} on {cluster}");
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::DELETE, what)),
+        async |c, s| c.remove_drs_rule(&s, &cluster, key).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn vm_resources(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm)): Path<(String, String)>,
+) -> Result<Json<VmResources>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.vm_resources(&s, &vm).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn set_vm_resources(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm)): Path<(String, String)>,
+    Json(b): Json<VmResources>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    b.cpu.check("CPU").map_err(map)?;
+    b.memory.check("memory").map_err(map)?;
+    let a = |x: &rassvet_vsphere_client::vim::Allocation| {
+        format!(
+            "{}/{}/{}:{}",
+            x.reservation, x.limit, x.shares_level, x.shares
+        )
+    };
+    let what = format!(
+        "ReconfigVM_Task {vm} resources cpu={} memory={}",
+        a(&b.cpu),
+        a(&b.memory)
+    );
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.set_vm_resources(&s, &vm, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Notes {
+    pub notes: String,
+}
+
+async fn vm_notes(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm)): Path<(String, String)>,
+) -> Result<Json<Notes>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.vm_notes(&s, &vm).await
+    })
+    .await
+    .map(|notes| Json(Notes { notes }))
+}
+
+async fn set_vm_notes(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, vm)): Path<(String, String)>,
+    Json(b): Json<Notes>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    let what = format!(
+        "ReconfigVM_Task {vm} notes ({} characters)",
+        b.notes.chars().count()
+    );
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.set_vm_notes(&s, &vm, &b.notes).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
 }

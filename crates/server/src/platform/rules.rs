@@ -40,6 +40,14 @@ impl Rule {
             reads: false,
         }
     }
+    pub const fn put(path: &'static str) -> Self {
+        Self {
+            method: Method::PUT,
+            path,
+            actions: &[],
+            reads: false,
+        }
+    }
     pub const fn delete(path: &'static str) -> Self {
         Self {
             method: Method::DELETE,

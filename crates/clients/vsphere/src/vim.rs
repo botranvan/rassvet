@@ -1361,6 +1361,377 @@ fn snapshot(e: &Element) -> Snapshot {
     }
 }
 
+/// One DRS rule of a cluster (`configurationEx.rule`).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DrsRule {
+    pub key: i64,
+    pub name: String,
+    /// `affinity` (keep together), `anti-affinity` (keep apart), `vm-host` or `dependency`
+    /// (shown, not edited here) or the vSphere type name of another kind.
+    pub kind: String,
+    pub enabled: bool,
+    pub mandatory: bool,
+    pub in_compliance: Option<bool>,
+    pub vms: Vec<NamedRef>,
+    /// VM-host rules: `vm group → must / should (not) run on host group`.
+    pub detail: Option<String>,
+}
+
+/// A managed object with its name.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct NamedRef {
+    pub id: String,
+    pub name: String,
+}
+
+/// A VM-VM rule to create, or the new state of one.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct DrsRuleSpec {
+    pub name: String,
+    /// `affinity` or `anti-affinity`.
+    pub kind: String,
+    pub enabled: bool,
+    pub vms: Vec<String>,
+}
+
+/// CPU (MHz) or memory (MB) allocation of a VM (`ResourceAllocationInfo`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Allocation {
+    pub reservation: i64,
+    /// `-1`: unlimited.
+    pub limit: i64,
+    /// `low`, `normal`, `high` or `custom`.
+    pub shares_level: String,
+    pub shares: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VmResources {
+    pub cpu: Allocation,
+    pub memory: Allocation,
+}
+
+pub const SHARES_LEVELS: &[&str] = &["low", "normal", "high", "custom"];
+pub const MAX_NOTES: usize = 4096;
+
+fn rule_name_ok(n: &str) -> bool {
+    let n = n.trim();
+    !n.is_empty() && n.chars().count() <= 80 && !n.chars().any(char::is_control)
+}
+
+impl DrsRuleSpec {
+    pub fn check(&self) -> Result<()> {
+        if !rule_name_ok(&self.name) {
+            return Err(bad("the rule name must be 1 to 80 characters"));
+        }
+        if !matches!(self.kind.as_str(), "affinity" | "anti-affinity") {
+            return Err(bad("the rule kind must be affinity or anti-affinity"));
+        }
+        if !(2..=100).contains(&self.vms.len()) {
+            return Err(bad("a rule needs 2 to 100 virtual machines"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        for v in &self.vms {
+            check("VM", v)?;
+            if !seen.insert(v) {
+                return Err(bad("a virtual machine is listed twice"));
+            }
+        }
+        Ok(())
+    }
+
+    fn xml(&self, key: Option<i64>) -> String {
+        let ty = if self.kind == "affinity" {
+            "ClusterAffinityRuleSpec"
+        } else {
+            "ClusterAntiAffinityRuleSpec"
+        };
+        // ClusterRuleInfo order: key, status, enabled, name, mandatory, userCreated, …; then vm.
+        let mut s = format!(r#"<urn:info xsi:type="urn:{ty}">"#);
+        if let Some(k) = key {
+            s.push_str(&format!("<urn:key>{k}</urn:key>"));
+        }
+        s.push_str(&format!(
+            "<urn:enabled>{}</urn:enabled><urn:name>{}</urn:name>",
+            self.enabled,
+            escape(self.name.trim())
+        ));
+        for v in &self.vms {
+            s.push_str(&format!(
+                r#"<urn:vm type="VirtualMachine">{}</urn:vm>"#,
+                escape(v)
+            ));
+        }
+        s.push_str("</urn:info>");
+        s
+    }
+}
+
+impl Allocation {
+    pub fn check(&self, what: &str) -> Result<()> {
+        if self.reservation < 0 {
+            return Err(bad(&format!("the {what} reservation can't be negative")));
+        }
+        if self.limit != -1 && self.limit < self.reservation.max(1) {
+            return Err(bad(&format!(
+                "the {what} limit must be unlimited or at least the reservation"
+            )));
+        }
+        if !SHARES_LEVELS.contains(&self.shares_level.as_str()) {
+            return Err(bad(&format!("invalid {what} shares level")));
+        }
+        if self.shares_level == "custom" && !(1..=1_000_000).contains(&self.shares) {
+            return Err(bad(&format!("custom {what} shares must be 1 to 1000000")));
+        }
+        Ok(())
+    }
+
+    fn xml(&self, tag: &str) -> String {
+        // ResourceAllocationInfo order: reservation, expandableReservation, limit, shares.
+        // `shares` is required in SharesInfo; vCenter ignores it unless the level is custom.
+        format!(
+            "<urn:{tag}><urn:reservation>{}</urn:reservation><urn:limit>{}</urn:limit><urn:shares><urn:shares>{}</urn:shares><urn:level>{}</urn:level></urn:shares></urn:{tag}>",
+            self.reservation,
+            self.limit,
+            self.shares.max(1),
+            self.shares_level
+        )
+    }
+
+    fn read(e: Option<&Element>) -> Self {
+        let num = |k: &str, d: i64| {
+            e.and_then(|e| e.child_text(k))
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(d)
+        };
+        let shares = e.and_then(|e| e.child("shares"));
+        Self {
+            reservation: num("reservation", 0),
+            limit: num("limit", -1),
+            shares_level: shares
+                .and_then(|s| s.child_text("level"))
+                .unwrap_or_else(|| "normal".into()),
+            shares: shares
+                .and_then(|s| s.child_text("shares"))
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0),
+        }
+    }
+}
+
+fn drs_rule(r: &Element) -> DrsRule {
+    let ty = r.attr("type").unwrap_or_default();
+    let ty = ty.rsplit(':').next().unwrap_or(ty);
+    let flag = |k: &str| r.child_text(k).map(|v| v.trim() == "true");
+    let kind = match ty {
+        "ClusterAffinityRuleSpec" => "affinity",
+        "ClusterAntiAffinityRuleSpec" => "anti-affinity",
+        "ClusterVmHostRuleInfo" => "vm-host",
+        "ClusterDependencyRuleInfo" => "dependency",
+        other => other,
+    };
+    let detail = match kind {
+        "vm-host" => {
+            let vm = r.child_text("vmGroupName").unwrap_or_default();
+            let must = flag("mandatory") == Some(true);
+            r.child_text("affineHostGroupName")
+                .map(|h| (if must { "must run on" } else { "should run on" }, h))
+                .or_else(|| {
+                    r.child_text("antiAffineHostGroupName").map(|h| {
+                        (
+                            if must {
+                                "must not run on"
+                            } else {
+                                "should not run on"
+                            },
+                            h,
+                        )
+                    })
+                })
+                .map(|(verb, h)| format!("{vm} {verb} {h}"))
+        }
+        "dependency" => Some(format!(
+            "{} after {}",
+            r.child_text("vmGroup").unwrap_or_default(),
+            r.child_text("dependsOnVmGroup").unwrap_or_default()
+        )),
+        _ => None,
+    };
+    DrsRule {
+        key: r
+            .child_text("key")
+            .and_then(|k| k.trim().parse().ok())
+            .unwrap_or(0),
+        name: r.child_text("name").unwrap_or_default(),
+        kind: kind.into(),
+        enabled: flag("enabled").unwrap_or(false),
+        mandatory: flag("mandatory").unwrap_or(false),
+        in_compliance: flag("inCompliance"),
+        vms: r
+            .all("vm")
+            .map(|v| NamedRef {
+                id: v.text(),
+                name: String::new(),
+            })
+            .collect(),
+        detail,
+    }
+}
+
+impl Vsphere {
+    /// DRS rules of a cluster, with the names of their VMs.
+    pub async fn drs_rules(&self, s: &Session, cluster: &str) -> Result<Vec<DrsRule>> {
+        check("cluster", cluster)?;
+        let Some(c) = self
+            .property(s, "ClusterComputeResource", cluster, "configurationEx")
+            .await?
+        else {
+            return Ok(vec![]);
+        };
+        let mut rules: Vec<DrsRule> = c.all("rule").map(drs_rule).collect();
+        let mut vms: Vec<(String, String)> = rules
+            .iter()
+            .flat_map(|r| {
+                r.vms
+                    .iter()
+                    .map(|v| ("VirtualMachine".to_owned(), v.id.clone()))
+            })
+            .collect();
+        vms.sort();
+        vms.dedup();
+        if !vms.is_empty() {
+            let names = self.names(s, &vms, |_| "name").await?;
+            for r in &mut rules {
+                for v in &mut r.vms {
+                    v.name = names.get(&v.id).cloned().unwrap_or_else(|| v.id.clone());
+                }
+            }
+        }
+        rules.sort_by_key(|r| r.name.to_lowercase());
+        Ok(rules)
+    }
+
+    async fn rules_spec(&self, s: &Session, cluster: &str, spec: &str) -> Result<String> {
+        check("cluster", cluster)?;
+        // ClusterConfigSpecEx: rulesSpec comes after dasConfig / drsConfig, which are left out.
+        let args = format!(
+            r#"<urn:spec xsi:type="urn:ClusterConfigSpecEx"><urn:rulesSpec>{spec}</urn:rulesSpec></urn:spec><urn:modify>true</urn:modify>"#
+        );
+        self.task_call(
+            s,
+            "ReconfigureComputeResource_Task",
+            "ClusterComputeResource",
+            cluster,
+            &args,
+        )
+        .await
+    }
+
+    /// Adds a VM-VM affinity or anti-affinity rule (not mandatory, as vSphere creates them).
+    pub async fn add_drs_rule(
+        &self,
+        s: &Session,
+        cluster: &str,
+        r: &DrsRuleSpec,
+    ) -> Result<String> {
+        r.check()?;
+        let spec = format!("<urn:operation>add</urn:operation>{}", r.xml(None));
+        self.rules_spec(s, cluster, &spec).await
+    }
+
+    /// Changes the name, state or VMs of VM-VM rule `key`.
+    pub async fn edit_drs_rule(
+        &self,
+        s: &Session,
+        cluster: &str,
+        key: i64,
+        r: &DrsRuleSpec,
+    ) -> Result<String> {
+        r.check()?;
+        let spec = format!("<urn:operation>edit</urn:operation>{}", r.xml(Some(key)));
+        self.rules_spec(s, cluster, &spec).await
+    }
+
+    /// Removes rule `key` (of any kind).
+    pub async fn remove_drs_rule(&self, s: &Session, cluster: &str, key: i64) -> Result<String> {
+        let spec = format!(
+            r#"<urn:operation>remove</urn:operation><urn:removeKey xsi:type="xsd:int">{key}</urn:removeKey>"#
+        );
+        self.rules_spec(s, cluster, &spec).await
+    }
+
+    /// CPU and memory reservation, limit and shares of a VM.
+    pub async fn vm_resources(&self, s: &Session, vm: &str) -> Result<VmResources> {
+        check("VM", vm)?;
+        let objs = [("VirtualMachine".to_owned(), vm.to_owned())];
+        let o = self
+            .properties_many(
+                s,
+                &objs,
+                &[(
+                    "VirtualMachine",
+                    &["config.cpuAllocation", "config.memoryAllocation"],
+                )],
+            )
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::Api {
+                status: StatusCode::NOT_FOUND,
+                message: format!("VM {vm} not found"),
+            })?;
+        let get = |k: &str| o.props.iter().find(|(n, _)| n == k).map(|(_, v)| v);
+        Ok(VmResources {
+            cpu: Allocation::read(get("config.cpuAllocation")),
+            memory: Allocation::read(get("config.memoryAllocation")),
+        })
+    }
+
+    /// Sets CPU (MHz) and memory (MB) reservation, limit and shares.
+    pub async fn set_vm_resources(&self, s: &Session, vm: &str, r: &VmResources) -> Result<String> {
+        check("VM", vm)?;
+        r.cpu.check("CPU")?;
+        r.memory.check("memory")?;
+        // VirtualMachineConfigSpec order: … cpuAllocation, memoryAllocation …
+        let args = format!(
+            "<urn:spec>{}{}</urn:spec>",
+            r.cpu.xml("cpuAllocation"),
+            r.memory.xml("memoryAllocation")
+        );
+        self.task_call(s, "ReconfigVM_Task", "VirtualMachine", vm, &args)
+            .await
+    }
+
+    /// The VM's notes (`config.annotation`).
+    pub async fn vm_notes(&self, s: &Session, vm: &str) -> Result<String> {
+        check("VM", vm)?;
+        Ok(self
+            .property(s, "VirtualMachine", vm, "config.annotation")
+            .await?
+            .map(|e| e.text())
+            .unwrap_or_default())
+    }
+
+    pub async fn set_vm_notes(&self, s: &Session, vm: &str, notes: &str) -> Result<String> {
+        check("VM", vm)?;
+        if notes.chars().count() > MAX_NOTES {
+            return Err(bad("notes are limited to 4096 characters"));
+        }
+        if notes
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+        {
+            return Err(bad("notes can't contain control characters"));
+        }
+        let args = format!(
+            "<urn:spec><urn:annotation>{}</urn:annotation></urn:spec>",
+            escape(notes)
+        );
+        self.task_call(s, "ReconfigVM_Task", "VirtualMachine", vm, &args)
+            .await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1448,6 +1819,66 @@ mod tests {
                 && !datastore_path_ok("a/../b")
                 && !datastore_path_ok("[x] y")
                 && !datastore_path_ok("a//b")
+        );
+    }
+
+    #[test]
+    fn reads_drs_rules() {
+        let x = xml::parse(r#"<Envelope><val xsi:type="ClusterConfigInfoEx"><rule xsi:type="ClusterAntiAffinityRuleSpec"><key>3</key><status>green</status><enabled>true</enabled><name>web apart</name><mandatory>false</mandatory><userCreated>true</userCreated><inCompliance>true</inCompliance><vm type="VirtualMachine">vm-1</vm><vm type="VirtualMachine">vm-2</vm></rule><rule xsi:type="ClusterVmHostRuleInfo"><key>4</key><enabled>true</enabled><name>gpu</name><mandatory>true</mandatory><vmGroupName>ml</vmGroupName><affineHostGroupName>gpu-hosts</affineHostGroupName></rule></val></Envelope>"#).unwrap();
+        let rules: Vec<DrsRule> = x.find("val").unwrap().all("rule").map(drs_rule).collect();
+        assert_eq!(rules[0].kind, "anti-affinity");
+        assert_eq!(rules[0].key, 3);
+        assert_eq!(rules[0].vms.len(), 2);
+        assert_eq!(rules[0].in_compliance, Some(true));
+        assert_eq!(rules[1].kind, "vm-host");
+        assert_eq!(rules[1].detail.as_deref(), Some("ml must run on gpu-hosts"));
+    }
+
+    #[test]
+    fn checks_rules_and_allocations() {
+        let mut r = DrsRuleSpec {
+            name: "db apart".into(),
+            kind: "anti-affinity".into(),
+            enabled: true,
+            vms: vec!["vm-1".into(), "vm-2".into()],
+        };
+        assert!(r.check().is_ok());
+        assert!(r.xml(Some(7)).starts_with(r#"<urn:info xsi:type="urn:ClusterAntiAffinityRuleSpec"><urn:key>7</urn:key><urn:enabled>true</urn:enabled><urn:name>db apart</urn:name>"#));
+        r.vms.pop();
+        assert!(r.check().is_err());
+        r.vms = vec!["vm-1".into(), "vm-1".into()];
+        assert!(r.check().is_err());
+        r.vms = vec!["vm-1".into(), "vm/2".into()];
+        assert!(r.check().is_err());
+        let a = Allocation {
+            reservation: 1000,
+            limit: 500,
+            shares_level: "normal".into(),
+            shares: 0,
+        };
+        assert!(a.check("CPU").is_err());
+        let a = Allocation { limit: -1, ..a };
+        assert!(a.check("CPU").is_ok());
+        assert_eq!(
+            a.xml("cpuAllocation"),
+            "<urn:cpuAllocation><urn:reservation>1000</urn:reservation><urn:limit>-1</urn:limit><urn:shares><urn:shares>1</urn:shares><urn:level>normal</urn:level></urn:shares></urn:cpuAllocation>"
+        );
+        assert!(
+            Allocation {
+                shares_level: "custom".into(),
+                shares: 0,
+                ..a.clone()
+            }
+            .check("CPU")
+            .is_err()
+        );
+        assert!(
+            Allocation {
+                shares_level: "max".into(),
+                ..a
+            }
+            .check("CPU")
+            .is_err()
         );
     }
 }

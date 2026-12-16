@@ -417,3 +417,32 @@ After every phase:
 - Tested against the mock vCenter. To check on a real vCenter: the update session's state
   sequence after `complete` (ACTIVE → DONE / ERROR), an `.ova` landing as an OVF template,
   and whether vCenter error messages echo the source URL (the audit stores error text).
+
+### Phase 13 — DRS VM rules, VM resource allocation and notes (vim25), boot options (REST)
+- **Client** (`vim.rs`):
+  - DRS rules: read from the cluster's `configurationEx.rule` (affinity, anti-affinity,
+    VM-host and dependency rules; VM names filled in). Changed with
+    `ReconfigureComputeResource_Task`, a `ClusterConfigSpecEx` holding only `rulesSpec`, and
+    `modify=true`: `add` / `edit` of a `ClusterAffinityRuleSpec` or
+    `ClusterAntiAffinityRuleSpec` (name, enabled, 2–100 distinct VMs), `remove` by key
+    (`removeKey` as `xsd:int`). Only VM-VM rules are created or edited; other kinds made in
+    vSphere are listed and can be deleted.
+  - VM resources: `config.cpuAllocation` / `config.memoryAllocation` (reservation, limit,
+    shares level and value), set with `ReconfigVM_Task`. Checked: reservation ≥ 0, limit
+    unlimited (-1) or ≥ reservation, shares level low / normal / high / custom, custom
+    shares 1–1,000,000.
+  - VM notes: `config.annotation`, set with `ReconfigVM_Task`, at most 4096 characters,
+    no control characters except newline and tab.
+- **Server** (`platform/vim.rs`): `GET/POST clusters/{c}/rules`,
+  `POST/DELETE clusters/{c}/rules/{key}`, `GET/POST vms/{vm}/resources`,
+  `GET/POST vms/{vm}/notes`. All changes audited (rule kind, name, state and VMs; allocation
+  values; notes length only, not their text). Gateway rules (new `Rule::put`):
+  `GET/PATCH vcenter/vm/{id}/hardware/boot`, `GET/PUT vcenter/vm/{id}/hardware/boot/device`.
+- **UI:** cluster row action “DRS rules” (`DrsRules.tsx`: list with kind, VMs, enabled /
+  compliance; add, edit, enable / disable, delete, each confirmed). VM overview cards
+  (`VmSettings.tsx`): Resource allocation (edit CPU MHz / memory MB reservation, limit,
+  shares; memory reservation capped at the VM's memory), Boot options (firmware, only while
+  powered off and with a warning; boot delay; enter setup at the next boot; boot order of
+  hard disks, CD/DVD and network adapters), Notes.
+- Tested against the mock vCenter. To check on a real vCenter: rule compliance reporting,
+  editing a rule's VM list, and the boot device PUT with several disks.

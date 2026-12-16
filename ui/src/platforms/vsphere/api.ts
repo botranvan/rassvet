@@ -17,6 +17,7 @@ export const vs = {
   get: <T>(vc: string, path: string) => api.get<T>(base(vc, path)),
   post: <T>(vc: string, path: string, body?: Json) => api.post<T>(base(vc, path), body),
   patch: <T>(vc: string, path: string, body?: Json) => api.patch<T>(base(vc, path), body),
+  put: <T>(vc: string, path: string, body?: Json) => api.put<T>(base(vc, path), body),
   del: <T>(vc: string, path: string) => api.del<T>(base(vc, path)),
 };
 

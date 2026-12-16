@@ -41,6 +41,8 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("vcenter/vm/{id}/hardware/disk/{id}"),
     Rule::get("vcenter/vm/{id}/hardware/cdrom"),
     Rule::get("vcenter/vm/{id}/hardware/cdrom/{id}"),
+    Rule::get("vcenter/vm/{id}/hardware/boot"),
+    Rule::get("vcenter/vm/{id}/hardware/boot/device"),
     Rule::get("vcenter/datacenter"),
     Rule::get("vcenter/datacenter/{id}"),
     Rule::get("vcenter/cluster"),
@@ -79,6 +81,8 @@ pub(crate) const RULES: &[Rule] = &[
     // Virtual machine hardware.
     Rule::patch("vcenter/vm/{id}/hardware/cpu"),
     Rule::patch("vcenter/vm/{id}/hardware/memory"),
+    Rule::patch("vcenter/vm/{id}/hardware/boot"),
+    Rule::put("vcenter/vm/{id}/hardware/boot/device"),
     Rule::post("vcenter/vm/{id}/hardware/disk"),
     Rule::delete("vcenter/vm/{id}/hardware/disk/{id}"),
     Rule::post("vcenter/vm/{id}/hardware/ethernet"),
@@ -295,6 +299,9 @@ mod tests {
             "vcenter/vm/vm-1/hardware/ethernet/4000?action=disconnect"
         ));
         assert!(ok(Method::POST, "vcenter/resource-pool"));
+        assert!(ok(Method::PATCH, "vcenter/vm/vm-1/hardware/boot"));
+        assert!(ok(Method::PUT, "vcenter/vm/vm-1/hardware/boot/device"));
+        assert!(!ok(Method::PUT, "vcenter/vm/vm-1/hardware/boot"));
         assert!(ok(Method::DELETE, "content/library/item/abc"));
         assert!(ok(Method::POST, "vcenter/host/host-1?action=connect"));
         assert!(ok(Method::POST, "vcenter/vm/vm-1/tools?action=upgrade"));

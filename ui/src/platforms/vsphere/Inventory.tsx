@@ -10,6 +10,7 @@ import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
+import { DrsRulesDialog } from "./DrsRules";
 import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
 import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
 
@@ -33,6 +34,7 @@ const on = (b?: boolean) => <Badge tone={b ? "accent" : "neutral"}>{b ? tr("On")
 export function Clusters() {
   const list = useAcross<Cluster>("vcenter/cluster");
   const label = useLabel(list.vcenters);
+  const [rules, setRules] = useState<At<Cluster> | null>(null);
   const [editing, setEditing] = useState<At<Cluster> | null>(null);
   const columns: Column<At<Cluster>>[] = [
     { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
@@ -56,9 +58,10 @@ export function Clusters() {
         empty={tr("No clusters.")}
         onRefresh={list.refetch}
         refreshing={list.fetching}
-        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }]}
+        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }, { label: tr("DRS rules"), icon: "layers", onSelect: () => setRules(c) }]}
       />
       {editing && <ClusterSettingsDialog vc={editing.vc} cluster={editing.cluster} name={editing.name} onClose={() => setEditing(null)} />}
+      {rules && <DrsRulesDialog vc={rules.vc} cluster={rules.cluster} name={rules.name} onClose={() => setRules(null)} />}
     </>
   );
 }
