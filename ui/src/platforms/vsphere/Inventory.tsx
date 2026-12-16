@@ -10,6 +10,7 @@ import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
+import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
 import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
 
 const enc = encodeURIComponent;
@@ -32,6 +33,7 @@ const on = (b?: boolean) => <Badge tone={b ? "accent" : "neutral"}>{b ? tr("On")
 export function Clusters() {
   const list = useAcross<Cluster>("vcenter/cluster");
   const label = useLabel(list.vcenters);
+  const [editing, setEditing] = useState<At<Cluster> | null>(null);
   const columns: Column<At<Cluster>>[] = [
     { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
     ...domainColumn<At<Cluster>>(list.many, label),
@@ -43,7 +45,20 @@ export function Clusters() {
     <>
       <PageHeader title={tr("Clusters")} description={tr("vSphere clusters of the vCenter Servers, with their high availability and load balancing settings.")} />
       <ErrorNotice error={list.error} className="mb-4" />
-      <DataTable rows={list.rows} columns={columns} rowKey={(c) => `${c.vc}/${c.cluster}`} loading={list.loading} tableId="vs-clusters" noun={tr("clusters")} rowLabel={(c) => c.name} empty={tr("No clusters.")} onRefresh={list.refetch} refreshing={list.fetching} />
+      <DataTable
+        rows={list.rows}
+        columns={columns}
+        rowKey={(c) => `${c.vc}/${c.cluster}`}
+        loading={list.loading}
+        tableId="vs-clusters"
+        noun={tr("clusters")}
+        rowLabel={(c) => c.name}
+        empty={tr("No clusters.")}
+        onRefresh={list.refetch}
+        refreshing={list.fetching}
+        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }]}
+      />
+      {editing && <ClusterSettingsDialog vc={editing.vc} cluster={editing.cluster} name={editing.name} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -68,6 +83,8 @@ export function Hosts() {
   const [op, setOp] = useState<{ host: At<Host>; action: "connect" | "disconnect" } | null>(null);
   const [mm, setMm] = useState<{ host: At<Host>; enter: boolean } | null>(null);
   const [evacuate, setEvacuate] = useState(false);
+  const [perf, setPerf] = useState<At<Host> | null>(null);
+  const [power, setPower] = useState<{ host: At<Host>; reboot: boolean } | null>(null);
   const maint = useAcross<HostMaintenance>("hosts/maintenance", { vim: true, refetchInterval: 30_000 });
   // undefined: not known (no vim25 session, or not read yet).
   const inMaintenance = (h: At<Host>) => maint.rows?.find((m) => m.vc === h.vc && m.host === h.host)?.maintenance;
@@ -133,6 +150,26 @@ export function Hosts() {
                     },
               ]
             : []),
+          ...(h.connection_state === "CONNECTED" ? [{ label: tr("Performance"), icon: "activity", onSelect: () => setPerf(h) }] : []),
+          ...(h.connection_state === "CONNECTED" && inMaintenance(h) !== undefined
+            ? [
+                "-" as const,
+                {
+                  label: tr("Reboot host"),
+                  icon: "rotate-ccw",
+                  danger: true,
+                  disabled: !inMaintenance(h) && tr("Put the host in maintenance mode first"),
+                  onSelect: () => setPower({ host: h, reboot: true }),
+                },
+                {
+                  label: tr("Shut down host"),
+                  icon: "power",
+                  danger: true,
+                  disabled: !inMaintenance(h) && tr("Put the host in maintenance mode first"),
+                  onSelect: () => setPower({ host: h, reboot: false }),
+                },
+              ]
+            : []),
         ]}
       />
       {op && (
@@ -149,6 +186,24 @@ export function Hosts() {
             {op.action === "connect"
               ? tr("vCenter connects to the host again with the credentials it already has.")
               : tr("vCenter stops managing the host: its virtual machines keep running but can't be managed, and vSphere HA no longer protects them.")}
+          </p>
+        </PlatformAction>
+      )}
+      {perf && <HostPerformanceDialog vc={perf.vc} host={perf.host} name={perf.name} onClose={() => setPerf(null)} />}
+      {power && (
+        <PlatformAction
+          scope="vsphere"
+          danger
+          onClose={() => setPower(null)}
+          title={power.reboot ? tr("Reboot {name}?", { name: power.host.name }) : tr("Shut down {name}?", { name: power.host.name })}
+          submitLabel={power.reboot ? tr("Reboot host") : tr("Shut down host")}
+          done={power.reboot ? tr("{name} is rebooting", { name: power.host.name }) : tr("{name} is shutting down", { name: power.host.name })}
+          run={async () => waitTask(power.host.vc, await vim.post<{ task: string }>(power.host.vc, `hosts/${enc(power.host.host)}/power`, { action: power.reboot ? "reboot" : "shutdown" }))}
+        >
+          <p className="text-sm">
+            {power.reboot
+              ? tr("The host restarts and stays in maintenance mode; it shows as not responding until it is back.")
+              : tr("The host powers off. Starting it again needs its out-of-band console (iLO, iDRAC…) or someone at the server.")}
           </p>
         </PlatformAction>
       )}

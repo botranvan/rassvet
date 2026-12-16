@@ -16,9 +16,14 @@
 //! `Destroy_Task` of empty folders, `MoveIntoFolder_Task`), recent tasks
 //! (`TaskManager.recentTask`, `Task.info`) and the events of an entity
 //! (`EventManager.QueryEvents`).
+//!
+//! And: real-time performance (`PerformanceManager.QueryPerfCounterByLevel`, `QueryPerf`),
+//! cluster HA / DRS settings (`ClusterComputeResource.configurationEx`,
+//! `ReconfigureComputeResource_Task`), host reboot / shutdown (`RebootHost_Task`,
+//! `ShutdownHost_Task`) and the datastore browser (`HostDatastoreBrowser.SearchDatastore_Task`).
 
 use reqwest::StatusCode;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Error, Result, Session, VimSession, Vsphere,
@@ -140,6 +145,79 @@ pub const EVENT_ENTITY_TYPES: &[&str] = &[
     "ResourcePool",
     "Folder",
 ];
+
+/// One performance series of the last hour (real-time, 20-second samples).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct PerfSeries {
+    /// `cpu.usage.average`, `mem.usage.average`, `net.usage.average`, `disk.usage.average`.
+    pub metric: String,
+    /// `percent` (already divided by 100) or `KBps`.
+    pub unit: String,
+    pub values: Vec<Option<f64>>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Perf {
+    /// Sample times (ISO 8601), one per value of every series.
+    pub times: Vec<String>,
+    pub series: Vec<PerfSeries>,
+}
+
+/// The counters the performance charts show (all statistics level 1).
+pub const PERF_METRICS: &[&str] = &[
+    "cpu.usage.average",
+    "mem.usage.average",
+    "net.usage.average",
+    "disk.usage.average",
+];
+
+/// Entity types performance can be read for.
+pub const PERF_ENTITY_TYPES: &[&str] = &["VirtualMachine", "HostSystem"];
+
+/// HA and DRS settings of a cluster.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ClusterSettings {
+    pub ha_enabled: bool,
+    pub drs_enabled: bool,
+    /// `manual`, `partiallyAutomated` or `fullyAutomated`.
+    pub drs_behavior: String,
+}
+
+pub const DRS_BEHAVIORS: &[&str] = &["manual", "partiallyAutomated", "fullyAutomated"];
+
+/// One entry of a datastore folder.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DatastoreFile {
+    pub name: String,
+    /// `folder`, `disk`, `iso`, `config`, `log`, `nvram`, `snapshot`, `floppy`, `template`
+    /// or `file`.
+    pub kind: String,
+    pub size: Option<u64>,
+    pub modified: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DatastoreListing {
+    pub datastore_name: String,
+    /// The folder listed, relative to the datastore root ("" for the root).
+    pub path: String,
+    pub files: Vec<DatastoreFile>,
+}
+
+/// Entries listed per folder.
+pub const MAX_FILES: usize = 2000;
+
+/// A path inside a datastore: relative, `/`-separated, no `..`, no brackets, no control
+/// characters, at most 512 bytes.
+pub fn datastore_path_ok(p: &str) -> bool {
+    p.len() <= 512
+        && !p.starts_with('/')
+        && !p
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '[' | ']' | '\\'))
+        && p.split('/').all(|seg| seg != ".." && seg != ".")
+        && !p.contains("//")
+}
 
 /// Entity types an alarm can be acknowledged on.
 pub const ALARM_ENTITY_TYPES: &[&str] = &[
@@ -694,6 +772,214 @@ impl Vsphere {
         Ok(out)
     }
 
+    /// The last hour of CPU, memory, network and disk use of a VM or host (real-time
+    /// statistics, 20-second samples). Counters vCenter doesn't have are left out.
+    pub async fn performance(&self, s: &Session, entity_type: &str, entity: &str) -> Result<Perf> {
+        check("entity", entity)?;
+        if !PERF_ENTITY_TYPES.contains(&entity_type) {
+            return Err(bad("invalid entity type"));
+        }
+        let v = self.vim(s)?;
+        let pm = escape(v.perf_manager.as_deref().unwrap_or("PerfMgr"));
+        // Counter ids differ between vCenters: look them up by name.
+        let root = self
+            .vim_call(
+                s,
+                &format!(r#"<urn:QueryPerfCounterByLevel><urn:_this type="PerformanceManager">{pm}</urn:_this><urn:level>1</urn:level></urn:QueryPerfCounterByLevel>"#),
+            )
+            .await?;
+        let counters = perf_counters(&root);
+        if counters.is_empty() {
+            return Ok(Perf {
+                times: vec![],
+                series: vec![],
+            });
+        }
+        let ids: String = counters
+            .iter()
+            .map(|(id, _, _)| format!("<urn:metricId><urn:counterId>{id}</urn:counterId><urn:instance></urn:instance></urn:metricId>"))
+            .collect();
+        let body = format!(
+            r#"<urn:QueryPerf><urn:_this type="PerformanceManager">{pm}</urn:_this><urn:querySpec><urn:entity type="{entity_type}">{}</urn:entity><urn:maxSample>180</urn:maxSample>{ids}<urn:intervalId>20</urn:intervalId></urn:querySpec></urn:QueryPerf>"#,
+            escape(entity)
+        );
+        let root = self.vim_call(s, &body).await?;
+        Ok(perf_result(&root, &counters))
+    }
+
+    /// HA and DRS settings of a cluster (`configurationEx`).
+    pub async fn cluster_settings(&self, s: &Session, cluster: &str) -> Result<ClusterSettings> {
+        check("cluster", cluster)?;
+        let c = self
+            .property(s, "ClusterComputeResource", cluster, "configurationEx")
+            .await?
+            .ok_or_else(|| Error::InvalidResponse("cluster without configuration".into()))?;
+        let flag = |sec: &str| {
+            c.child(sec)
+                .and_then(|d| d.child_text("enabled"))
+                .as_deref()
+                == Some("true")
+        };
+        Ok(ClusterSettings {
+            ha_enabled: flag("dasConfig"),
+            drs_enabled: flag("drsConfig"),
+            drs_behavior: c
+                .child("drsConfig")
+                .and_then(|d| d.child_text("defaultVmBehavior"))
+                .unwrap_or_else(|| "fullyAutomated".into()),
+        })
+    }
+
+    /// Turns vSphere HA and DRS on or off and sets the DRS automation level (a partial
+    /// `ClusterConfigSpecEx` with `modify=true`: other settings are kept).
+    pub async fn set_cluster_settings(
+        &self,
+        s: &Session,
+        cluster: &str,
+        c: &ClusterSettings,
+    ) -> Result<String> {
+        check("cluster", cluster)?;
+        if !DRS_BEHAVIORS.contains(&c.drs_behavior.as_str()) {
+            return Err(bad("invalid DRS automation level"));
+        }
+        let args = format!(
+            r#"<urn:spec xsi:type="urn:ClusterConfigSpecEx"><urn:dasConfig><urn:enabled>{}</urn:enabled></urn:dasConfig><urn:drsConfig><urn:enabled>{}</urn:enabled><urn:defaultVmBehavior>{}</urn:defaultVmBehavior></urn:drsConfig></urn:spec><urn:modify>true</urn:modify>"#,
+            c.ha_enabled, c.drs_enabled, c.drs_behavior
+        );
+        self.task_call(
+            s,
+            "ReconfigureComputeResource_Task",
+            "ClusterComputeResource",
+            cluster,
+            &args,
+        )
+        .await
+    }
+
+    /// Reboots (`reboot`) or shuts down a host. Not forced: vCenter refuses a host that
+    /// isn't in maintenance mode.
+    pub async fn host_power(&self, s: &Session, host: &str, reboot: bool) -> Result<String> {
+        check("host", host)?;
+        let method = if reboot {
+            "RebootHost_Task"
+        } else {
+            "ShutdownHost_Task"
+        };
+        self.task_call(
+            s,
+            method,
+            "HostSystem",
+            host,
+            "<urn:force>false</urn:force>",
+        )
+        .await
+    }
+
+    /// Lists a folder of a datastore (`path` relative to its root), folders first.
+    pub async fn browse_datastore(
+        &self,
+        s: &Session,
+        datastore: &str,
+        path: &str,
+    ) -> Result<DatastoreListing> {
+        check("datastore", datastore)?;
+        if !datastore_path_ok(path) {
+            return Err(bad("invalid path"));
+        }
+        let path = path.trim_end_matches('/');
+        let objs = [("Datastore".to_owned(), datastore.to_owned())];
+        let got = self
+            .properties_many(s, &objs, &[("Datastore", &["name", "browser"])])
+            .await?;
+        let o = got.first().ok_or_else(|| Error::Api {
+            status: StatusCode::NOT_FOUND,
+            message: format!("datastore {datastore} not found"),
+        })?;
+        let name = o.get("name").map(Element::text).unwrap_or_default();
+        let browser = o
+            .get("browser")
+            .map(Element::text)
+            .filter(|b| moref_ok(b))
+            .ok_or_else(|| Error::Api {
+                status: StatusCode::FORBIDDEN,
+                message: "no permission to browse this datastore".into(),
+            })?;
+        let queries: String = [
+            "FolderFileQuery",
+            "VmDiskFileQuery",
+            "IsoImageFileQuery",
+            "VmConfigFileQuery",
+            "VmLogFileQuery",
+            "VmNvramFileQuery",
+            "VmSnapshotFileQuery",
+            "FloppyImageFileQuery",
+            "TemplateConfigFileQuery",
+            "FileQuery",
+        ]
+        .iter()
+        .map(|q| format!(r#"<urn:query xsi:type="urn:{q}"/>"#))
+        .collect();
+        let args = format!(
+            "<urn:datastorePath>{}</urn:datastorePath><urn:searchSpec>{queries}<urn:details><urn:fileType>true</urn:fileType><urn:fileSize>true</urn:fileSize><urn:modification>true</urn:modification><urn:fileOwner>false</urn:fileOwner></urn:details><urn:sortFoldersFirst>true</urn:sortFoldersFirst></urn:searchSpec>",
+            escape(&if path.is_empty() {
+                format!("[{name}]")
+            } else {
+                format!("[{name}] {path}")
+            })
+        );
+        let task = self
+            .task_call(
+                s,
+                "SearchDatastore_Task",
+                "HostDatastoreBrowser",
+                &browser,
+                &args,
+            )
+            .await?;
+        let result = self.task_result(s, &task).await?;
+        let mut files: Vec<DatastoreFile> = result
+            .map(|r| r.all("file").map(datastore_file).collect())
+            .unwrap_or_default();
+        files.truncate(MAX_FILES);
+        Ok(DatastoreListing {
+            datastore_name: name,
+            path: path.to_owned(),
+            files,
+        })
+    }
+
+    /// Waits (at most about 30 s) for a short task and answers its `info.result`.
+    async fn task_result(&self, s: &Session, task: &str) -> Result<Option<Element>> {
+        let mut wait = 200;
+        for _ in 0..40 {
+            let info = self
+                .property(s, "Task", task, "info")
+                .await?
+                .ok_or_else(|| Error::InvalidResponse("task without info".into()))?;
+            match info.child_text("state").as_deref() {
+                Some("success") => return Ok(info.child("result").cloned()),
+                Some("error") => {
+                    let msg = info
+                        .child("error")
+                        .and_then(|e| e.child_text("localizedMessage"))
+                        .filter(|m| !m.is_empty())
+                        .unwrap_or_else(|| "the vCenter task failed".into());
+                    return Err(Error::Api {
+                        status: StatusCode::BAD_GATEWAY,
+                        message: msg,
+                    });
+                }
+                _ => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+            wait = (wait * 3 / 2).min(1000);
+        }
+        Err(Error::Api {
+            status: StatusCode::GATEWAY_TIMEOUT,
+            message: "vCenter took too long to list the folder".into(),
+        })
+    }
+
     /// A `*_Task` method on `ty` `id` with `args` (already escaped XML); the task id.
     async fn task_call(
         &self,
@@ -943,6 +1229,113 @@ fn recent_task(id: &str, info: &Element) -> RecentTask {
     }
 }
 
+/// `(counter id, metric name, unit key)` of the [`PERF_METRICS`] in a
+/// `QueryPerfCounterByLevel` answer.
+fn perf_counters(root: &Element) -> Vec<(String, String, String)> {
+    let mut out = vec![];
+    if let Some(resp) = root.find("QueryPerfCounterByLevelResponse") {
+        for c in resp.all("returnval") {
+            let key = |sec: &str| {
+                c.child(sec)
+                    .and_then(|x| x.child_text("key"))
+                    .unwrap_or_default()
+            };
+            let name = format!(
+                "{}.{}.{}",
+                key("groupInfo"),
+                key("nameInfo"),
+                c.child_text("rollupType").unwrap_or_default()
+            );
+            if let Some(id) = c
+                .child_text("key")
+                .filter(|k| k.chars().all(|ch| ch.is_ascii_digit()) && !k.is_empty())
+                && PERF_METRICS.contains(&name.as_str())
+                && !out
+                    .iter()
+                    .any(|(_, n, _): &(String, String, String)| *n == name)
+            {
+                out.push((id, name, key("unitInfo")));
+            }
+        }
+    }
+    out.sort_by_key(|(_, n, _)| PERF_METRICS.iter().position(|m| m == n));
+    out
+}
+
+fn perf_result(root: &Element, counters: &[(String, String, String)]) -> Perf {
+    let Some(m) = root
+        .find("QueryPerfResponse")
+        .and_then(|r| r.child("returnval"))
+    else {
+        return Perf {
+            times: vec![],
+            series: vec![],
+        };
+    };
+    let times: Vec<String> = m
+        .all("sampleInfo")
+        .map(|i| i.child_text("timestamp").unwrap_or_default())
+        .collect();
+    let series = counters
+        .iter()
+        .filter_map(|(id, name, unit)| {
+            let v = m.all("value").find(|v| {
+                v.child("id")
+                    .and_then(|i| i.child_text("counterId"))
+                    .as_deref()
+                    == Some(id.as_str())
+                    && v.child("id")
+                        .and_then(|i| i.child_text("instance"))
+                        .unwrap_or_default()
+                        .is_empty()
+            })?;
+            let percent = unit == "percent";
+            let values = v
+                .all("value")
+                .map(|x| {
+                    x.text()
+                        .trim()
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|n| *n >= 0.0) // -1: no sample
+                        .map(|n| if percent { n / 100.0 } else { n })
+                })
+                .collect();
+            Some(PerfSeries {
+                metric: name.clone(),
+                unit: if percent {
+                    "percent".into()
+                } else {
+                    unit.clone()
+                },
+                values,
+            })
+        })
+        .collect();
+    Perf { times, series }
+}
+
+fn datastore_file(f: &Element) -> DatastoreFile {
+    let kind = match f.attr("type").unwrap_or("FileInfo") {
+        "FolderFileInfo" => "folder",
+        "VmDiskFileInfo" => "disk",
+        "IsoImageFileInfo" => "iso",
+        "VmConfigFileInfo" => "config",
+        "VmLogFileInfo" => "log",
+        "VmNvramFileInfo" => "nvram",
+        "VmSnapshotFileInfo" => "snapshot",
+        "FloppyImageFileInfo" => "floppy",
+        "TemplateConfigFileInfo" => "template",
+        _ => "file",
+    };
+    DatastoreFile {
+        name: f.child_text("path").unwrap_or_default(),
+        kind: kind.into(),
+        size: f.child_text("fileSize").and_then(|v| v.trim().parse().ok()),
+        modified: f.child_text("modification"),
+    }
+}
+
 fn event(e: &Element) -> EventInfo {
     EventInfo {
         key: e
@@ -1025,5 +1418,36 @@ mod tests {
         assert_eq!(e[0].kind, "VmPoweredOnEvent");
         assert_eq!(e[0].key, 311);
         assert_eq!(e[0].message, "web-01 on host-5 is powered on");
+    }
+
+    #[test]
+    fn reads_performance() {
+        let c = xml::parse(r#"<Envelope><QueryPerfCounterByLevelResponse xmlns="urn:vim25"><returnval><key>2</key><nameInfo><key>usage</key></nameInfo><groupInfo><key>cpu</key></groupInfo><unitInfo><key>percent</key></unitInfo><rollupType>average</rollupType></returnval><returnval><key>143</key><nameInfo><key>usage</key></nameInfo><groupInfo><key>net</key></groupInfo><unitInfo><key>kiloBytesPerSecond</key></unitInfo><rollupType>average</rollupType></returnval><returnval><key>6</key><nameInfo><key>usagemhz</key></nameInfo><groupInfo><key>cpu</key></groupInfo><unitInfo><key>megaHertz</key></unitInfo><rollupType>average</rollupType></returnval></QueryPerfCounterByLevelResponse></Envelope>"#).unwrap();
+        let counters = perf_counters(&c);
+        assert_eq!(counters.len(), 2);
+        assert_eq!(counters[0].1, "cpu.usage.average");
+        let r = xml::parse(r#"<Envelope><QueryPerfResponse xmlns="urn:vim25"><returnval xsi:type="PerfEntityMetric"><entity type="VirtualMachine">vm-1</entity><sampleInfo><timestamp>2026-12-16T08:00:00Z</timestamp><interval>20</interval></sampleInfo><sampleInfo><timestamp>2026-12-16T08:00:20Z</timestamp><interval>20</interval></sampleInfo><value xsi:type="PerfMetricIntSeries"><id><counterId>2</counterId><instance></instance></id><value>1250</value><value>-1</value></value><value xsi:type="PerfMetricIntSeries"><id><counterId>2</counterId><instance>0</instance></id><value>9999</value><value>9999</value></value><value xsi:type="PerfMetricIntSeries"><id><counterId>143</counterId><instance></instance></id><value>80</value><value>120</value></value></returnval></QueryPerfResponse></Envelope>"#).unwrap();
+        let p = perf_result(&r, &counters);
+        assert_eq!(p.times.len(), 2);
+        assert_eq!(p.series[0].values, vec![Some(12.5), None]);
+        assert_eq!(p.series[1].unit, "kiloBytesPerSecond");
+        assert_eq!(p.series[1].values, vec![Some(80.0), Some(120.0)]);
+    }
+
+    #[test]
+    fn reads_datastore_files_and_checks_paths() {
+        let r = xml::parse(r#"<result xsi:type="HostDatastoreBrowserSearchResults"><datastore type="Datastore">datastore-31</datastore><folderPath>[ds] iso</folderPath><file xsi:type="FolderFileInfo"><path>old</path><modification>2026-01-01T00:00:00Z</modification></file><file xsi:type="IsoImageFileInfo"><path>ubuntu.iso</path><fileSize>2684354560</fileSize></file></result>"#).unwrap();
+        let f: Vec<DatastoreFile> = r.all("file").map(datastore_file).collect();
+        assert_eq!(f[0].kind, "folder");
+        assert_eq!(f[1].kind, "iso");
+        assert_eq!(f[1].size, Some(2684354560));
+        assert!(datastore_path_ok("") && datastore_path_ok("iso/linux"));
+        assert!(
+            !datastore_path_ok("../x")
+                && !datastore_path_ok("/etc")
+                && !datastore_path_ok("a/../b")
+                && !datastore_path_ok("[x] y")
+                && !datastore_path_ok("a//b")
+        );
     }
 }

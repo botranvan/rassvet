@@ -6,6 +6,7 @@ import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader } from "@/co
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
+import { DatastoreBrowser } from "./vimInventory";
 import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vs } from "./api";
 
 function useLabel(vcenters?: { id: string; label: string }[]) {
@@ -132,6 +133,7 @@ export function Datastores() {
   const list = useAcross<Datastore>("vcenter/datastore");
   const label = useLabel(list.vcenters);
   const [type, setType] = useState("");
+  const [browsing, setBrowsing] = useState<At<Datastore> | null>(null);
   const types = [...new Set((list.rows ?? []).map((d) => d.type).filter((t): t is string => !!t))].sort();
   const rows = list.rows?.filter((d) => !type || d.type === type);
   const used = (d: Datastore) => (d.capacity ? Math.round(((d.capacity - (d.free_space ?? 0)) / d.capacity) * 100) : null);
@@ -158,7 +160,9 @@ export function Datastores() {
         onRefresh={list.refetch}
         refreshing={list.fetching}
         toolbar={<Picker value={type} onChange={setType} size="sm" aria-label={tr("Type")} className="w-36" options={[{ value: "", label: tr("All types") }, ...types.map((t) => ({ value: t, label: t }))]} />}
+        rowActions={(d) => [{ label: tr("Browse files"), icon: "folder-open", onSelect: () => setBrowsing(d) }]}
       />
+      {browsing && <DatastoreBrowser vc={browsing.vc} datastore={browsing.datastore} name={browsing.name} onClose={() => setBrowsing(null)} />}
     </>
   );
 }

@@ -77,6 +77,8 @@ pub struct VimSession {
     pub task_manager: Option<String>,
     #[serde(default)]
     pub event_manager: Option<String>,
+    #[serde(default)]
+    pub perf_manager: Option<String>,
 }
 
 /// Header carrying the vCenter REST session.
@@ -163,6 +165,7 @@ impl Vsphere {
                                     alarm_manager: sc.alarm_manager.clone(),
                                     task_manager: sc.task_manager.clone(),
                                     event_manager: sc.event_manager.clone(),
+                                    perf_manager: sc.perf_manager.clone(),
                                 }))
                             }
                             Err(e) => {

@@ -41,6 +41,8 @@
   --color-cable: #0f8b8d;
   --color-cable-bright: #22b5b0;
   --color-cable-soft: #e3f3f2;
+  /* Chart line (validated: dataviz palette checks against the panel surface). */
+  --color-chart: #00939a;
 
   --color-led-green: #3dcb7a;
   --color-led-amber: #e8a33d;
@@ -100,6 +102,7 @@
     --color-side-admin-ink: #e8a33d;
     --color-cable: #22b5b0;
     --color-cable-soft: #12302f;
+    --color-chart: #1aa9a6;
     --color-surface: #12161d;
     --color-panel: #1a2029;
     --color-line: #2a323e;

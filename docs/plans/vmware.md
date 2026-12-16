@@ -365,3 +365,31 @@ After every phase:
   task, initiator), VM page: Events tab and "Move to folder" in Actions.
 - Tested against the mock vCenter, including the server refusing a non-empty folder delete,
   a bad folder name, an unknown event entity type and a bad VM id.
+
+### Phase 11 — performance, cluster HA / DRS, host power, datastore browser (vim25)
+- **Client** (`vim.rs`; ServiceContent also gives `perfManager`; `tokio` is now a normal
+  dependency of the client for task waits):
+  - Performance: `QueryPerfCounterByLevel(level=1)` to find the counter ids by name
+    (`cpu.usage.average`, `mem.usage.average`, `net.usage.average`, `disk.usage.average`;
+    ids differ between vCenters), then `QueryPerf` for the entity's aggregate instance
+    (`instance=""`), `intervalId=20`, `maxSample=180` (the last hour). Percent counters are
+    divided by 100; `-1` samples are gaps.
+  - Cluster settings: `configurationEx` (`dasConfig.enabled`, `drsConfig.enabled`,
+    `drsConfig.defaultVmBehavior`); `ReconfigureComputeResource_Task` with a partial
+    `ClusterConfigSpecEx` and `modify=true`, so other settings are kept.
+  - Host power: `RebootHost_Task` / `ShutdownHost_Task` with `force=false` (vCenter refuses
+    a host not in maintenance mode; the UI also only offers it then).
+  - Datastore browser: datastore `name` + `browser`, `SearchDatastore_Task` with typed file
+    queries and `details` (type, size, modification), waited for (about 30 s at most), its
+    `info.result` read; at most 2000 entries. Paths are checked (relative, no `..`, no
+    brackets or backslashes, no control characters, 512 bytes).
+- **Server** (`platform/vim.rs`): `GET perf/{type}/{entity}` (VM or host),
+  `GET/POST clusters/{cluster}/settings`, `POST hosts/{host}/power {action}`,
+  `GET datastores/{ds}/files?path=`. Changes audited.
+- **UI:** `Performance.tsx` (four small charts, one series and one y-axis each, hover
+  crosshair and readout, average / peak, table view; chart color token `--color-chart`
+  checked with the dataviz palette validator in light and dark), VM tab Performance, host
+  row action Performance, Reboot / Shut down host (maintenance mode only), cluster row action
+  Edit HA and DRS, datastore row action Browse files (`vimInventory.tsx`).
+- Tested against the mock vCenter. To check on a real vCenter: statistics level 1 counters
+  present, the browser's typed queries, and HA / DRS reconfiguration on a real cluster.

@@ -82,6 +82,7 @@ pub(crate) struct ServiceContent {
     pub alarm_manager: Option<String>,
     pub task_manager: Option<String>,
     pub event_manager: Option<String>,
+    pub perf_manager: Option<String>,
 }
 
 pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Result<ServiceContent> {
@@ -113,6 +114,7 @@ pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Resul
         alarm_manager: text_of(&xml, "alarmManager"),
         task_manager: text_of(&xml, "taskManager"),
         event_manager: text_of(&xml, "eventManager"),
+        perf_manager: text_of(&xml, "perfManager"),
     })
 }
 

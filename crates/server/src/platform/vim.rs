@@ -22,6 +22,11 @@
 //! * `POST   /api/platform/vim/{vc}/folders/{folder}/move` `{vms: [...]}`
 //! * `GET    /api/platform/vim/{vc}/recent-tasks`
 //! * `GET    /api/platform/vim/{vc}/events/{type}/{entity}` (newest first)
+//! * `GET    /api/platform/vim/{vc}/perf/{type}/{entity}` (last hour, 20 s samples)
+//! * `GET    /api/platform/vim/{vc}/clusters/{cluster}/settings`
+//! * `POST   /api/platform/vim/{vc}/clusters/{cluster}/settings` `{ha_enabled, drs_enabled, drs_behavior}`
+//! * `POST   /api/platform/vim/{vc}/hosts/{host}/power` `{action: "reboot" | "shutdown"}`
+//! * `GET    /api/platform/vim/{vc}/datastores/{datastore}/files?path=`
 //!
 //! Changes answer `{task}`; the page follows it with the tasks route.
 
@@ -34,7 +39,10 @@ use axum::{
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
     Session, Vsphere,
-    vim::{AlarmState, EventInfo, FolderInfo, RecentTask, Snapshots, TaskInfo, VmSnapshotSummary},
+    vim::{
+        AlarmState, ClusterSettings, DatastoreListing, EventInfo, FolderInfo, Perf, RecentTask,
+        Snapshots, TaskInfo, VmSnapshotSummary,
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -72,6 +80,13 @@ pub fn router() -> Router<AppState> {
         .route("/{vc}/folders/{folder}/move", post(move_into_folder))
         .route("/{vc}/recent-tasks", get(recent_tasks))
         .route("/{vc}/events/{ty}/{entity}", get(events))
+        .route("/{vc}/perf/{ty}/{entity}", get(performance))
+        .route(
+            "/{vc}/clusters/{cluster}/settings",
+            get(cluster_settings).post(set_cluster_settings),
+        )
+        .route("/{vc}/hosts/{host}/power", post(host_power))
+        .route("/{vc}/datastores/{datastore}/files", get(browse))
 }
 
 #[derive(Serialize)]
@@ -600,6 +615,118 @@ async fn events(
 ) -> Result<Json<Vec<EventInfo>>, ApiError> {
     with(&st, sid, sel, &vc, None, async |c, s| {
         c.events(&s, &ty, &entity).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn performance(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, ty, entity)): Path<(String, String, String)>,
+) -> Result<Json<Perf>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.performance(&s, &ty, &entity).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn cluster_settings(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+) -> Result<Json<ClusterSettings>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.cluster_settings(&s, &cluster).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn set_cluster_settings(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, cluster)): Path<(String, String)>,
+    Json(b): Json<ClusterSettings>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    if !rassvet_vsphere_client::vim::DRS_BEHAVIORS.contains(&b.drs_behavior.as_str()) {
+        return Err(bad("invalid DRS automation level"));
+    }
+    let what = format!(
+        "ReconfigureComputeResource_Task {cluster} ha={} drs={} behavior={}",
+        b.ha_enabled, b.drs_enabled, b.drs_behavior
+    );
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.set_cluster_settings(&s, &cluster, &b).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+#[derive(Deserialize)]
+pub struct HostPower {
+    pub action: String,
+}
+
+async fn host_power(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, host)): Path<(String, String)>,
+    Json(b): Json<HostPower>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    let reboot = match b.action.as_str() {
+        "reboot" => true,
+        "shutdown" => false,
+        _ => return Err(bad("action must be reboot or shutdown")),
+    };
+    let what = format!(
+        "{} {host}",
+        if reboot {
+            "RebootHost_Task"
+        } else {
+            "ShutdownHost_Task"
+        }
+    );
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.host_power(&s, &host, reboot).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+#[derive(Deserialize)]
+pub struct BrowseQuery {
+    #[serde(default)]
+    pub path: String,
+}
+
+async fn browse(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, datastore)): Path<(String, String)>,
+    Query(q): Query<BrowseQuery>,
+) -> Result<Json<DatastoreListing>, ApiError> {
+    if !rassvet_vsphere_client::vim::datastore_path_ok(&q.path) {
+        return Err(bad("invalid path"));
+    }
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.browse_datastore(&s, &datastore, &q.path).await
     })
     .await
     .map(Json)

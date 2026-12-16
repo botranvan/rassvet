@@ -27,6 +27,7 @@ import {
   useVsInvalidate,
 } from "./api";
 import { useVmActions } from "./vmActions";
+import { PerformancePanel } from "./Performance";
 import { EventsPanel, ExtendDiskDialog, MoveToFolderDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
 import {
   AddDiskDialog,
@@ -40,7 +41,7 @@ import {
   ToolsCard,
 } from "./vmManage";
 
-type Tab = "overview" | "disks" | "nics" | "cdroms" | "snapshots" | "events";
+type Tab = "overview" | "performance" | "disks" | "nics" | "cdroms" | "snapshots" | "events";
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
@@ -145,6 +146,7 @@ export default function VmDetail() {
             className="mb-5"
             tabs={[
               { id: "overview", label: tr("Overview") },
+              { id: "performance", label: tr("Performance") },
               { id: "disks", label: tr("Disks ({n})", { n: disks.length }) },
               {
                 id: "nics",
@@ -255,6 +257,7 @@ export default function VmDetail() {
           )}
           {tab === "snapshots" && ref && <SnapshotsPanel vm={ref} />}
           {tab === "events" && ref && <EventsPanel vm={ref} />}
+          {tab === "performance" && <PerformancePanel vc={vc} type="VirtualMachine" entity={vm} />}
           {tab === "disks" && (
             <List
               empty={tr("No disks.")}
