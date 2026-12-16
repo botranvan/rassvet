@@ -342,3 +342,26 @@ After every phase:
 - Tested against the mock vCenter; to check on a real vCenter: the root folder's
   `triggeredAlarmState` covering descendants as documented, and maintenance tasks on a
   DRS cluster.
+
+### Phase 10 — VM folders, vCenter tasks, VM events (vim25)
+- **Client** (`vim.rs`): ServiceContent also gives `taskManager` and `eventManager`.
+  - Folders: `parent` and `childEntity` of the REST VM folders (one batched call);
+    `CreateFolder`, `Rename_Task`, `Destroy_Task` only when `childEntity` is empty (on a
+    folder, Destroy would also delete the VMs in it: refused with 409), `MoveIntoFolder_Task`.
+  - Recent tasks: `TaskManager.recentTask`, then `Task.info` of each (method, entity, state,
+    progress, error, initiator `reason.userName`, times).
+  - Events: `EventManager.QueryEvents` with `EventFilterSpec{entity{entity, recursion=self},
+    maxCount=200}` (fields in WSDL order); event class from `xsi:type`,
+    `fullFormattedMessage`, `userName`, `createdTime`.
+  - `xml::Element::attr` now prefers the exact attribute (`type`) over a prefixed one
+    (`xsi:type`): managed object references carry both.
+- **Server** (`platform/vim.rs`): `GET/POST folders`, `POST folders/{f}/rename`,
+  `DELETE folders/{f}`, `POST folders/{f}/move` `{vms}` (1–100), `GET recent-tasks`,
+  `GET events/{type}/{entity}` (type from a list). Folder names: 1–80 characters, no
+  control characters, no `/ \ %`. Changes audited.
+- **UI:** `/vsphere/folders` VM folders (Compute menu: tree with VM / subfolder counts, create,
+  create subfolder, rename, delete empty folders; datacenter root folders locked),
+  `/vsphere/tasks` vCenter tasks (Inventory menu: running / failed filter, error under the
+  task, initiator), VM page: Events tab and "Move to folder" in Actions.
+- Tested against the mock vCenter, including the server refusing a non-empty folder delete,
+  a bad folder name, an unknown event entity type and a bad VM id.

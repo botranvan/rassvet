@@ -419,3 +419,52 @@ export type HostMaintenance = { host: string; maintenance: boolean };
 
 /** A VM that has snapshots: how many, and the oldest and newest creation times. */
 export type VmSnapshotSummary = { vm: string; name: string; count: number; oldest: string; newest: string };
+
+/** A VM folder (vim25): parent (none for a datacenter's root VM folder) and contents. */
+export type FolderInfo = { folder: string; name: string; parent: string | null; vms: number; folders: number; other: number };
+
+/** Folders in tree order, each with its depth and path ("Production / Web"). */
+export function folderTree<T extends FolderInfo>(list: T[]): { f: T; depth: number; path: string }[] {
+  const ids = new Set(list.map((f) => f.folder));
+  const kids = (p: string | null) => list.filter((f) => (p === null ? !f.parent || !ids.has(f.parent) : f.parent === p)).sort((a, b) => a.name.localeCompare(b.name));
+  const out: { f: T; depth: number; path: string }[] = [];
+  const walk = (p: string | null, depth: number, path: string) => {
+    if (depth > 64) return;
+    for (const f of kids(p)) {
+      const here = path ? `${path} / ${f.name}` : f.name;
+      out.push({ f, depth, path: here });
+      walk(f.folder, depth + 1, here);
+    }
+  };
+  walk(null, 0, "");
+  return out;
+}
+
+/** A recent vCenter task (vim25 `TaskInfo`). */
+export type RecentTask = {
+  task: string;
+  name: string;
+  description_id: string;
+  entity_type: string | null;
+  entity: string | null;
+  entity_name: string | null;
+  /** `queued`, `running`, `success` or `error`. */
+  state: string;
+  progress: number | null;
+  error: string | null;
+  user: string | null;
+  queue_time: string | null;
+  start_time: string | null;
+  complete_time: string | null;
+};
+
+/** One vCenter event (`kind` is the event class, e.g. `VmPoweredOnEvent`). */
+export type VcEvent = { key: number; kind: string; time: string; user: string | null; message: string };
+
+/** `PowerOnVM_Task` → "Power On VM". */
+export function taskLabel(name: string) {
+  return name
+    .replace(/_Task$/, "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+}

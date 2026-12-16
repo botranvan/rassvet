@@ -1,6 +1,6 @@
 /**
  * VM operations through vim25 (server routes `/api/platform/vim/...`): snapshots (take,
- * revert, delete, delete all), rename, and disk extend. Each change starts a vCenter task
+ * revert, delete, delete all), rename, disk extend, move to folder, and the VM's events. Each change starts a vCenter task
  * that the dialog follows until it ends.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +10,8 @@ import { Badge, Button, Card, ErrorNotice, Field, Icon, Input, Switch } from "@/
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
-import { type Snapshot, bytes, vim, waitTask } from "./api";
+import { Picker } from "@/components/Picker";
+import { type FolderInfo, type Snapshot, type VcEvent, bytes, folderTree, vim, waitTask } from "./api";
 import type { VmRef } from "./vmActions";
 
 const enc = encodeURIComponent;
@@ -230,5 +231,65 @@ export function ExtendDiskDialog({ vm, disk, label, capacity, onClose }: { vm: V
         {(id) => <Input id={id} type="number" min={Math.ceil(now) + 1} max={62 * 1024} value={size} onChange={(e) => setSize(e.target.value)} />}
       </Field>
     </PlatformAction>
+  );
+}
+
+export function useFolders(vc: string | undefined) {
+  return useQuery({ queryKey: ["vsphere", vc, "vim:folders"], queryFn: () => vim.get<FolderInfo[]>(vc!, "folders"), enabled: !!vc, retry: false });
+}
+
+/** VM folders of a vCenter as picker options in tree order, with their path. */
+export function folderOptions(list: FolderInfo[] | undefined, skip?: string) {
+  return folderTree(list ?? [])
+    .filter((r) => r.f.folder !== skip)
+    .map((r) => ({ value: r.f.folder, label: r.f.name, icon: "folder", description: r.depth ? r.path : undefined, keywords: r.path }));
+}
+
+export function MoveToFolderDialog({ vm, onClose }: { vm: VmRef; onClose: () => void }) {
+  const folders = useFolders(vm.vc);
+  const [folder, setFolder] = useState("");
+  const target = folders.data?.find((f) => f.folder === folder);
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={onClose}
+      title={tr("Move {name} to a folder", { name: vm.name })}
+      description={tr("Folders only organize the inventory (and permissions set on them): the VM keeps running where it is.")}
+      submitLabel={tr("Move")}
+      done={finished(tr("{name} moved to {folder}", { name: vm.name, folder: target?.name ?? folder }))}
+      canSubmit={!!folder}
+      run={async () => waitTask(vm.vc, await vim.post<{ task: string }>(vm.vc, `folders/${enc(folder)}/move`, { vms: [vm.vm] }))}
+    >
+      <ErrorNotice error={folders.error} className="mb-3" />
+      <Field label={tr("Folder")}>{(id) => <Picker id={id} value={folder} onChange={setFolder} loading={folders.isPending} options={folderOptions(folders.data)} />}</Field>
+    </PlatformAction>
+  );
+}
+
+/** The VM's newest vCenter events. */
+export function EventsPanel({ vm }: { vm: VmRef }) {
+  const q = useQuery({
+    queryKey: ["vsphere", vm.vc, "vim:events", vm.vm],
+    queryFn: () => vim.get<VcEvent[]>(vm.vc, `events/VirtualMachine/${enc(vm.vm)}`),
+    retry: false,
+    refetchInterval: 30_000,
+  });
+  return (
+    <Card flush title={tr("Events")} actions={<span className="text-xs text-muted">{tr("The newest {n}, as vCenter keeps them", { n: 200 })}</span>}>
+      <ErrorNotice error={q.error} className="m-4" />
+      {q.isPending && <p className="px-5 py-4 text-sm text-muted">{tr("Loading…")}</p>}
+      {q.data?.length === 0 && <p className="px-5 py-4 text-sm text-muted">{tr("No events.")}</p>}
+      <ul className="divide-y divide-line">
+        {q.data?.map((e) => (
+          <li key={e.key} className="grid gap-x-4 gap-y-0.5 px-5 py-2.5 text-sm sm:grid-cols-[11rem_minmax(0,1fr)]">
+            <span className="text-xs text-muted sm:text-sm">{fmtDate(e.time)}</span>
+            <span className="min-w-0">
+              <span className={e.kind.includes("Error") || e.kind.includes("Failed") ? "text-led-red" : ""}>{e.message || e.kind}</span>
+              {e.user && <span className="ml-2 text-xs text-muted">{e.user}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

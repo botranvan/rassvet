@@ -1,7 +1,7 @@
 /**
  * vCenter monitoring through vim25 (server routes `/api/platform/vim/<vc>/...`): triggered
- * alarms across the vCenters (acknowledge), and a report of the VMs that have snapshots, with
- * the age of the oldest (old snapshots grow and slow the VM down).
+ * alarms across the vCenters (acknowledge), recent vCenter tasks, and a report of the VMs that
+ * have snapshots, with the age of the oldest (old snapshots grow and slow the VM down).
  */
 import { useState } from "react";
 import { Link } from "react-router";
@@ -21,7 +21,9 @@ import { PlatformAction } from "../vcf/common";
 import {
   type AlarmState,
   type At,
+  type RecentTask,
   type VmSnapshotSummary,
+  taskLabel,
   useAcross,
   vim,
   waitTask,
@@ -484,6 +486,92 @@ export function SnapshotReport() {
           </p>
         </PlatformAction>
       )}
+    </>
+  );
+}
+
+const TASK_STATE: Record<string, { label: string; status: Status }> = {
+  success: { label: "Completed", status: "ok" },
+  error: { label: "Failed", status: "error" },
+  running: { label: "Running", status: "warn" },
+  queued: { label: "Queued", status: "off" },
+};
+
+const TASK_SHOW = [
+  { value: "", label: tr("All tasks") },
+  { value: "running", label: tr("Running") },
+  { value: "error", label: tr("Failed") },
+];
+
+export function RecentTasks() {
+  const list = useAcross<RecentTask>("recent-tasks", { vim: true, refetchInterval: 10_000 });
+  const [show, setShow] = useState("");
+  const label = (vc: string) => list.vcenters?.find((v) => v.id === vc)?.label ?? vc;
+  const rows = list.rows
+    ?.filter((t) => !show || (show === "running" ? t.state === "running" || t.state === "queued" : t.state === show))
+    .sort((a, b) => (b.queue_time ?? "").localeCompare(a.queue_time ?? ""));
+  const target = (t: At<RecentTask>) =>
+    t.entity_type === "VirtualMachine" && t.entity ? (
+      <Link to={`/vsphere/vms/${enc(t.vc)}/${enc(t.entity)}`} className="truncate text-cable hover:underline">
+        {t.entity_name ?? t.entity}
+      </Link>
+    ) : (
+      <span className="truncate">{t.entity_name ?? t.entity ?? "—"}</span>
+    );
+  const columns: Column<At<RecentTask>>[] = [
+    {
+      key: "name",
+      header: tr("Task"),
+      cell: (t) => (
+        <span className="min-w-0">
+          <span className="block truncate font-medium" title={t.description_id}>
+            {taskLabel(t.name)}
+          </span>
+          {t.error && (
+            <span className="block truncate text-xs text-led-red" title={t.error}>
+              {t.error}
+            </span>
+          )}
+        </span>
+      ),
+      value: (t) => t.name,
+    },
+    { key: "target", header: tr("Object"), cell: target, value: (t) => t.entity_name },
+    {
+      key: "state",
+      header: tr("Status"),
+      width: "9rem",
+      cell: (t) => {
+        const s = TASK_STATE[t.state];
+        return <StatusDot status={s?.status ?? "off"} label={t.state === "running" && t.progress != null ? `${tr("Running")} ${t.progress}%` : tr(s?.label ?? t.state)} />;
+      },
+      value: (t) => t.state,
+    },
+    { key: "user", header: tr("Initiator"), width: "14rem", hideBelow: "md", cell: (t) => <span className="truncate">{t.user ?? "—"}</span>, value: (t) => t.user },
+    ...(list.many ? [{ key: "domain", header: tr("Workload domain"), hideBelow: "lg" as const, cell: (t: At<RecentTask>) => label(t.vc), value: (t: At<RecentTask>) => label(t.vc) }] : []),
+    { key: "queued", header: tr("Started"), width: "12.5rem", hideBelow: "sm", cell: (t) => fmtDate(t.start_time ?? t.queue_time), value: (t) => t.queue_time },
+    { key: "done", header: tr("Completed"), width: "12.5rem", hideBelow: "lg", cell: (t) => fmtDate(t.complete_time), value: (t) => t.complete_time },
+  ];
+  return (
+    <>
+      <PageHeader
+        title={tr("vCenter tasks")}
+        description={tr("Tasks the vCenter Servers ran recently, from every user and tool: running ones and those that ended in the last minutes.")}
+      />
+      <ErrorNotice error={list.error} className="mb-4" />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(t) => `${t.vc}/${t.task}`}
+        loading={list.loading}
+        tableId="vs-recent-tasks"
+        noun={tr("tasks")}
+        rowLabel={(t) => taskLabel(t.name)}
+        empty={tr("No recent tasks.")}
+        onRefresh={list.refetch}
+        refreshing={list.fetching}
+        toolbar={<Picker value={show} onChange={setShow} options={TASK_SHOW} size="sm" aria-label={tr("Show")} className="w-44" />}
+      />
     </>
   );
 }

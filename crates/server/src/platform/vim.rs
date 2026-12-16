@@ -15,6 +15,13 @@
 //! * `GET    /api/platform/vim/{vc}/hosts/maintenance` (`[{host, maintenance}]`)
 //! * `POST   /api/platform/vim/{vc}/hosts/{host}/maintenance` `{enter, evacuate_powered_off?}`
 //! * `GET    /api/platform/vim/{vc}/snapshots` (VMs with snapshots, with their age)
+//! * `GET    /api/platform/vim/{vc}/folders` (VM folders with parent and contents)
+//! * `POST   /api/platform/vim/{vc}/folders` `{parent, name}` (answers `{folder}`)
+//! * `POST   /api/platform/vim/{vc}/folders/{folder}/rename` `{name}`
+//! * `DELETE /api/platform/vim/{vc}/folders/{folder}` (empty folders only)
+//! * `POST   /api/platform/vim/{vc}/folders/{folder}/move` `{vms: [...]}`
+//! * `GET    /api/platform/vim/{vc}/recent-tasks`
+//! * `GET    /api/platform/vim/{vc}/events/{type}/{entity}` (newest first)
 //!
 //! Changes answer `{task}`; the page follows it with the tasks route.
 
@@ -27,7 +34,7 @@ use axum::{
 use rassvet_ext_api::ApiError;
 use rassvet_vsphere_client::{
     Session, Vsphere,
-    vim::{AlarmState, Snapshots, TaskInfo, VmSnapshotSummary},
+    vim::{AlarmState, EventInfo, FolderInfo, RecentTask, Snapshots, TaskInfo, VmSnapshotSummary},
 };
 use serde::{Deserialize, Serialize};
 
@@ -56,6 +63,15 @@ pub fn router() -> Router<AppState> {
         .route("/{vc}/hosts/maintenance", get(maintenance))
         .route("/{vc}/hosts/{host}/maintenance", post(set_maintenance))
         .route("/{vc}/snapshots", get(snapshot_summary))
+        .route("/{vc}/folders", get(folders).post(create_folder))
+        .route("/{vc}/folders/{folder}/rename", post(rename_folder))
+        .route(
+            "/{vc}/folders/{folder}",
+            axum::routing::delete(delete_folder),
+        )
+        .route("/{vc}/folders/{folder}/move", post(move_into_folder))
+        .route("/{vc}/recent-tasks", get(recent_tasks))
+        .route("/{vc}/events/{ty}/{entity}", get(events))
 }
 
 #[derive(Serialize)]
@@ -423,6 +439,172 @@ async fn snapshot_summary(
     .map(Json)
 }
 
+#[derive(Deserialize)]
+struct RestFolder {
+    folder: String,
+    name: String,
+}
+
+async fn folders(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+) -> Result<Json<Vec<FolderInfo>>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        let list: Vec<RestFolder> = c
+            .get(&s, "/api/vcenter/folder?type=VIRTUAL_MACHINE")
+            .await?;
+        let ids: Vec<(String, String)> = list.into_iter().map(|f| (f.folder, f.name)).collect();
+        c.folders(&s, &ids).await
+    })
+    .await
+    .map(Json)
+}
+
+#[derive(Deserialize)]
+pub struct NewFolder {
+    pub parent: String,
+    pub name: String,
+}
+
+#[derive(Serialize)]
+pub struct Created {
+    pub folder: String,
+}
+
+/// A folder name vCenter accepts: 1–80 characters, no control characters, no `/ \ %`
+/// (vCenter escapes those in inventory paths, which reads badly).
+fn folder_name_ok(s: &str) -> bool {
+    name_ok(s) && !s.contains(['/', '\\', '%'])
+}
+
+async fn create_folder(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+    Json(b): Json<NewFolder>,
+) -> Result<(StatusCode, Json<Created>), ApiError> {
+    if !folder_name_ok(&b.name) {
+        return Err(bad(
+            "the name must be 1 to 80 characters, without / \\ or %",
+        ));
+    }
+    let what = format!("CreateFolder in {}", b.parent);
+    let folder = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.create_folder(&s, &b.parent, b.name.trim()).await,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(Created { folder })))
+}
+
+async fn rename_folder(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, folder)): Path<(String, String)>,
+    Json(b): Json<Rename>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    if !folder_name_ok(&b.name) {
+        return Err(bad(
+            "the name must be 1 to 80 characters, without / \\ or %",
+        ));
+    }
+    let what = format!("Rename_Task {folder}");
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.rename_folder(&s, &folder, b.name.trim()).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn delete_folder(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, folder)): Path<(String, String)>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    let what = format!("Destroy_Task {folder}");
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::DELETE, what)),
+        async |c, s| c.delete_folder(&s, &folder).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+#[derive(Deserialize)]
+pub struct Move {
+    pub vms: Vec<String>,
+}
+
+/// VMs moved in one request.
+const MAX_MOVE: usize = 100;
+
+async fn move_into_folder(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, folder)): Path<(String, String)>,
+    Json(b): Json<Move>,
+) -> Result<(StatusCode, Json<Started>), ApiError> {
+    if b.vms.is_empty() || b.vms.len() > MAX_MOVE {
+        return Err(bad("move 1 to 100 VMs at a time"));
+    }
+    let what = format!("MoveIntoFolder_Task {folder} vms={}", b.vms.join(","));
+    let task = with(
+        &st,
+        sid,
+        sel,
+        &vc,
+        Some((Method::POST, what)),
+        async |c, s| c.move_into_folder(&s, &folder, &b.vms).await,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(Started { task })))
+}
+
+async fn recent_tasks(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path(vc): Path<String>,
+) -> Result<Json<Vec<RecentTask>>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.recent_tasks(&s).await
+    })
+    .await
+    .map(Json)
+}
+
+async fn events(
+    State(st): State<AppState>,
+    sid: Sid,
+    sel: Sel,
+    Path((vc, ty, entity)): Path<(String, String, String)>,
+) -> Result<Json<Vec<EventInfo>>, ApiError> {
+    with(&st, sid, sel, &vc, None, async |c, s| {
+        c.events(&s, &ty, &entity).await
+    })
+    .await
+    .map(Json)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -431,5 +613,8 @@ mod tests {
         assert!(!super::name_ok("   "));
         assert!(!super::name_ok("a\nb"));
         assert!(!super::name_ok(&"x".repeat(81)));
+        assert!(super::folder_name_ok("Production"));
+        assert!(!super::folder_name_ok("a/b"));
+        assert!(!super::folder_name_ok("50%"));
     }
 }

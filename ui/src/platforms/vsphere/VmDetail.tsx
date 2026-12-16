@@ -27,7 +27,7 @@ import {
   useVsInvalidate,
 } from "./api";
 import { useVmActions } from "./vmActions";
-import { ExtendDiskDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
+import { EventsPanel, ExtendDiskDialog, MoveToFolderDialog, RenameDialog, SnapshotsPanel } from "./vimActions";
 import {
   AddDiskDialog,
   DeviceDialog,
@@ -40,7 +40,7 @@ import {
   ToolsCard,
 } from "./vmManage";
 
-type Tab = "overview" | "disks" | "nics" | "cdroms" | "snapshots";
+type Tab = "overview" | "disks" | "nics" | "cdroms" | "snapshots" | "events";
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
@@ -60,7 +60,7 @@ export default function VmDetail() {
   const actions = useVmActions(() => navigate("/vsphere/vms"));
   const [tab, setTab] = useState<Tab>("overview");
   const [hw, setHw] = useState<
-    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" }
+    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" }
     | { kind: "extend"; disk: string; label: string; capacity?: number }
     | { kind: "network"; nic: string; current?: string }
     | { kind: "device"; op: DeviceOp }
@@ -120,6 +120,7 @@ export default function VmDetail() {
                   ...actions.menu(ref, invalidate),
                   "-",
                   { label: tr("Rename"), icon: "pencil", onSelect: () => setHw({ kind: "rename" }) },
+                  { label: tr("Move to folder"), icon: "folder-up", onSelect: () => setHw({ kind: "move" }) },
                   {
                     label: tr("Upgrade compatibility"),
                     icon: "arrow-up",
@@ -154,6 +155,7 @@ export default function VmDetail() {
                 label: tr("CD/DVD drives ({n})", { n: cdroms.length }),
               },
               { id: "snapshots", label: tr("Snapshots") },
+              { id: "events", label: tr("Events") },
             ]}
           />
           {tab === "overview" && (
@@ -252,6 +254,7 @@ export default function VmDetail() {
             </section>
           )}
           {tab === "snapshots" && ref && <SnapshotsPanel vm={ref} />}
+          {tab === "events" && ref && <EventsPanel vm={ref} />}
           {tab === "disks" && (
             <List
               empty={tr("No disks.")}
@@ -411,6 +414,7 @@ export default function VmDetail() {
         <IsoDialog vm={ref} onClose={() => setHw(null)} />
       )}
       {ref && hw?.kind === "rename" && <RenameDialog vm={ref} onClose={() => setHw(null)} />}
+      {ref && hw?.kind === "move" && <MoveToFolderDialog vm={ref} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "extend" && <ExtendDiskDialog vm={ref} disk={hw.disk} label={hw.label} capacity={hw.capacity} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "upgrade" && (
         <HardwareUpgradeDialog

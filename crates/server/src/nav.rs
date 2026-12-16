@@ -148,6 +148,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
         item("Compute", "vs-vms", "Virtual machines", "/vsphere/vms", "monitor"),
         item("Compute", "vs-templates", "Templates", "/vsphere/templates", "disc-3"),
         item("Compute", "vs-customization", "Customization specs", "/vsphere/customization-specs", "settings"),
+        item("Compute", "vs-folders", "VM folders", "/vsphere/folders", "folder"),
         item("Compute", "vs-tags", "Tags", "/vsphere/tags", "tags"),
         item("Compute", "vs-snapshot-report", "Snapshot report", "/vsphere/snapshots", "camera"),
         item("Storage", "vs-datastores", "Datastores", "/vsphere/datastores", "hard-drive"),
@@ -160,6 +161,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Inventory", "vs-hosts", "ESXi hosts", "/vsphere/hosts", "server"),
             item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
             item("Inventory", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
+            item("Inventory", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
         ]].concat(),
         Platform::Vcf => [vsphere(), vec![
             item("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
@@ -168,6 +170,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Inventory", "vs-hosts", "vCenter hosts", "/vsphere/hosts", "server-cog"),
             item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
             item("Inventory", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
+            item("Inventory", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
             item("Network", "vcf-network-pools", "Network pools", "/vcf/network-pools", "network"),
             item("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),
             item("Management", "vcf-vcenters", "vCenter Servers", "/vcf/vcenters", "server-cog"),

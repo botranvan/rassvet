@@ -29,10 +29,18 @@ impl Element {
         self.name.rsplit(':').next().unwrap_or(&self.name)
     }
 
+    /// The attribute `name`; failing that, one of that local name with a prefix
+    /// (`type` finds `xsi:type` when there is no plain `type`, as on managed object
+    /// references, which carry both).
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
-            .find(|(k, _)| k == name || k.rsplit(':').next() == Some(name))
+            .find(|(k, _)| k == name)
+            .or_else(|| {
+                self.attrs
+                    .iter()
+                    .find(|(k, _)| k.rsplit(':').next() == Some(name))
+            })
             .map(|(_, v)| v.as_str())
     }
 
@@ -319,5 +327,13 @@ mod tests {
         assert!(parse("<a><b></a>").is_none());
         assert!(parse(&"<a>".repeat(300)).is_none());
         assert_eq!(unescape("&#65;&#x42;&bogus;"), "AB&bogus;");
+    }
+
+    #[test]
+    fn plain_attribute_first() {
+        let e = parse(r#"<ManagedObjectReference xsi:type="ManagedObjectReference" type="VirtualMachine">vm-1</ManagedObjectReference>"#).unwrap();
+        assert_eq!(e.attr("type"), Some("VirtualMachine"));
+        let d = parse(r#"<d xsi:type="VirtualDisk"/>"#).unwrap();
+        assert_eq!(d.attr("type"), Some("VirtualDisk"));
     }
 }

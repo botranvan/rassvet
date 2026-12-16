@@ -11,6 +11,11 @@
 //! `AlarmManager.AcknowledgeAlarm`), host maintenance mode (`HostSystem.runtime.inMaintenanceMode`,
 //! `EnterMaintenanceMode_Task`, `ExitMaintenanceMode_Task`) and a snapshot summary of many VMs
 //! (`RetrievePropertiesEx` / `ContinueRetrievePropertiesEx` over several objects).
+//!
+//! And: VM folders (`Folder.parent` / `childEntity`, `CreateFolder`, `Rename_Task`,
+//! `Destroy_Task` of empty folders, `MoveIntoFolder_Task`), recent tasks
+//! (`TaskManager.recentTask`, `Task.info`) and the events of an entity
+//! (`EventManager.QueryEvents`).
 
 use reqwest::StatusCode;
 use serde::Serialize;
@@ -79,6 +84,62 @@ pub struct VmSnapshotSummary {
     pub oldest: String,
     pub newest: String,
 }
+
+/// A VM folder with its parent and what it holds.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct FolderInfo {
+    pub folder: String,
+    pub name: String,
+    /// Parent folder id; None for the datacenter's root VM folder (its parent is the datacenter).
+    pub parent: Option<String>,
+    pub vms: usize,
+    pub folders: usize,
+    /// Other children (vApps).
+    pub other: usize,
+}
+
+/// A recent vCenter task (`TaskInfo`).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RecentTask {
+    pub task: String,
+    /// The method (`PowerOnVM_Task`) or, failing that, the description id.
+    pub name: String,
+    pub description_id: String,
+    pub entity_type: Option<String>,
+    pub entity: Option<String>,
+    pub entity_name: Option<String>,
+    pub state: String,
+    pub progress: Option<u8>,
+    pub error: Option<String>,
+    pub user: Option<String>,
+    pub queue_time: Option<String>,
+    pub start_time: Option<String>,
+    pub complete_time: Option<String>,
+}
+
+/// One vCenter event of an entity.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct EventInfo {
+    pub key: i64,
+    /// The event class (`VmPoweredOnEvent`).
+    pub kind: String,
+    pub time: String,
+    pub user: Option<String>,
+    pub message: String,
+}
+
+/// Events read per query (the newest).
+pub const MAX_EVENTS: usize = 200;
+
+/// Entity types events can be read for.
+pub const EVENT_ENTITY_TYPES: &[&str] = &[
+    "VirtualMachine",
+    "HostSystem",
+    "ClusterComputeResource",
+    "Datastore",
+    "ResourcePool",
+    "Folder",
+];
 
 /// Entity types an alarm can be acknowledged on.
 pub const ALARM_ENTITY_TYPES: &[&str] = &[
@@ -468,6 +529,171 @@ impl Vsphere {
         Ok(out)
     }
 
+    /// VM folders (`ids`, from the REST folder list) with parent and child counts.
+    pub async fn folders(&self, s: &Session, ids: &[(String, String)]) -> Result<Vec<FolderInfo>> {
+        let objs: Vec<(String, String)> = ids
+            .iter()
+            .filter(|(id, _)| moref_ok(id))
+            .map(|(id, _)| ("Folder".to_owned(), id.clone()))
+            .collect();
+        if objs.is_empty() {
+            return Ok(vec![]);
+        }
+        let got = self
+            .properties_many(s, &objs, &[("Folder", &["parent", "childEntity"])])
+            .await?;
+        Ok(ids
+            .iter()
+            .map(|(id, name)| {
+                let o = got.iter().find(|o| &o.id == id);
+                let parent = o
+                    .and_then(|o| o.get("parent"))
+                    .filter(|p| p.attr("type") == Some("Folder"))
+                    .map(Element::text);
+                let kids: Vec<&Element> = o
+                    .and_then(|o| o.get("childEntity"))
+                    .map(|c| c.elements().collect())
+                    .unwrap_or_default();
+                let count = |t: &str| kids.iter().filter(|k| k.attr("type") == Some(t)).count();
+                let (vms, folders) = (count("VirtualMachine"), count("Folder"));
+                FolderInfo {
+                    folder: id.clone(),
+                    name: name.clone(),
+                    parent,
+                    vms,
+                    folders,
+                    other: kids.len() - vms - folders,
+                }
+            })
+            .collect())
+    }
+
+    /// `Folder.CreateFolder`: a new folder in `parent`; the new folder's id.
+    pub async fn create_folder(&self, s: &Session, parent: &str, name: &str) -> Result<String> {
+        check("folder", parent)?;
+        let body = format!(
+            r#"<urn:CreateFolder><urn:_this type="Folder">{}</urn:_this><urn:name>{}</urn:name></urn:CreateFolder>"#,
+            escape(parent),
+            escape(name)
+        );
+        let root = self.vim_call(s, &body).await?;
+        root.find("returnval")
+            .map(Element::text)
+            .filter(|t| moref_ok(t))
+            .ok_or_else(|| Error::InvalidResponse("CreateFolder answered no folder".into()))
+    }
+
+    pub async fn rename_folder(&self, s: &Session, folder: &str, name: &str) -> Result<String> {
+        check("folder", folder)?;
+        self.task_call(
+            s,
+            "Rename_Task",
+            "Folder",
+            folder,
+            &format!("<urn:newName>{}</urn:newName>", escape(name)),
+        )
+        .await
+    }
+
+    /// Deletes an empty folder. `Destroy_Task` on a folder would also delete the VMs in it,
+    /// so a folder that holds anything is refused.
+    pub async fn delete_folder(&self, s: &Session, folder: &str) -> Result<String> {
+        check("folder", folder)?;
+        let children = self.property(s, "Folder", folder, "childEntity").await?;
+        if children.is_some_and(|c| c.elements().next().is_some()) {
+            return Err(Error::Api {
+                status: StatusCode::CONFLICT,
+                message: "the folder isn't empty: move or delete what it holds first".into(),
+            });
+        }
+        self.task_call(s, "Destroy_Task", "Folder", folder, "")
+            .await
+    }
+
+    /// `Folder.MoveIntoFolder_Task`: moves VMs into `folder`.
+    pub async fn move_into_folder(
+        &self,
+        s: &Session,
+        folder: &str,
+        vms: &[String],
+    ) -> Result<String> {
+        check("folder", folder)?;
+        if vms.is_empty() {
+            return Err(bad("no VM to move"));
+        }
+        let mut list = String::new();
+        for vm in vms {
+            check("VM", vm)?;
+            list.push_str(&format!(
+                r#"<urn:list type="VirtualMachine">{}</urn:list>"#,
+                escape(vm)
+            ));
+        }
+        self.task_call(s, "MoveIntoFolder_Task", "Folder", folder, &list)
+            .await
+    }
+
+    /// The vCenter's recent tasks (`TaskManager.recentTask`: the last ones of every user,
+    /// running or ended in the last minutes), newest first.
+    pub async fn recent_tasks(&self, s: &Session) -> Result<Vec<RecentTask>> {
+        let v = self.vim(s)?;
+        let tm = v
+            .task_manager
+            .clone()
+            .unwrap_or_else(|| "TaskManager".into());
+        let Some(val) = self.property(s, "TaskManager", &tm, "recentTask").await? else {
+            return Ok(vec![]);
+        };
+        let objs: Vec<(String, String)> = val
+            .elements()
+            .map(Element::text)
+            .filter(|t| moref_ok(t))
+            .map(|t| ("Task".to_owned(), t))
+            .collect();
+        if objs.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut out: Vec<RecentTask> = self
+            .properties_many(s, &objs, &[("Task", &["info"])])
+            .await?
+            .iter()
+            .filter_map(|o| Some(recent_task(&o.id, o.get("info")?)))
+            .collect();
+        out.sort_by(|a, b| b.queue_time.cmp(&a.queue_time));
+        Ok(out)
+    }
+
+    /// The newest events of an entity (at most [`MAX_EVENTS`]), newest first.
+    pub async fn events(
+        &self,
+        s: &Session,
+        entity_type: &str,
+        entity: &str,
+    ) -> Result<Vec<EventInfo>> {
+        check("entity", entity)?;
+        if !EVENT_ENTITY_TYPES.contains(&entity_type) {
+            return Err(bad("invalid entity type"));
+        }
+        let v = self.vim(s)?;
+        let em = v
+            .event_manager
+            .clone()
+            .unwrap_or_else(|| "EventManager".into());
+        let body = format!(
+            r#"<urn:QueryEvents><urn:_this type="EventManager">{}</urn:_this><urn:filter><urn:entity><urn:entity type="{entity_type}">{}</urn:entity><urn:recursion>self</urn:recursion></urn:entity><urn:maxCount>{MAX_EVENTS}</urn:maxCount></urn:filter></urn:QueryEvents>"#,
+            escape(&em),
+            escape(entity)
+        );
+        let root = self.vim_call(s, &body).await?;
+        let Some(resp) = root.find("QueryEventsResponse") else {
+            return Ok(vec![]);
+        };
+        let mut out: Vec<EventInfo> = resp.all("returnval").map(event).collect();
+        out.sort_by(|a, b| b.time.cmp(&a.time).then(b.key.cmp(&a.key)));
+        out.truncate(MAX_EVENTS);
+        Ok(out)
+    }
+
     /// A `*_Task` method on `ty` `id` with `args` (already escaped XML); the task id.
     async fn task_call(
         &self,
@@ -683,6 +909,53 @@ fn alarm_state(a: &Element) -> AlarmState {
     }
 }
 
+fn recent_task(id: &str, info: &Element) -> RecentTask {
+    let description_id = info.child_text("descriptionId").unwrap_or_default();
+    let entity = info.child("entity");
+    RecentTask {
+        task: id.to_owned(),
+        name: info
+            .child_text("name")
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| description_id.clone()),
+        description_id,
+        entity_type: entity.and_then(|e| e.attr("type")).map(str::to_owned),
+        entity: entity.map(Element::text),
+        entity_name: info.child_text("entityName"),
+        state: info.child_text("state").unwrap_or_default(),
+        progress: info
+            .child_text("progress")
+            .and_then(|p| p.trim().parse().ok()),
+        error: info.child("error").map(|e| {
+            e.child_text("localizedMessage")
+                .filter(|m| !m.is_empty())
+                .unwrap_or_else(|| {
+                    e.child("fault")
+                        .and_then(|f| f.attr("type"))
+                        .unwrap_or("the task failed")
+                        .to_owned()
+                })
+        }),
+        user: info.child("reason").and_then(|r| r.child_text("userName")),
+        queue_time: info.child_text("queueTime"),
+        start_time: info.child_text("startTime"),
+        complete_time: info.child_text("completeTime"),
+    }
+}
+
+fn event(e: &Element) -> EventInfo {
+    EventInfo {
+        key: e
+            .child_text("key")
+            .and_then(|k| k.trim().parse().ok())
+            .unwrap_or(0),
+        kind: e.attr("type").unwrap_or("Event").to_owned(),
+        time: e.child_text("createdTime").unwrap_or_default(),
+        user: e.child_text("userName").filter(|u| !u.is_empty()),
+        message: e.child_text("fullFormattedMessage").unwrap_or_default(),
+    }
+}
+
 fn snapshot(e: &Element) -> Snapshot {
     Snapshot {
         snapshot: e.child_text("snapshot").unwrap_or_default(),
@@ -737,5 +1010,20 @@ mod tests {
             a[0].acknowledged_by.as_deref(),
             Some("VSPHERE.LOCAL\\admin")
         );
+    }
+
+    #[test]
+    fn reads_tasks_and_events() {
+        let info = xml::parse(r#"<val xsi:type="TaskInfo"><key>task-9</key><task type="Task">task-9</task><name>PowerOnVM_Task</name><descriptionId>VirtualMachine.powerOn</descriptionId><entity type="VirtualMachine">vm-42</entity><entityName>web-01</entityName><state>error</state><error><fault xsi:type="InvalidPowerState"/><localizedMessage>The attempted operation cannot be performed in the current state (Powered on).</localizedMessage></error><reason xsi:type="TaskReasonUser"><userName>VSPHERE.LOCAL\admin</userName></reason><queueTime>2026-12-16T08:00:00Z</queueTime></val>"#).unwrap();
+        let t = recent_task("task-9", &info);
+        assert_eq!(t.name, "PowerOnVM_Task");
+        assert_eq!(t.entity_type.as_deref(), Some("VirtualMachine"));
+        assert_eq!(t.user.as_deref(), Some("VSPHERE.LOCAL\\admin"));
+        assert!(t.error.unwrap().starts_with("The attempted"));
+        let r = xml::parse(r#"<QueryEventsResponse xmlns="urn:vim25"><returnval xsi:type="VmPoweredOnEvent"><key>311</key><chainId>310</chainId><createdTime>2026-12-16T08:01:00Z</createdTime><userName>VSPHERE.LOCAL\admin</userName><fullFormattedMessage>web-01 on host-5 is powered on</fullFormattedMessage></returnval></QueryEventsResponse>"#).unwrap();
+        let e: Vec<EventInfo> = r.all("returnval").map(event).collect();
+        assert_eq!(e[0].kind, "VmPoweredOnEvent");
+        assert_eq!(e[0].key, 311);
+        assert_eq!(e[0].message, "web-01 on host-5 is powered on");
     }
 }

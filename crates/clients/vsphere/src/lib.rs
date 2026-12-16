@@ -73,6 +73,10 @@ pub struct VimSession {
     pub root_folder: Option<String>,
     #[serde(default)]
     pub alarm_manager: Option<String>,
+    #[serde(default)]
+    pub task_manager: Option<String>,
+    #[serde(default)]
+    pub event_manager: Option<String>,
 }
 
 /// Header carrying the vCenter REST session.
@@ -157,6 +161,8 @@ impl Vsphere {
                                     version: sc.about.api_version.clone(),
                                     root_folder: sc.root_folder.clone(),
                                     alarm_manager: sc.alarm_manager.clone(),
+                                    task_manager: sc.task_manager.clone(),
+                                    event_manager: sc.event_manager.clone(),
                                 }))
                             }
                             Err(e) => {
