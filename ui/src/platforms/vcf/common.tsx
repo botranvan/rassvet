@@ -93,7 +93,7 @@ export function VcfAction<R = unknown>({
       size={size}
       title={title}
       description={description}
-      onSubmit={() => m.mutate()}
+      onSubmit={() => canSubmit && !m.isPending && m.mutate()}
       footer={
         <>
           <Button type="button" onClick={onClose}>

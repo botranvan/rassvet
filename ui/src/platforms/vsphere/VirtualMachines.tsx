@@ -162,10 +162,32 @@ export default function VirtualMachines() {
               tr("Running virtual machines are powered off first. Their disks are deleted with them."),
             ),
             icon: "trash",
+            form: TypeDelete,
           },
         ]}
       />
       {actions.dialogs}
     </>
+  );
+}
+
+/** Typed confirmation of a bulk delete: reports a value once "delete" is typed. */
+function TypeDelete({ onChange }: { onChange: (value: unknown) => void }) {
+  const [typed, setTyped] = useState("");
+  const word = tr("delete");
+  return (
+    <Field label={tr("Type {word} to confirm", { word })}>
+      {(id) => (
+        <Input
+          id={id}
+          value={typed}
+          autoComplete="off"
+          onChange={(e) => {
+            setTyped(e.target.value);
+            onChange(e.target.value.trim().toLowerCase() === word ? true : undefined);
+          }}
+        />
+      )}
+    </Field>
   );
 }

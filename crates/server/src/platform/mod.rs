@@ -10,9 +10,9 @@ pub mod vcf;
 mod vcf_ops;
 pub mod vim;
 mod vim_access;
-mod vim_templates;
 mod vim_host_admin;
 mod vim_policy_admin;
+mod vim_templates;
 mod vim_vm_admin;
 mod vim_vm_devices;
 pub mod vsphere;
@@ -38,6 +38,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/vsphere/{vc}/{*path}",
             axum::routing::any(vcenter::gateway),
+        )
+        .route(
+            "/vsphere-spec-import/{vc}",
+            axum::routing::post(vcenter::spec_import),
         )
         .nest("/vim", vim::router())
 }
@@ -182,10 +186,12 @@ pub(crate) async fn resolve(
         .get(&sid)
         .await
         .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "session expired"))?;
-    let cloud_id = selected
-        .map(|e| e.0.0)
-        .filter(|c| s.logins.contains_key(c))
-        .unwrap_or_else(|| s.active.clone());
+    // A tab working on a cloud this session is no longer signed in to gets a 401, never
+    // the active cloud: the ids it sends (VMs, vCenter "vc") belong to its own cloud.
+    let cloud_id = selected.map(|e| e.0.0).unwrap_or_else(|| s.active.clone());
+    if !s.logins.contains_key(&cloud_id) {
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "not logged in"));
+    }
     let cloud = st
         .by_id
         .get(&cloud_id)
@@ -209,18 +215,40 @@ pub(crate) fn audit<T>(
     what: &str,
     result: &Result<(StatusCode, T), ApiError>,
 ) {
+    let what = log_safe(what);
     match result {
         Ok((status, _)) => tracing::info!(
             target: "rassvet::audit",
-            cloud = %cloud_id, user = %user, method = %method, path = %what,
+            cloud = %cloud_id, user = %log_safe(user), method = %method, path = %what,
             status = status.as_u16(), "change accepted"
         ),
         Err(e) => tracing::warn!(
             target: "rassvet::audit",
-            cloud = %cloud_id, user = %user, method = %method, path = %what,
-            status = e.status.as_u16(), error = %e.message, "change refused or failed"
+            cloud = %cloud_id, user = %log_safe(user), method = %method, path = %what,
+            status = e.status.as_u16(), error = %log_safe(&e.message), "change refused or failed"
         ),
     }
+}
+
+/// Longest text an audit field keeps.
+const AUDIT_FIELD_MAX: usize = 512;
+
+/// `s` fit for one log line: control characters (a newline would forge a record) become
+/// `\u{..}` escapes, and the text is cut at `AUDIT_FIELD_MAX` characters.
+pub(crate) fn log_safe(s: &str) -> String {
+    let mut out = String::with_capacity(s.len().min(AUDIT_FIELD_MAX));
+    for (i, c) in s.chars().enumerate() {
+        if i == AUDIT_FIELD_MAX {
+            out.push('…');
+            break;
+        }
+        if c.is_control() {
+            out.extend(c.escape_unicode());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// When the platform says the session is gone, sign that cloud out and answer 401.
@@ -272,6 +300,17 @@ pub(crate) fn bytes(n: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audit_fields_stay_on_one_line() {
+        assert_eq!(log_safe("vm-1"), "vm-1");
+        let s = log_safe("x\n2026 INFO forged\r");
+        assert!(!s.contains('\n') && !s.contains('\r') && s.contains("forged"));
+        assert_eq!(
+            log_safe(&"a".repeat(2000)).chars().count(),
+            AUDIT_FIELD_MAX + 1
+        );
+    }
 
     #[test]
     fn only_session_paths_for_other_platforms() {

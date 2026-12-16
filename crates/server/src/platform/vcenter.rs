@@ -85,14 +85,10 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::patch("vcenter/vm/{id}/hardware/memory"),
     Rule::patch("vcenter/vm/{id}/hardware/boot"),
     Rule::put("vcenter/vm/{id}/hardware/boot/device"),
-    // Customization specs: create (from an imported file: import only reads, it answers a
-    // create spec), delete, apply to a powered-off VM. Duplicate and rename go through vim25
-    // (`/api/platform/vim/<vc>/customization-specs/...`) so passwords stay in vCenter; a
-    // spec read here has its passwords hidden (`hide_secrets`).
-    Rule::post("vcenter/guest/customization-specs"),
-    Rule::post("vcenter/guest/customization-specs")
-        .with_actions(&["import"])
-        .reads_only(),
+    // Customization specs: delete, apply to a powered-off VM. Import goes through
+    // `spec_import` (the imported spec holds passwords, so it never comes to the browser);
+    // duplicate and rename go through vim25 (`/api/platform/vim/<vc>/customization-specs/...`)
+    // so passwords stay in vCenter; a spec read here has its passwords hidden (`hide_secrets`).
     Rule::delete("vcenter/guest/customization-specs/{name}"),
     Rule::put("vcenter/vm/{id}/guest/customization"),
     // Tags and categories: rename, describe (and a category's cardinality / types).
@@ -304,7 +300,7 @@ pub async fn gateway(
         .send(&session, method, &target, body)
         .await
         .map(|(status, mut value)| {
-            if verb == Method::GET && path.starts_with("vcenter/guest/customization-specs/") {
+            if verb == Method::GET {
                 hide_secrets(&mut value);
             }
             (
@@ -324,6 +320,104 @@ pub async fn gateway(
     signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await
 }
 
+/// Body of `POST /api/platform/vsphere-spec-import/{vc}`: an exported customization spec
+/// file, and the name to create it under (none: only read the file).
+#[derive(serde::Deserialize)]
+pub struct SpecImport {
+    item: String,
+    name: Option<String>,
+}
+
+/// Largest spec file accepted (the page refuses more than 256 KB too).
+const MAX_SPEC_FILE: usize = 256 * 1024;
+
+/// A customization spec name vCenter accepts: 1 to 80 characters, no control characters.
+fn spec_name_ok(n: &str) -> bool {
+    let n = n.trim();
+    !n.is_empty() && n.chars().count() <= 80 && !n.chars().any(char::is_control)
+}
+
+/// `POST /api/platform/vsphere-spec-import/{vc}`: vCenter reads an exported customization
+/// spec (`?action=import`). Without a name it answers that spec with its passwords hidden, for
+/// the page to show; with one it creates the spec under that name, in the same call, so the
+/// passwords of the file never come back to the browser.
+pub async fn spec_import(
+    State(st): State<AppState>,
+    sid_ext: Option<axum::Extension<SessionId>>,
+    selected: Option<axum::Extension<SelectedCloud>>,
+    Path(vc): Path<String>,
+    Json(req): Json<SpecImport>,
+) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
+    if req.item.trim().is_empty() || req.item.len() > MAX_SPEC_FILE {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "the file must hold a customization spec of at most 256 KB",
+        ));
+    }
+    if let Some(n) = &req.name
+        && !spec_name_ok(n)
+    {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "the name must have 1 to 80 characters",
+        ));
+    }
+    let (sid, cloud_id, cloud, login) = resolve(&st, sid_ext, selected).await?;
+    let (client, session) = target(&cloud, &login, &vc)?;
+    let call = |path: &'static str, body: serde_json::Value| {
+        let (client, session) = (client.clone(), session.clone());
+        async move {
+            client
+                .send(&session, reqwest::Method::POST, path, Some(body))
+                .await
+                .map(|(status, value)| {
+                    (
+                        StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::OK),
+                        value,
+                    )
+                })
+                .map_err(|e| match e {
+                    rassvet_vsphere_client::Error::Unauthorized(m) => {
+                        ApiError::new(StatusCode::UNAUTHORIZED, m)
+                    }
+                    other => api_error(other.status(), other.to_string()),
+                })
+        }
+    };
+    let imported = call(
+        "/api/vcenter/guest/customization-specs?action=import",
+        serde_json::json!({ "item": req.item }),
+    )
+    .await;
+    let result = match (imported, req.name) {
+        (Err(e), _) => Err(e),
+        (Ok((status, mut spec)), None) => {
+            hide_secrets(&mut spec);
+            Ok((status, Json(spec)))
+        }
+        (Ok((_, mut spec)), Some(name)) => {
+            let name = name.trim().to_owned();
+            if let Some(m) = spec.as_object_mut() {
+                m.insert("name".into(), serde_json::Value::String(name.clone()));
+            }
+            let created = call("/api/vcenter/guest/customization-specs", spec)
+                .await
+                .map(|(status, _)| (status, Json(serde_json::json!({ "name": name }))));
+            let shown =
+                format!("vCenter {vc} /api/vcenter/guest/customization-specs (import {name:?})");
+            audit(
+                &cloud_id,
+                login.user_name(),
+                &Method::POST,
+                &shown,
+                &created,
+            );
+            created
+        }
+    };
+    signed_out_on_401(&st, &sid, &cloud_id, &cloud, result).await
+}
+
 /// Replaces every value under a key that names a password, key or secret with a marker
 /// (customization specs hold Windows administrator and domain passwords, and a product key).
 fn hide_secrets(v: &mut serde_json::Value) {
@@ -331,7 +425,10 @@ fn hide_secrets(v: &mut serde_json::Value) {
         serde_json::Value::Object(m) => {
             for (k, x) in m.iter_mut() {
                 let k = k.to_ascii_lowercase();
-                if (k.contains("password") || k.contains("secret") || k == "product_key")
+                if (k.contains("password")
+                    || k.contains("secret")
+                    || k == "product_key"
+                    || k == "private_key")
                     && !x.is_null()
                 {
                     *x = serde_json::Value::String("(hidden)".into());
@@ -352,6 +449,14 @@ mod tests {
     fn ok(m: Method, p: &str) -> bool {
         let (path, q) = p.split_once('?').map_or((p, None), |(a, b)| (a, Some(b)));
         super::rules::check(super::RULES, &m, path, q, p).is_ok()
+    }
+
+    #[test]
+    fn spec_names() {
+        assert!(super::spec_name_ok("Linux web (DHCP)"));
+        assert!(!super::spec_name_ok("  "));
+        assert!(!super::spec_name_ok(&"a".repeat(81)));
+        assert!(!super::spec_name_ok("a\nb"));
     }
 
     #[test]
@@ -403,10 +508,12 @@ mod tests {
             Method::DELETE,
             "vcenter/guest/customization-specs/Linux web (DHCP)"
         ));
-        assert!(ok(
+        // Import and create go through `spec_import`, never the gateway (passwords).
+        assert!(!ok(
             Method::POST,
             "vcenter/guest/customization-specs?action=import"
         ));
+        assert!(!ok(Method::POST, "vcenter/guest/customization-specs"));
         assert!(!ok(
             Method::POST,
             "vcenter/guest/customization-specs/lin?action=export"

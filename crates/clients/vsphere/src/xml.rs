@@ -174,6 +174,14 @@ impl Parser<'_> {
         if end == 0 {
             return None;
         }
+        // Element and attribute names are written back as they are (`write`): only XML
+        // name characters may be in them.
+        let ok = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ':');
+        if !r[..end].chars().all(ok)
+            || r[..end].starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '.')
+        {
+            return None;
+        }
         let n = r[..end].to_owned();
         self.i += end;
         Some(n)
@@ -298,6 +306,13 @@ fn unescape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_odd_names() {
+        assert!(parse(r#"<a"b>x</a"b>"#).is_none());
+        assert!(parse(r#"<a x&y="1">x</a>"#).is_none());
+        assert!(parse(r#"<ns:a-b_c.d>x</ns:a-b_c.d>"#).is_some());
+    }
 
     #[test]
     fn parses_and_writes_back() {

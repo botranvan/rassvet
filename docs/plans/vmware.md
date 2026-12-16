@@ -881,3 +881,36 @@ connect / disconnect; `BackingType` values) and `vcenter/ovf/library-item` (crea
 - All changes audited. Tested against the mock vCenter. To check on a real one:
   `CreateSecondaryVMEx_Task` without a spec (vCenter picks the secondary's host and datastores),
   where `CreateScreenshot_Task` writes the file, and the vGPU profiles' names on the host.
+
+## Security audit of the VMware phases (after Phase 28)
+
+Reviewed the server (gateways, sessions, CSRF, audit, TLS, limits), the vSphere and VCF client
+crates (SOAP building, XML parser, cookies, datastore paths, size limits) and the VMware pages
+(XSS, secrets in the browser, confirmations). Nothing Critical or High. Fixed:
+
+- **Cross-cloud**: a request for a cloud the session is no longer signed in to answered with the
+  session's active cloud (`platform::resolve`); it is now refused (401). Two clouds can share ids
+  (every `vcenter` cloud's vCenter is `vc`), so a stale tab could have acted on the wrong one.
+- **Audit log injection**: audit fields (path, user, error) have control characters escaped and are
+  cut at 512 characters, so a newline in a request can't forge an audit record.
+- **Customization spec import**: the imported spec (passwords, product key) came back to the
+  browser and was cached under the file's text. Import is now one server call,
+  `POST /api/platform/vsphere-spec-import/{vc}` (no name: preview with secrets hidden; with a name:
+  import and create); the gateway no longer allows `customization-specs?action=import` or create.
+- **Secrets in vCenter answers**: every GET through the vCenter gateway goes through
+  `hide_secrets` (not only customization specs), and `private_key` is hidden too (vCenter and VCF).
+- **Console screenshot**: only a `.png` directly in the VM's own folder on its datastore is read,
+  and it is deleted only after it proved to be a PNG (a wrong answer could otherwise have made
+  Rassvet delete another file or folder); the download gives up after 60 s.
+- **Debug output**: `Session`, `VimSession` and VCF `Tokens` print their secrets as "(hidden)".
+- **XML**: element and attribute names may only hold XML name characters (they are written back).
+- **Pages**: Power on, Shut down / Restart guest OS and Suspend ask for confirmation; deleting a
+  VM needs its name typed (bulk: "delete"); the remote console only follows `vmrc://` links; the
+  screenshot request carries the tab's cloud; sign-in mutations aren't kept in the query cache;
+  VCF dialogs re-check `canSubmit` on Enter.
+
+Known and accepted: Rassvet has no roles of its own (each user acts with their own vCenter /
+SDDC Manager privileges); content library import from a URL blocks only literal local addresses
+(vCenter fetches the URL, with the user's privileges); the CSP allows frames from any http(s)
+origin for the OpenStack noVNC console; compiled-in extensions are trusted code; no per-session
+limit on concurrent datastore transfers.

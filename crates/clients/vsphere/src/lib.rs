@@ -62,7 +62,7 @@ pub struct About {
 }
 
 /// A signed-in vSphere session. Holds a secret (`id`): keep it on the server.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Session {
     pub product: Product,
     /// vCenter: the `vmware-api-session-id`; ESXi: the `vmware_soap_session` cookie value.
@@ -79,7 +79,7 @@ pub struct Session {
 }
 
 /// A vim25 SOAP session of a vCenter (`SessionManager.Login`), for the calls in [`vim`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct VimSession {
     /// The `vmware_soap_session` cookie value.
     pub cookie: String,
@@ -112,6 +112,27 @@ pub struct VimSession {
     pub custom_fields_manager: Option<String>,
     #[serde(default)]
     pub storage_resource_manager: Option<String>,
+}
+
+// Written by hand so a debug print never shows the session secrets.
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("product", &self.product)
+            .field("id", &"(hidden)")
+            .field("user", &self.user)
+            .field("vim", &self.vim)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for VimSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VimSession")
+            .field("cookie", &"(hidden)")
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Header carrying the vCenter REST session.

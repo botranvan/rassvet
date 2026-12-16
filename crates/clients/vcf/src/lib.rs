@@ -71,12 +71,23 @@ async fn check(resp: reqwest::Response) -> Result<reqwest::Response> {
 }
 
 /// Tokens of a signed-in SDDC Manager user. Holds secrets: keep it on the server.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Tokens {
     pub access_token: String,
     pub refresh_token: String,
     /// When the access token expires (from its JWT `exp`, else one hour after issue).
     pub access_expires_at: DateTime<Utc>,
+}
+
+// Written by hand so a debug print never shows the tokens.
+impl std::fmt::Debug for Tokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tokens")
+            .field("access_token", &"(hidden)")
+            .field("refresh_token", &"(hidden)")
+            .field("access_expires_at", &self.access_expires_at)
+            .finish()
+    }
 }
 
 impl Tokens {

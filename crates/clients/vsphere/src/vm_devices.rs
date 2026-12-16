@@ -91,6 +91,28 @@ pub(crate) fn split_ds_path(p: &str) -> Option<(&str, &str)> {
     (!ds.is_empty() && !path.is_empty()).then_some((ds, path))
 }
 
+/// Longest wait for a console screenshot to download.
+const SCREENSHOT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A screenshot path vCenter may answer for a VM whose configuration file is `vmx`
+/// (`[ds] folder/vm.vmx`): a `.png` file directly in that folder, on that datastore.
+pub(crate) fn screenshot_path_ok(vmx: &str, ds: &str, file: &str) -> bool {
+    let Some((vmx_ds, vmx_file)) = split_ds_path(vmx) else {
+        return false;
+    };
+    let Some((folder, _)) = vmx_file.rsplit_once('/') else {
+        return false;
+    };
+    let Some((file_folder, name)) = file.rsplit_once('/') else {
+        return false;
+    };
+    ds == vmx_ds
+        && file_folder == folder
+        && !name.is_empty()
+        && name.to_ascii_lowercase().ends_with(".png")
+        && crate::vim::datastore_path_ok(file)
+}
+
 impl Vsphere {
     pub async fn vm_devices(&self, s: &Session, vm: &str) -> Result<VmDevices> {
         check("VM", vm)?;
@@ -272,7 +294,15 @@ impl Vsphere {
             .ok_or_else(|| {
                 Error::InvalidResponse("CreateScreenshot_Task answered no file".into())
             })?;
+        // Only a PNG in the VM's own folder is read and deleted: a wrong answer must never
+        // make Rassvet delete another file or folder of the datastore.
+        let vmx = self
+            .property(s, "VirtualMachine", vm, "config.files.vmPathName")
+            .await?
+            .map(|v| v.text())
+            .unwrap_or_default();
         let (ds_name, file) = split_ds_path(&path)
+            .filter(|(ds, file)| screenshot_path_ok(&vmx, ds, file))
             .ok_or_else(|| Error::InvalidResponse(format!("unexpected screenshot path {path}")))?;
         let datastores = self
             .property(s, "VirtualMachine", vm, "datastore")
@@ -293,14 +323,15 @@ impl Vsphere {
         let ds = found.ok_or_else(|| {
             Error::InvalidResponse(format!("screenshot datastore {ds_name} is not the VM's"))
         })?;
-        let resp = self.download_datastore_file(s, &ds, file).await?;
-        let png = crate::error::read_bytes(resp, MAX_SCREENSHOT).await;
-        // The file is not needed any more, whether or not reading it worked.
-        let _ = self.delete_datastore_file(s, &ds, file).await;
-        let png = png?;
+        let resp = self
+            .download_datastore_file_within(s, &ds, file, SCREENSHOT_TIMEOUT)
+            .await?;
+        let png = crate::error::read_bytes(resp, MAX_SCREENSHOT).await?;
         if !png.starts_with(b"\x89PNG\r\n\x1a\n") {
             return Err(Error::InvalidResponse("the screenshot is not a PNG".into()));
         }
+        // Read and checked: the file is not needed any more.
+        let _ = self.delete_datastore_file(s, &ds, file).await;
         Ok(png)
     }
 }
@@ -309,6 +340,18 @@ impl Vsphere {
 mod tests {
     use super::*;
     use crate::xml;
+
+    #[test]
+    fn screenshot_paths() {
+        let vmx = "[ds1] web-01/web-01.vmx";
+        assert!(screenshot_path_ok(vmx, "ds1", "web-01/web-01-1.png"));
+        assert!(!screenshot_path_ok(vmx, "ds1", "web-01"));
+        assert!(!screenshot_path_ok(vmx, "ds1", "web-01/web-01-flat.vmdk"));
+        assert!(!screenshot_path_ok(vmx, "ds2", "web-01/web-01-1.png"));
+        assert!(!screenshot_path_ok(vmx, "ds1", "db-01/x.png"));
+        assert!(!screenshot_path_ok(vmx, "ds1", "web-01/../x.png"));
+        assert!(!screenshot_path_ok("", "ds1", "web-01/x.png"));
+    }
 
     #[test]
     fn reads_devices_and_paths() {

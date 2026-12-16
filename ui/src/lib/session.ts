@@ -144,6 +144,8 @@ function useSessionMutation<V>(fn: (v: V) => Promise<SessionInfo | void>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
+    // Sign-in variables hold a password: don't keep them in the mutation cache.
+    gcTime: 0,
     onSuccess: (data) => {
       // This tab follows the cloud the answer is about (before anything refetches).
       setCurrentCloud(data ? data.cloud.id : null);

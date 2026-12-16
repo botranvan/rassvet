@@ -20,7 +20,13 @@ export interface VmRef {
   memory_size_MiB?: number;
 }
 
-type Dialog = { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister" | "make-template"; vm: VmRef } | null;
+/** Power actions that only confirm (power off and reset also warn about lost data). */
+type PowerAction = "start" | "shutdown" | "reboot" | "suspend";
+
+type Dialog =
+  | { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister" | "make-template"; vm: VmRef }
+  | { kind: "power"; vm: VmRef; action: PowerAction; refresh: () => void }
+  | null;
 
 const enc = encodeURIComponent;
 
@@ -31,25 +37,15 @@ const enc = encodeURIComponent;
 export function useVmActions(onDeleted?: () => void) {
   const toast = useToast();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function quick(vm: VmRef, label: string, run: () => Promise<unknown>) {
-    setBusy(true);
-    try {
-      await run();
-      toast(tr("{action}: {name}", { action: label, name: vm.name }));
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "error");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const busy = false;
   const power = (vm: VmRef, action: string) => vs.post(vm.vc, `vcenter/vm/${enc(vm.vm)}/power?action=${action}`);
   const guest = (vm: VmRef, action: string) => vs.post(vm.vc, `vcenter/vm/${enc(vm.vm)}/guest/power?action=${action}`);
 
   async function console(vm: VmRef) {
     try {
       const t = await vs.post<{ ticket: string }>(vm.vc, `vcenter/vm/${enc(vm.vm)}/console/tickets`, { type: "VMRC" });
+      // Only a VMware Remote Console link: never navigate to whatever else an answer holds.
+      if (!/^vmrc:\/\//i.test(t.ticket)) throw new Error(tr("vCenter answered an unexpected console link"));
       window.location.href = t.ticket;
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
@@ -58,12 +54,12 @@ export function useVmActions(onDeleted?: () => void) {
 
   const menu = (vm: VmRef, refresh: () => void): MenuEntry[] => {
     const on = vm.power_state === "POWERED_ON";
-    const run = (label: string, f: () => Promise<unknown>) => () => quick(vm, label, f).then(refresh);
+    const ask = (action: PowerAction) => () => setDialog({ kind: "power", vm, action, refresh });
     return [
-      vm.power_state !== "POWERED_ON" && { label: tr("Power on"), icon: "play", onSelect: run(tr("Powering on"), () => power(vm, "start")) },
-      on && { label: tr("Shut down guest OS"), icon: "power", onSelect: run(tr("Shutting down"), () => guest(vm, "shutdown")) },
-      on && { label: tr("Restart guest OS"), icon: "rotate-ccw", onSelect: run(tr("Restarting"), () => guest(vm, "reboot")) },
-      on && { label: tr("Suspend"), icon: "pause", onSelect: run(tr("Suspending"), () => power(vm, "suspend")) },
+      vm.power_state !== "POWERED_ON" && { label: tr("Power on"), icon: "play", onSelect: ask("start") },
+      on && { label: tr("Shut down guest OS"), icon: "power", onSelect: ask("shutdown") },
+      on && { label: tr("Restart guest OS"), icon: "rotate-ccw", onSelect: ask("reboot") },
+      on && { label: tr("Suspend"), icon: "pause", onSelect: ask("suspend") },
       on && "-",
       on && { label: tr("Power off"), icon: "ban", danger: true, onSelect: () => setDialog({ kind: "stop", vm }) },
       on && { label: tr("Reset"), icon: "refresh", danger: true, onSelect: () => setDialog({ kind: "reset", vm }) },
@@ -122,6 +118,7 @@ export function useVmActions(onDeleted?: () => void) {
           </p>
         </PlatformAction>
       )}
+      {dialog.kind === "power" && <PowerDialog vm={dialog.vm} action={dialog.action} onDone={dialog.refresh} onClose={close} run={() => (dialog.action === "shutdown" || dialog.action === "reboot" ? guest : power)(dialog.vm, dialog.action)} />}
       {(dialog.kind === "stop" || dialog.kind === "reset") && (
         <PlatformAction
           scope="vsphere"
@@ -136,29 +133,68 @@ export function useVmActions(onDeleted?: () => void) {
         </PlatformAction>
       )}
       {dialog.kind === "delete" && (
-        <PlatformAction
-          scope="vsphere"
-          danger
+        <DeleteVmDialog
+          vm={dialog.vm}
           onClose={close}
-          title={tr("Delete {name}?", { name: dialog.vm.name })}
-          submitLabel={tr("Delete virtual machine")}
-          done={tr("{name} deleted", { name: dialog.vm.name })}
           onDone={() => onDeleted?.()}
           run={async () => {
             if (dialog.vm.power_state !== "POWERED_OFF") await power(dialog.vm, "stop");
             return vs.del(dialog.vm.vc, `vcenter/vm/${enc(dialog.vm.vm)}`);
           }}
-        >
-          <p className="text-sm">
-            {dialog.vm.power_state !== "POWERED_OFF"
-              ? tr("The virtual machine is powered off first. Its disks are deleted with it.")
-              : tr("Its disks are deleted with it.")}
-          </p>
-        </PlatformAction>
+        />
       )}
     </>
   );
   return { menu, dialogs, busy, console };
+}
+
+const POWER_TEXT: Record<PowerAction, { title: string; submit: string; done: string; body: string }> = {
+  start: { title: "Power on {name}?", submit: "Power on", done: "{name} powering on", body: "The virtual machine starts and its guest OS boots." },
+  shutdown: { title: "Shut down the guest OS of {name}?", submit: "Shut down", done: "{name} shutting down", body: "VMware Tools asks the guest OS to shut down cleanly; running applications stop." },
+  reboot: { title: "Restart the guest OS of {name}?", submit: "Restart", done: "{name} restarting", body: "VMware Tools asks the guest OS to restart; it is unavailable until it boots again." },
+  suspend: { title: "Suspend {name}?", submit: "Suspend", done: "{name} suspending", body: "The virtual machine's memory is saved to its datastore and it stops running until powered on again." },
+};
+
+/** Confirms a power or guest power action of a VM. */
+function PowerDialog({ vm, action, run, onDone, onClose }: { vm: VmRef; action: PowerAction; run: () => Promise<unknown>; onDone: () => void; onClose: () => void }) {
+  const t = POWER_TEXT[action];
+  return (
+    <PlatformAction
+      scope="vsphere"
+      danger={action !== "start"}
+      onClose={onClose}
+      title={tr(t.title, { name: vm.name })}
+      submitLabel={tr(t.submit)}
+      done={tr(t.done, { name: vm.name })}
+      onDone={onDone}
+      run={run}
+    >
+      <p className="text-sm">{tr(t.body)}</p>
+    </PlatformAction>
+  );
+}
+
+/** Deletes a VM and its disks once its name is typed. */
+function DeleteVmDialog({ vm, run, onDone, onClose }: { vm: VmRef; run: () => Promise<unknown>; onDone: () => void; onClose: () => void }) {
+  const [typed, setTyped] = useState("");
+  return (
+    <PlatformAction
+      scope="vsphere"
+      danger
+      onClose={onClose}
+      title={tr("Delete {name}?", { name: vm.name })}
+      submitLabel={tr("Delete virtual machine")}
+      canSubmit={typed === vm.name}
+      done={tr("{name} deleted", { name: vm.name })}
+      onDone={onDone}
+      run={run}
+    >
+      <p className="text-sm">
+        {vm.power_state !== "POWERED_OFF" ? tr("The virtual machine is powered off first. Its disks are deleted with it.") : tr("Its disks are deleted with it.")}
+      </p>
+      <Field label={tr("Type {name} to confirm", { name: vm.name })}>{(fid) => <Input id={fid} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />}</Field>
+    </PlatformAction>
+  );
 }
 
 function ResizeDialog({ vm, onClose }: { vm: VmRef; onClose: () => void }) {

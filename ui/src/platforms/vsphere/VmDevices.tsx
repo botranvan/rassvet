@@ -4,6 +4,7 @@
  * (vim25 through `/api/platform/vim/<vc>/vms/<vm>/...`), a console screenshot and capturing the VM
  * as an OVF package in a content library (`vcenter/ovf/library-item`).
  */
+import { cloudHeaders } from "@/lib/api";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type Column, DataTable } from "@/components/DataTable";
@@ -252,7 +253,7 @@ export function ScreenshotDialog({ vc, vm, name, onClose }: { vc: string; vm: st
   useEffect(() => {
     let gone = false;
     setError(null);
-    fetch(`/api/platform/vim/${enc(vc)}/vms/${enc(vm)}/screenshot`, { headers: { "x-rassvet-csrf": "1" } })
+    fetch(`/api/platform/vim/${enc(vc)}/vms/${enc(vm)}/screenshot`, { headers: { ...cloudHeaders(), "x-rassvet-csrf": "1" } })
       .then(async (r) => {
         if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? r.statusText);
         return r.blob();

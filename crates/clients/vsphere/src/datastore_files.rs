@@ -60,12 +60,24 @@ impl Vsphere {
         datastore: &str,
         path: &str,
     ) -> Result<reqwest::Response> {
+        self.download_datastore_file_within(s, datastore, path, TRANSFER_TIMEOUT)
+            .await
+    }
+
+    /// `download_datastore_file` that gives up after `timeout`.
+    pub(crate) async fn download_datastore_file_within(
+        &self,
+        s: &Session,
+        datastore: &str,
+        path: &str,
+        timeout: std::time::Duration,
+    ) -> Result<reqwest::Response> {
         let (url, cookie) = self.file_url(s, datastore, path).await?;
         let resp = self
             .http
             .get(url)
             .header(reqwest::header::COOKIE, format!("{SOAP_COOKIE}={cookie}"))
-            .timeout(TRANSFER_TIMEOUT)
+            .timeout(timeout)
             .send()
             .await?;
         crate::error::check(resp).await

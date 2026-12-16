@@ -434,7 +434,9 @@ pub(crate) fn hide_secrets(v: &mut serde_json::Value) {
                 if (l.contains("password")
                     || l.contains("secret")
                     || l.contains("passphrase")
-                    || l == "apikey")
+                    || l == "apikey"
+                    || l == "privatekey"
+                    || l == "private_key")
                     && !x.is_null()
                 {
                     *x = serde_json::Value::String("(hidden)".into());

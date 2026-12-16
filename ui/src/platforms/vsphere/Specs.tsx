@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Input } from "@/components/ui";
+import { api } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
@@ -133,6 +134,9 @@ export function CopyRenameSpec({ spec, copy, onClose }: { spec: At<Customization
 /** Max size of an imported spec file (vCenter's exports are a few KB). */
 const MAX_IMPORT = 256 * 1024;
 
+/** Reads (no name) or creates (with a name) a spec from an exported file, on the server. */
+const specImport = (vc: string) => `/platform/vsphere-spec-import/${encodeURIComponent(vc)}`;
+
 export function ImportSpec({ onClose }: { onClose: () => void }) {
   const vcs = useVcenters();
   const connected = (vcs.data ?? []).filter((v) => v.connected);
@@ -142,12 +146,16 @@ export function ImportSpec({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState("");
   const [fileError, setFileError] = useState("");
   const [name, setName] = useState("");
-  // vCenter reads the file and answers the spec it would create; the name can change before creating.
+  const [fileNo, setFileNo] = useState(0);
+  // vCenter reads the file and answers the spec it would create (passwords hidden by the
+  // server); creating sends the file again, so its passwords never come back to the browser.
+  // The file itself is never part of a query key or kept in the query cache.
   const parsed = useQuery({
-    queryKey: ["vsphere", vc, "spec-import", text],
-    queryFn: () => vs.post<Json>(vc, "vcenter/guest/customization-specs?action=import", { item: text }),
+    queryKey: ["vsphere", vc, "spec-import", fileNo],
+    queryFn: () => api.post<Json>(specImport(vc), { item: text }),
     enabled: !!vc && text.length > 0,
     retry: false,
+    gcTime: 0,
   });
   const n = (name || str(parsed.data?.name)).trim();
   return (
@@ -159,7 +167,7 @@ export function ImportSpec({ onClose }: { onClose: () => void }) {
       submitLabel={tr("Create spec")}
       done={tr("{name} created", { name: n })}
       canSubmit={!!parsed.data && specNameOk(n)}
-      run={() => vs.post(vc, "vcenter/guest/customization-specs", { ...parsed.data, name: n })}
+      run={() => api.post(specImport(vc), { item: text, name: n })}
     >
       <div className="space-y-4">
         {connected.length > 1 && (
@@ -181,6 +189,7 @@ export function ImportSpec({ onClose }: { onClose: () => void }) {
                 if (f.size > MAX_IMPORT) return setFileError(tr("The file is larger than 256 KB."));
                 setFile(f.name);
                 setText(await f.text());
+                setFileNo((x) => x + 1);
               }}
             />
           )}
