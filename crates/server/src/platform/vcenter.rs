@@ -91,6 +91,12 @@ pub(crate) const RULES: &[Rule] = &[
     // so passwords stay in vCenter; a spec read here has its passwords hidden (`hide_secrets`).
     Rule::delete("vcenter/guest/customization-specs/{name}"),
     Rule::put("vcenter/vm/{id}/guest/customization"),
+    // Key providers: health, create a native one, delete. Exporting (backup) goes through
+    // `/api/platform/vim/<vc>/key-providers/<p>/backup`, which downloads the file itself.
+    Rule::get("vcenter/crypto-manager/kms/providers"),
+    Rule::get("vcenter/crypto-manager/kms/providers/{name}"),
+    Rule::post("vcenter/crypto-manager/kms/providers"),
+    Rule::delete("vcenter/crypto-manager/kms/providers/{name}"),
     // Tags and categories: rename, describe (and a category's cardinality / types).
     Rule::patch("cis/tagging/tag/{id}"),
     Rule::patch("cis/tagging/category/{id}"),
@@ -524,6 +530,20 @@ mod tests {
             "vcenter/guest/customization-specs/lin?action=delete"
         ));
         assert!(ok(Method::PUT, "vcenter/vm/vm-1/guest/customization"));
+        // Key providers: export only through the backup route.
+        assert!(ok(Method::POST, "vcenter/crypto-manager/kms/providers"));
+        assert!(ok(
+            Method::DELETE,
+            "vcenter/crypto-manager/kms/providers/Native KP"
+        ));
+        assert!(!ok(
+            Method::POST,
+            "vcenter/crypto-manager/kms/providers?action=export"
+        ));
+        assert!(!ok(
+            Method::POST,
+            "vcenter/crypto-manager/kms/providers?action=import"
+        ));
         assert!(ok(
             Method::POST,
             "content/subscribed-library/abc?action=sync"

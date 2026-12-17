@@ -169,7 +169,7 @@ export default function VmDetail() {
                 id: "cdroms",
                 label: tr("CD/DVD drives ({n})", { n: cdroms.length }),
               },
-              { id: "devices", label: tr("Other devices") },
+              { id: "devices", label: tr("Security and devices") },
               { id: "snapshots", label: tr("Snapshots") },
               { id: "scheduled", label: tr("Scheduled tasks") },
               { id: "events", label: tr("Events") },

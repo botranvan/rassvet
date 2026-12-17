@@ -4,6 +4,7 @@
  * (vim25 through `/api/platform/vim/<vc>/vms/<vm>/...`), a console screenshot and capturing the VM
  * as an OVF package in a content library (`vcenter/ovf/library-item`).
  */
+import { SecurityPanel } from "./VmSecurity";
 import { cloudHeaders } from "@/lib/api";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -73,6 +74,7 @@ export function DevicesPanel({ vc, vm, name, powered }: { vc: string; vm: string
   ];
   return (
     <div className="space-y-6">
+      <SecurityPanel vc={vc} vm={vm} name={name} powered={powered} />
       <Card
         title={tr("Fault Tolerance")}
         actions={

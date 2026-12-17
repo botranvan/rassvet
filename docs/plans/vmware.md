@@ -944,3 +944,37 @@ the gateway rules and the `vcf_ops` calls):
 - Tested against the mock SDDC Manager answering as 5.2.1, 9.0.0 (old precheck path 404) and
   4.5.2 (flagged). To check on a real 9.x: the check set names and resource types the query
   answers, and the `validationResult` layout of a failed run.
+
+## Phase 30: key providers, VM encryption, vTPM
+
+Checked against the vSphere Automation API reference (`vcenter/crypto-manager/kms/providers`:
+list `[{provider, type, health}]`, create `{provider, constraints {tpm_required}}`, get, delete,
+`?action=export` `{provider, password}` → `{type, location {url, download_token {token}}}`) and
+govmomi (`vapi/crypto` — the export download is a GET with `Authorization: Bearer <token>`;
+`crypto/manager_kmip.go`; `vim25/types` for `ListKmipServers` / `KmipClusterInfo`, `MarkDefault`,
+`GenerateKey` / `CryptoKeyResult`, `CryptoSpecEncrypt` / `CryptoSpecDecrypt`,
+`VirtualDeviceConfigSpec.profile` / `.backing.crypto`, `VirtualMachineConfigSpec` order
+`deviceChange … vmProfile … crypto`, `VirtualTPM`). Client `crypto.rs`, routes `vim_crypto.rs`.
+
+- **vCenter → Key providers** (`KeyProviders.tsx`): every provider (`ListKmipServers`: standard
+  KMIP with its servers, native, Trust Authority), the default, health (REST), whether a native
+  provider was backed up and whether it needs hosts with a TPM.
+  - Add a native key provider (optionally TPM hosts only).
+  - Back up a native provider: the server asks vCenter to export it with a password (8 to 256
+    characters, typed twice), follows the download location only if it is on the same vCenter
+    (scheme, host and port; it carries a token), reads at most 1 MiB and hands the `.p12` to the
+    browser. The password is never logged; the gateway refuses `?action=export` and `import`.
+  - Make a provider the default (`MarkDefault`); delete a native one (name typed).
+  - Not done: registering standard KMIP servers and their certificate trust (done in the vSphere
+    Client), restoring (importing) a native provider backup, Trust Authority clusters.
+- **VM → Security and devices** (`VmSecurity.tsx`, the former "Other devices" tab):
+  - Encryption state (VM files, which disks, key provider). Encrypt (VM powered off, no
+    snapshots) with a key of the default or a chosen provider: "VM files only", or "VM files and
+    disks" with an encryption storage policy (the VM home and every disk get it; vCenter's
+    "VM Encryption Policy" is picked when present). Decrypt: the VM and every encrypted disk are
+    decrypted and go back to the datastore's default policy (refused while the VM has a vTPM).
+  - vTPM: add (EFI firmware, VM off; a VM not encrypted has its files encrypted in the same
+    change with a key of the default provider), remove (its secrets are lost).
+- All changes audited. Tested against the mock vCenter. To check on a real one: the
+  `managementType` and `hasBackup` values of native providers, the export download URL, and that
+  vCenter accepts the encrypt and decrypt specs with the disks echoed back as read.

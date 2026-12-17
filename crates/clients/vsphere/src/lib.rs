@@ -11,6 +11,7 @@
 //! what the Automation REST API lacks: snapshots, rename, disk extend ([`vim`]).
 
 pub mod alarm_defs;
+pub mod crypto;
 pub mod custom_fields;
 pub mod customization;
 pub mod datastore_files;
@@ -112,6 +113,8 @@ pub struct VimSession {
     pub custom_fields_manager: Option<String>,
     #[serde(default)]
     pub storage_resource_manager: Option<String>,
+    #[serde(default)]
+    pub crypto_manager: Option<String>,
 }
 
 // Written by hand so a debug print never shows the session secrets.
@@ -229,6 +232,7 @@ impl Vsphere {
                                     view_manager: sc.view_manager.clone(),
                                     custom_fields_manager: sc.custom_fields_manager.clone(),
                                     storage_resource_manager: sc.storage_resource_manager.clone(),
+                                    crypto_manager: sc.crypto_manager.clone(),
                                 }))
                             }
                             Err(e) => {

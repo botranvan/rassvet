@@ -35,6 +35,7 @@ pub fn router() -> Router<AppState> {
         .merge(super::vim_host_admin::router())
         .merge(super::vim_policy_admin::router())
         .merge(super::vim_vm_devices::router())
+        .merge(super::vim_crypto::router())
         .route("/{vc}/templates", get(templates))
         .route(
             "/{vc}/templates/{vm}",

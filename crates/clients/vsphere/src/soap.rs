@@ -131,6 +131,7 @@ pub(crate) struct ServiceContent {
     pub view_manager: Option<String>,
     pub custom_fields_manager: Option<String>,
     pub storage_resource_manager: Option<String>,
+    pub crypto_manager: Option<String>,
 }
 
 pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Result<ServiceContent> {
@@ -170,6 +171,7 @@ pub(crate) async fn service_content(http: &reqwest::Client, base: &str) -> Resul
         view_manager: text_of(&xml, "viewManager"),
         custom_fields_manager: text_of(&xml, "customFieldsManager"),
         storage_resource_manager: text_of(&xml, "storageResourceManager"),
+        crypto_manager: text_of(&xml, "cryptoManager"),
     })
 }
 
