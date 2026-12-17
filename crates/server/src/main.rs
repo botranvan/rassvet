@@ -26,7 +26,7 @@ use axum::{
     middleware,
     routing::get,
 };
-use clap::Parser;
+use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "rassvet", version = api::VERSION, about = "Next-gen OpenStack dashboard")]
@@ -34,11 +34,61 @@ struct Cli {
     /// Path to the TOML configuration file.
     #[arg(short, long, env = "RASSVET_CONFIG", default_value = "rassvet.toml")]
     config: PathBuf,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Write the commented example configuration of this version, then exit.
+    GenerateConfig {
+        /// Where to write it; `-` writes to standard output.
+        #[arg(short, long, default_value = "rassvet.example.toml")]
+        output: PathBuf,
+        /// Replace the file if it exists.
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+/// The example configuration shipped with this version (also checked by the config tests).
+const EXAMPLE_CONFIG: &str = include_str!("../../../rassvet.example.toml");
+
+/// Writes the example configuration to `out` (`-`: standard output), refusing to replace an
+/// existing file unless `force`.
+fn generate_config(out: &std::path::Path, force: bool) -> anyhow::Result<()> {
+    use std::io::Write;
+    if out.as_os_str() == "-" {
+        std::io::stdout().write_all(EXAMPLE_CONFIG.as_bytes())?;
+        return Ok(());
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .create_new(!force)
+        .truncate(true)
+        .open(out)
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => anyhow::anyhow!(
+                "{} exists: pass --force to replace it, or --output to write elsewhere",
+                out.display()
+            ),
+            _ => anyhow::anyhow!("writing {}: {e}", out.display()),
+        })?;
+    f.write_all(EXAMPLE_CONFIG.as_bytes())?;
+    eprintln!(
+        "wrote {}: copy it to rassvet.toml, adjust it, then run: rassvet --config rassvet.toml",
+        out.display()
+    );
+    Ok(())
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    if let Some(Command::GenerateConfig { output, force }) = &cli.command {
+        return generate_config(output, *force);
+    }
     let cfg = config::Config::load(&cli.config)?;
     if let Some(file) = logging::init(&cfg.log)? {
         logging::reopen_on_sighup(file);
@@ -142,4 +192,32 @@ async fn security_headers(
         );
     }
     res
+}
+
+#[cfg(test)]
+mod generate_config_tests {
+    use super::*;
+
+    #[test]
+    fn writes_once_then_needs_force() {
+        let dir = std::env::temp_dir().join(format!("rassvet-gen-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("rassvet.example.toml");
+        let _ = std::fs::remove_file(&out);
+        generate_config(&out, false).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), EXAMPLE_CONFIG);
+        std::fs::write(&out, "changed").unwrap();
+        let err = generate_config(&out, false).unwrap_err().to_string();
+        assert!(err.contains("--force"), "{err}");
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "changed");
+        generate_config(&out, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), EXAMPLE_CONFIG);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn example_is_a_valid_config() {
+        let cfg: config::Config = toml::from_str(EXAMPLE_CONFIG).unwrap();
+        assert!(!cfg.clouds.is_empty());
+    }
 }

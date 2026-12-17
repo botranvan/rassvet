@@ -59,7 +59,15 @@ cargo build --release
 ./target/release/rassvet --config rassvet.toml
 ```
 
-Copy `rassvet.example.toml` to `rassvet.toml` and set your Keystone `auth_url`.
+Copy `rassvet.example.toml` to `rassvet.toml` and set your Keystone `auth_url`. The binary
+writes the example of its own version too, so an installed Rassvet needs no source checkout:
+
+```sh
+rassvet generate-config                      # writes ./rassvet.example.toml (never replaces a file)
+rassvet generate-config -o /etc/rassvet/rassvet.toml
+rassvet generate-config --force              # replace an existing file
+rassvet generate-config -o -                 # print to standard output
+```
 
 Build without an extension: `cargo build --release --no-default-features`.
 
