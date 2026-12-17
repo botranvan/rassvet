@@ -170,6 +170,10 @@ pub struct CloudConfig {
     /// read by each extension (e.g. `[cloud.extensions.monitors]` for its Prometheus).
     #[serde(default)]
     pub extensions: std::collections::BTreeMap<String, toml::Value>,
+    /// vCenter / VCF: roles inside Rassvet (`[cloud.access]`), see `platform::roles`.
+    /// Without it every signed-in user has the admin role.
+    #[serde(default)]
+    pub access: crate::platform::roles::Access,
 }
 
 fn default_domain() -> String {
@@ -279,6 +283,26 @@ impl Config {
                 bail!(
                     "[memcached] needs secret_key or secret_key_file (sessions hold Keystone tokens); \
                      set allow_unencrypted = true to store them in plain text anyway"
+                );
+            }
+        }
+        for c in &cfg.clouds {
+            let a = &c.access;
+            if c.platform == Platform::Openstack
+                && (a.default_role != crate::platform::roles::Role::Admin
+                    || !a.admins.is_empty()
+                    || !a.operators.is_empty()
+                    || !a.viewers.is_empty())
+            {
+                bail!(
+                    "[[cloud]] {:?}: [cloud.access] is for vCenter and VCF clouds; OpenStack clouds use Keystone roles",
+                    c.id
+                );
+            }
+            if let Some(bad) = a.invalid_patterns().first() {
+                bail!(
+                    "[[cloud]] {:?}: [cloud.access] entry {bad:?} must be a user name, \"*@domain\" or \"*\"",
+                    c.id
                 );
             }
         }
@@ -419,6 +443,21 @@ auth_url = "https://sddc-manager.example.com"
         ))
         .unwrap();
         cfg.clouds.into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn parses_access() {
+        use crate::platform::roles::Role;
+        let c = vmware("[cloud.access]\ndefault_role = \"viewer\"\nadmins = [\"*@corp.test\"]");
+        assert_eq!(c.access.role_for("a@corp.test"), Role::Admin);
+        assert_eq!(c.access.role_for("a@other.test"), Role::Viewer);
+        assert_eq!(vmware("").access.role_for("a@b"), Role::Admin);
+        assert!(
+            toml::from_str::<Config>(
+                "[[cloud]]\nid = \"v\"\nname = \"V\"\nplatform = \"vcf\"\nurl = \"https://s.test\"\n[cloud.access]\nadmin = [\"x\"]"
+            )
+            .is_err()
+        );
     }
 
     #[test]

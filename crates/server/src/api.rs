@@ -164,6 +164,18 @@ async fn session_layer_inner(
                 }
                 None => {}
             }
+            // vCenter / VCF: roles inside Rassvet (`[cloud.access]`).
+            if login.openstack().is_none() {
+                let role = cloud.cfg.access.role_for(login.user_name());
+                if let Err(msg) = crate::platform::roles::allows(
+                    role,
+                    req.method(),
+                    req.uri().path(),
+                    req.uri().query(),
+                ) {
+                    return ApiError::new(StatusCode::FORBIDDEN, msg).into_response();
+                }
+            }
             req.extensions_mut()
                 .insert(CloudPlatform(cloud.cfg.platform));
         }
@@ -300,6 +312,8 @@ pub struct SessionInfo {
     prefs: BTreeMap<String, serde_json::Value>,
     /// Rassvet's own version, shown in the UI.
     version: &'static str,
+    /// vCenter / VCF: the user's role inside Rassvet on `cloud` (`[cloud.access]`).
+    access_role: Option<crate::platform::roles::Role>,
 }
 
 #[derive(Serialize)]
@@ -374,6 +388,10 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
             clouds,
             prefs: s.prefs.clone(),
             version: VERSION,
+            access_role: st
+                .by_id
+                .get(cloud_id)
+                .map(|c| c.cfg.access.role_for(login.user_name())),
         };
     };
     SessionInfo {
@@ -392,6 +410,7 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
         clouds,
         prefs: s.prefs.clone(),
         version: VERSION,
+        access_role: None,
     }
 }
 
@@ -609,9 +628,16 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
         return match req {
             LoginRequest::Password {
                 username, password, ..
-            } => crate::platform::authenticate(&cloud, &username, &password)
-                .await
-                .map(|l| (cloud.cfg.id.clone(), l)),
+            } => {
+                let l = crate::platform::authenticate(&cloud, &username, &password).await?;
+                if cloud.cfg.access.role_for(l.user_name()) == crate::platform::roles::Role::None {
+                    return Err(ApiError::new(
+                        StatusCode::FORBIDDEN,
+                        format!("{} is not open to this account in Rassvet", cloud.cfg.name),
+                    ));
+                }
+                Ok((cloud.cfg.id.clone(), l))
+            }
             LoginRequest::ApplicationCredential { .. } => Err(ApiError::new(
                 StatusCode::BAD_REQUEST,
                 format!(

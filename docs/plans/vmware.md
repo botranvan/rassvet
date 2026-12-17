@@ -1099,3 +1099,24 @@ servers}`), `appliance/ntp` (array of servers; PUT `{servers}`), `appliance/time
   names or addresses). The gateway allows only these three appliance paths (test
   `appliance_time_and_dns_only`); changes are audited.
 - Tested against the mock vCenter and the mock SDDC Manager answering 9.1.0.
+
+## Phase 34: roles inside Rassvet
+
+Rassvet already passes every call as the signed-in user, so vCenter and SDDC Manager permissions
+always apply. `[cloud.access]` (vCenter and VCF clouds only; rejected on OpenStack clouds, which
+keep Keystone roles) narrows what Rassvet itself lets a user do:
+
+- `admin` (the default without the table): everything. `operator`: reads, plus VM power and guest
+  power, console tickets, CD/DVD connect / disconnect, snapshots (create, revert, delete), VM
+  questions and alarm acknowledgement. `viewer`: reads, including gateway POSTs marked read-only.
+  `none`: sign-in is refused (403) and every platform / extension call too.
+- Lists `admins`, `operators`, `viewers`: user names (case-insensitive, `DOMAIN\user` = `user@domain`),
+  `*@domain` or `*`; the highest listed role wins, `default_role` applies to everyone else.
+  Malformed patterns stop Rassvet at start-up.
+- Enforced in the session layer before routing (`platform::roles::allows`), on the decoded path,
+  reusing the gateway rule tables for reads. Extension changes (`/ext/`) are admin only.
+- `/session` returns `access_role`; the user menu shows it and pages show a notice for viewer and
+  operator. Refused calls answer 403 with the role and what it lacks.
+- Tests: `platform::roles` (matching, viewer / operator allowlists, encoded paths) and
+  `config::parses_access`; checked live against the mock vCenter with a viewer and an operator.
+

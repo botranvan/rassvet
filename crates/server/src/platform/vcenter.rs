@@ -488,12 +488,20 @@ mod tests {
 
     #[test]
     fn appliance_time_and_dns_only() {
-        for p in ["appliance/networking/dns/servers", "appliance/ntp", "appliance/timesync"] {
+        for p in [
+            "appliance/networking/dns/servers",
+            "appliance/ntp",
+            "appliance/timesync",
+        ] {
             assert!(ok(Method::GET, p), "{p}");
             assert!(ok(Method::PUT, p), "{p}");
             assert!(!ok(Method::DELETE, p), "{p}");
         }
-        for p in ["appliance/access/ssh", "appliance/networking/interfaces", "appliance/shutdown"] {
+        for p in [
+            "appliance/access/ssh",
+            "appliance/networking/interfaces",
+            "appliance/shutdown",
+        ] {
             assert!(!ok(Method::PUT, p), "{p}");
         }
     }

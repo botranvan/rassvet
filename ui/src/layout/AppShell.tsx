@@ -180,6 +180,13 @@ export default function AppShell({ session }: { session: SessionInfo }) {
         {openstack && <CommandPalette session={session} open={palette} onClose={() => setPalette(false)} />}
         <main className="flex-1 overflow-y-auto">
           <div className={cn("mx-auto px-4 py-8 lg:px-8", rail ? "lg:max-w-none" : "max-w-7xl")}>
+            {(session.access_role === "viewer" || session.access_role === "operator") && (
+              <p className="mb-4 rounded-md border border-line bg-surface px-3 py-2 text-xs text-muted" role="status">
+                {session.access_role === "viewer"
+                  ? tr("Your Rassvet role on this cloud is viewer: you can look at everything, changes are refused.")
+                  : tr("Your Rassvet role on this cloud is operator: VM power, console, CD/DVD, snapshots, VM questions and alarm acknowledgement are allowed; other changes are refused.")}
+              </p>
+            )}
             <Outlet />
           </div>
         </main>
@@ -556,7 +563,12 @@ function UserMenu({ session }: { session: SessionInfo }) {
                 {tr("Roles:")}{" "}{session.roles.map((r) => r.name).join(", ") || tr("none")}
               </p>
             ) : (
-              <p className="text-xs text-muted">{platformInfo(session.platform).label}</p>
+              <>
+                <p className="text-xs text-muted">{platformInfo(session.platform).label}</p>
+                {session.access_role && (
+                  <p className="text-xs text-muted">{trx("Rassvet role: {role}", { role: session.access_role })}</p>
+                )}
+              </>
             )}
           </div>
           <div className="my-1 border-t border-line" />

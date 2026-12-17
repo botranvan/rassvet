@@ -4,6 +4,7 @@
 
 pub mod capabilities;
 pub mod ext;
+pub mod roles;
 pub mod rules;
 pub mod vcenter;
 pub mod vcf;
