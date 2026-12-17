@@ -477,11 +477,20 @@ export function SystemSettings() {
   const dns = useQuery({ queryKey: ["vcf", "system/dns-configuration"], queryFn: () => vcf.get<{ dnsServers?: { ipAddress: string; isPrimary?: boolean }[] }>("system/dns-configuration") });
   const ntp = useQuery({ queryKey: ["vcf", "system/ntp-configuration"], queryFn: () => vcf.get<{ ntpServers?: { ipAddress: string }[] }>("system/ntp-configuration") });
   const depot = useQuery({ queryKey: ["vcf", "system/settings/depot"], queryFn: () => vcf.get<Depot>("system/settings/depot") });
+  const sddc = useQuery({ queryKey: ["vcf", "sddc-managers"], queryFn: () => vcf.get<{ elements?: { version?: string }[] }>("sddc-managers") });
+  // The DNS / NTP configuration API is deprecated from VCF 9.1 (still served).
+  const [maj, min] = (sddc.data?.elements?.[0]?.version ?? "").split(".").map(Number);
+  const deprecated = maj > 9 || (maj === 9 && min >= 1);
   const [op, setOp] = useState<"dns" | "ntp" | "depot" | "nodepot" | null>(null);
   const primary = dns.data?.dnsServers?.find((s) => s.isPrimary) ?? dns.data?.dnsServers?.[0];
   return (
     <>
       <PageHeader title={tr("Settings")} description={tr("DNS and NTP servers SDDC Manager configures on every component, and the account it downloads bundles with.")} />
+      {deprecated && (
+        <p className="mb-4 text-sm text-warn">
+          {tr("SDDC Manager {v} marks its DNS and NTP settings as deprecated: they still work, but may be removed in a later release. Each vCenter's own settings are on the vCenter appliance page.", { v: sddc.data?.elements?.[0]?.version ?? "" })}
+        </p>
+      )}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card title={tr("DNS servers")} actions={<Button className="h-8 px-2.5" onClick={() => setOp("dns")} disabled={!dns.data}>{tr("Edit")}</Button>}>
           <ErrorNotice error={dns.error} />

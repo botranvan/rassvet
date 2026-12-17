@@ -1078,3 +1078,24 @@ Defaults taken where questions are still open (each can be changed later):
 - HCX (#26, excluded by the user).
 - Tests on real vCenter / ESXi / VCF (#27; needs lab access), and the "to check on a real
   vCenter" notes of each phase.
+
+## Phase 33: VCF 9.1 deprecations, vCenter appliance DNS / NTP
+
+Checked against the SDDC Manager API 9.1 operation index (operations marked Deprecated) and the
+vSphere Automation API (9.1): `appliance/networking/dns/servers` (`{mode: dhcp | is_static,
+servers}`), `appliance/ntp` (array of servers; PUT `{servers}`), `appliance/timesync`
+(`DISABLED | NTP | HOST`).
+
+- Deprecated SDDC Manager calls Rassvet made, and what happened to each:
+  - `upgrades/{id}/prechecks`: allowed by the gateway but never used (prechecks use check sets
+    since Phase 29); the rules are removed.
+  - `system/dns-configuration`, `system/ntp-configuration`: no replacement is named. Kept (still
+    served); the Settings page says they are deprecated when SDDC Manager is 9.1 or later, and
+    points to the new **vCenter appliance** page for each vCenter's own settings.
+  - `edge-clusters`: "use vCenter or NSX"; Phase 35 reads edge clusters from NSX.
+  - `domains/{id}/csrs/downloads` (deprecated): not used.
+- **vCenter appliance** page (vCenter and VCF menus): DNS servers (DHCP or static, 1 to 8 IP
+  addresses), time synchronization (NTP servers, the ESXi host, off) and NTP servers (1 to 8 host
+  names or addresses). The gateway allows only these three appliance paths (test
+  `appliance_time_and_dns_only`); changes are audited.
+- Tested against the mock vCenter and the mock SDDC Manager answering 9.1.0.

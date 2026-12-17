@@ -181,6 +181,15 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::post("vcenter/certificate-management/vcenter/trusted-root-chains"),
     Rule::get("vcenter/certificate-management/vcenter/trusted-root-chains/{id}"),
     Rule::delete("vcenter/certificate-management/vcenter/trusted-root-chains/{id}"),
+    // vCenter appliance DNS servers (`{mode: dhcp | is_static, servers}`), NTP servers and time
+    // synchronization mode (DISABLED | NTP | HOST). With SDDC Manager's DNS / NTP API deprecated
+    // in VCF 9.1, this is how a vCenter's own settings are changed.
+    Rule::get("appliance/networking/dns/servers"),
+    Rule::put("appliance/networking/dns/servers"),
+    Rule::get("appliance/ntp"),
+    Rule::put("appliance/ntp"),
+    Rule::get("appliance/timesync"),
+    Rule::put("appliance/timesync"),
 ];
 
 #[derive(Debug, Serialize)]
@@ -475,6 +484,18 @@ mod tests {
         let s = v.to_string();
         assert!(!s.contains("\"p\"") && !s.contains("\"d\"") && !s.contains("AAAA"));
         assert!(s.contains("corp") && s.contains("auto_logon"));
+    }
+
+    #[test]
+    fn appliance_time_and_dns_only() {
+        for p in ["appliance/networking/dns/servers", "appliance/ntp", "appliance/timesync"] {
+            assert!(ok(Method::GET, p), "{p}");
+            assert!(ok(Method::PUT, p), "{p}");
+            assert!(!ok(Method::DELETE, p), "{p}");
+        }
+        for p in ["appliance/access/ssh", "appliance/networking/interfaces", "appliance/shutdown"] {
+            assert!(!ok(Method::PUT, p), "{p}");
+        }
     }
 
     #[test]

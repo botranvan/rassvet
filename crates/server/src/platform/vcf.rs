@@ -289,12 +289,11 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::get("system/backup-configuration"),
     // Password expiry checks; credential lists go through `vcf_ops`, which removes passwords.
     Rule::get("credentials/expirations/{id}"),
-    // Upgrades and prechecks.
+    // Upgrades (per-upgrade prechecks, deprecated in 9.1, are not used: check sets are).
     Rule::get("system/upgradables"),
     Rule::get("upgradables/domains/{id}"),
     Rule::get("upgrades"),
     Rule::get("upgrades/{id}"),
-    Rule::get("upgrades/{id}/prechecks/{id}"),
     // Upgrade prechecks as check sets (`/v1/system/check-sets`, in VCF 5.2 and 9.x; the older
     // `/v1/system/prechecks` was deprecated in 5.2 and removed in 9.0).
     Rule::get("system/check-sets/{id}"),
@@ -358,7 +357,6 @@ pub(crate) const RULES: &[Rule] = &[
     // Upgrades: plan / schedule, reschedule, prechecks (they only read).
     Rule::post("upgrades"),
     Rule::patch("upgrades/{id}"),
-    Rule::post("upgrades/{id}/prechecks").reads_only(),
     Rule::post("system/check-sets/queries").reads_only(),
     Rule::post("system/check-sets").reads_only(),
     // DNS and NTP (validate first), depot account.
