@@ -1038,3 +1038,43 @@ and `govc device.pci.add` (backing built from `QueryConfigTarget`: `id`, `device
   capable devices, no duplicate DirectPath device. All changes audited.
 - Tested against the mock vCenter (API and UI). To check on a real vCenter: the signed `short`
   ids converted to hex, `QueryConfigTarget` with the VM's host, and the Dynamic DirectPath backing.
+
+## Final version: remaining MVP phases, and later work
+
+User decision (2026-12-17): finish the important features now, without waiting for answers;
+the less important ones are listed here and done after the final version.
+
+Defaults taken where questions are still open (each can be changed later):
+- **NSX sign-in** (Q2): per VCF cloud, `nsx_auth = "user"` (default: the user's own VCF SSO
+  account, as for vCenter) or `"service"` (an NSX account from `rassvet.toml`, its password in a
+  file, kept on the server).
+- **VCF versions**: 5.2 and 9.x (Phase 29).
+- **Look-alike menu pairs**: renamed ("Clusters (SDDC Manager)" / "Clusters (vCenter)").
+
+### Remaining MVP phases (in order)
+- Phase 33: VCF 9.1 deprecations: drop unused rules, vCenter appliance DNS / NTP settings,
+  deprecation notice on the SDDC Manager DNS / NTP page for 9.1 and later.
+- Phase 34: roles inside Rassvet (viewer / operator / admin per cloud, enforced by the server).
+- Phase 35: NSX management (segments, tier-1 and tier-0 gateways, distributed firewall, edge
+  clusters from NSX, which replaces the SDDC Manager edge cluster API deprecated in 9.1).
+- Phase 36: SR-IOV network adapters on VMs (completes Phase 32).
+
+### Later (after the final version)
+- VCF Operations (Aria Operations): metrics, alerts, capacity; as an optional extension.
+- Distributed switch advanced settings: LACP, NetFlow, port mirroring, traffic filtering and
+  marking, network I/O control.
+- vSphere Trust Authority key providers and trusted clusters.
+- Content library: download OVF / OVA items to the user's computer.
+- vSphere Replication and Site Recovery Manager.
+- Host profiles, Auto Deploy, image builder.
+- vSAN: stretched clusters and witness, fault domains, file services, encryption, ESA settings.
+- NSX beyond the MVP: load balancers (NSX ALB / Avi), VPN, NAT rules UI, gateway firewall, IDS/IPS,
+  VPCs and projects (VCF 9), federation.
+- VCF: identity providers (deprecated in 9.1, moved to VCF Operations), ALB clusters (deprecated),
+  version aliases, offline bundle upload, VCF Installer / bring-up, VCF fleet management (9.x).
+- Kubernetes (VKS extension): TKG cluster create and upgrade, VM classes, content libraries for
+  namespaces, Harbor.
+- Group-based Rassvet roles (needs the SSO group membership API) and per-object role scopes.
+- HCX (#26, excluded by the user).
+- Tests on real vCenter / ESXi / VCF (#27; needs lab access), and the "to check on a real
+  vCenter" notes of each phase.
