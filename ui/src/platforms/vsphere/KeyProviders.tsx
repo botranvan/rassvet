@@ -3,7 +3,8 @@
  * `/api/platform/vim/<vc>/key-providers`, health from REST `vcenter/crypto-manager/kms/providers`):
  * list with the default and backup state, add a native key provider, back one up (a password
  * protected PKCS#12 file the server downloads from vCenter), make one the default, delete.
- * Standard (KMIP) providers are listed; registering KMIP servers is done in the vSphere Client.
+ * Standard (KMIP) providers, their servers and trust, and restoring a native provider backup
+ * are in `KmipServers.tsx`.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -14,6 +15,7 @@ import { cloudHeaders } from "@/lib/api";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { useVcenters, useVs, vim, vs } from "./api";
+import { DeleteStandardDialog, RestoreDialog, ServerDialog, StandardDialog } from "./KmipServers";
 
 const enc = encodeURIComponent;
 const KMS = "vcenter/crypto-manager/kms/providers";
@@ -41,7 +43,7 @@ export function KeyProviders() {
   const vc = picked || list[0]?.id || "";
   const providers = useQuery({ queryKey: ["vsphere", vc, "vim:key-providers"], queryFn: () => vim.get<KeyProvider[]>(vc, "key-providers"), enabled: !!vc, retry: false });
   const health = useVs<Health[]>(vc || undefined, KMS, { retry: false });
-  const [op, setOp] = useState<"add" | { backup: KeyProvider } | { dflt: KeyProvider } | { remove: KeyProvider } | null>(null);
+  const [op, setOp] = useState<"add" | "standard" | "restore" | { backup: KeyProvider } | { dflt: KeyProvider } | { remove: KeyProvider } | { servers: KeyProvider } | { addServer: KeyProvider } | null>(null);
   const h = (id: string) => (health.data ?? []).find((x) => x.provider === id)?.health;
   const columns: Column<KeyProvider>[] = [
     {
@@ -89,23 +91,35 @@ export function KeyProviders() {
         tableId="vs-key-providers"
         noun={tr("key providers")}
         rowLabel={(p) => p.id}
-        empty={tr("No key provider: add a native key provider to encrypt VMs and add vTPMs.")}
+        empty={tr("No key provider: add a native or standard key provider to encrypt VMs and add vTPMs.")}
         onRefresh={() => {
           providers.refetch();
           health.refetch();
         }}
         refreshing={providers.isFetching}
         toolbar={
-          <Button variant="primary" disabled={!vc} onClick={() => setOp("add")}>
-            <Icon name="plus" />
-            {tr("Add native key provider")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" disabled={!vc} onClick={() => setOp("add")}>
+              <Icon name="plus" />
+              {tr("Add native key provider")}
+            </Button>
+            <Button disabled={!vc} onClick={() => setOp("standard")}>
+              <Icon name="server" />
+              {tr("Add standard key provider")}
+            </Button>
+            <Button disabled={!vc} onClick={() => setOp("restore")}>
+              <Icon name="upload" />
+              {tr("Restore backup…")}
+            </Button>
+          </div>
         }
         rowActions={(p) => [
           !p.default && { label: tr("Set as default"), icon: "check", onSelect: () => setOp({ dflt: p }) },
           p.kind === "nativeProvider" && { label: tr("Back up…"), icon: "download", onSelect: () => setOp({ backup: p }) },
-          p.kind === "nativeProvider" && "-",
-          p.kind === "nativeProvider" && { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ remove: p }) },
+          p.kind === "vCenter" && { label: tr("Servers and trust…"), icon: "server", onSelect: () => setOp({ servers: p }) },
+          p.kind === "vCenter" && { label: tr("Add KMIP server…"), icon: "plus", onSelect: () => setOp({ addServer: p }) },
+          (p.kind === "nativeProvider" || p.kind === "vCenter") && "-",
+          (p.kind === "nativeProvider" || p.kind === "vCenter") && { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ remove: p }) },
         ]}
       />
       {op === "add" && <AddDialog vc={vc} taken={(providers.data ?? []).map((p) => p.id)} onClose={() => setOp(null)} />}
@@ -122,7 +136,11 @@ export function KeyProviders() {
           <p className="text-sm">{tr("New encryption (VMs, vTPMs) uses it. VMs already encrypted keep their keys.")}</p>
         </PlatformAction>
       )}
-      {op && typeof op === "object" && "remove" in op && <DeleteDialog vc={vc} p={op.remove} onClose={() => setOp(null)} />}
+      {op && typeof op === "object" && "remove" in op && (op.remove.kind === "vCenter" ? <DeleteStandardDialog vc={vc} p={op.remove} onClose={() => setOp(null)} /> : <DeleteDialog vc={vc} p={op.remove} onClose={() => setOp(null)} />)}
+      {op === "standard" && <ServerDialog vc={vc} taken={(providers.data ?? []).map((p) => p.id)} onClose={() => setOp(null)} />}
+      {op === "restore" && <RestoreDialog vc={vc} onClose={() => setOp(null)} />}
+      {op && typeof op === "object" && "servers" in op && <StandardDialog vc={vc} p={op.servers} onClose={() => setOp(null)} />}
+      {op && typeof op === "object" && "addServer" in op && <ServerDialog vc={vc} provider={op.addServer.id} onClose={() => setOp(null)} />}
     </>
   );
 }

@@ -234,7 +234,7 @@ impl Vsphere {
         Ok(file)
     }
 
-    fn crypto_manager(&self, s: &Session) -> Result<String> {
+    pub(crate) fn crypto_manager(&self, s: &Session) -> Result<String> {
         self.vim(s)?
             .crypto_manager
             .clone()

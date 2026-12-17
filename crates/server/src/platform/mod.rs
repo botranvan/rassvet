@@ -11,6 +11,7 @@ mod vcf_ops;
 pub mod vim;
 mod vim_access;
 mod vim_crypto;
+mod vim_kmip;
 mod vim_host_admin;
 mod vim_policy_admin;
 mod vim_templates;

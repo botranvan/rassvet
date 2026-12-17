@@ -1109,7 +1109,7 @@ impl Vsphere {
         }
         Err(Error::Api {
             status: StatusCode::GATEWAY_TIMEOUT,
-            message: "vCenter took too long to list the folder".into(),
+            message: "vCenter took too long to finish the task".into(),
         })
     }
 

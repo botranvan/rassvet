@@ -21,6 +21,7 @@ pub mod error;
 pub mod host;
 pub mod host_network;
 pub mod host_storage;
+pub mod kmip;
 pub mod library;
 pub mod pbm;
 pub mod permissions;

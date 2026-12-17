@@ -965,8 +965,8 @@ govmomi (`vapi/crypto` — the export download is a GET with `Authorization: Bea
     (scheme, host and port; it carries a token), reads at most 1 MiB and hands the `.p12` to the
     browser. The password is never logged; the gateway refuses `?action=export` and `import`.
   - Make a provider the default (`MarkDefault`); delete a native one (name typed).
-  - Not done: registering standard KMIP servers and their certificate trust (done in the vSphere
-    Client), restoring (importing) a native provider backup, Trust Authority clusters.
+  - Standard KMIP servers, their trust and restoring a native backup: Phase 31. Trust
+    Authority clusters are not done.
 - **VM → Security and devices** (`VmSecurity.tsx`, the former "Other devices" tab):
   - Encryption state (VM files, which disks, key provider). Encrypt (VM powered off, no
     snapshots) with a key of the default or a chosen provider: "VM files only", or "VM files and
@@ -978,3 +978,39 @@ govmomi (`vapi/crypto` — the export download is a GET with `Authorization: Bea
 - All changes audited. Tested against the mock vCenter. To check on a real one: the
   `managementType` and `hasBackup` values of native providers, the export download URL, and that
   vCenter accepts the encrypt and decrypt specs with the disks echoed back as read.
+
+## Phase 31: standard key providers (KMIP), trust, native backup restore
+
+Sources: govmomi `vim25/types` (`RegisterKmipServer` / `KmipServerSpec` / `KmipServerInfo` field
+order, `UpdateKmipServer`, `RemoveKmipServer`, `UnregisterKmsCluster`,
+`RetrieveKmipServersStatus_Task` → `ArrayOfCryptoManagerKmipClusterStatus`,
+`RetrieveKmipServerCert` → `CryptoManagerKmipServerCertInfo`, `UploadKmipServerCert`,
+`RetrieveClientCert`, `GenerateSelfSignedClientCert`, `UpdateSelfSignedClientCert`,
+`GenerateClientCsr`, `UpdateKmsSignedCsrClientCert`, `UploadClientCert`), `crypto/manager_kmip.go`
+(status from the provider's `KmipClusterInfo`), and the vSphere Automation API
+`crypto-manager/kms/providers?action=import` (`{config (bytes), password, constraints, dry_run}`
+→ `{provider, type, export_time, constraints}`). Client `kmip.rs`, routes `vim_kmip.rs`, UI
+`KmipServers.tsx`.
+
+- **Key providers → Add standard key provider**: name, first KMIP server (name, address, port,
+  optional proxy, user name and password). Adding a server to a new provider name creates it.
+- **Servers and trust…** (standard providers): each server's connection, whether vCenter trusts
+  it and it trusts vCenter, certificate expiry; vCenter's client certificate.
+  - Add, edit (not rename) and remove servers; delete the provider (name typed).
+  - vCenter trusts a server: Rassvet shows the certificate the server presents (fingerprint,
+    subject, issuer, validity). On "Trust", the server asks for the certificate again and uploads
+    it only if the fingerprint is still the one shown; otherwise 409. Or trust a pasted CA
+    certificate (PEM).
+  - The servers trust vCenter: new self-signed client certificate (made active, shown to copy or
+    download), CSR (shown), the signed certificate (pasted), a certificate and private key
+    (pasted), or download the current one.
+- **Restore backup…**: a `.p12` (at most 1 MiB) and its password. "Check the file" runs a dry run
+  that shows the provider name, backup time and TPM constraint; "Restore" is enabled only after
+  it. Dry runs are not audited; restores are.
+- Validation on the server: provider and server names, host name or IP, ports, PEM text (64 KiB),
+  base64 file. Passwords and private keys are only passed to vCenter: not answered, not logged
+  (checked in the server log). All changes audited.
+- Tested against the mock vCenter (API and UI). To check on a real vCenter: that
+  `RegisterKmipServer` alone creates a new standard provider, the fingerprint format of
+  `certInfo`, that the status task answers through `info.result` as read here, and the import
+  answer for a real backup. A KMIP server address is reached by vCenter, not by Rassvet.
