@@ -6,7 +6,7 @@
  * as an OVF package in a content library (`vcenter/ovf/library-item`).
  */
 import { SecurityPanel } from "./VmSecurity";
-import { VmPciSection } from "./DirectPath";
+import { VmPciSection, VmSriovSection } from "./DirectPath";
 import { cloudHeaders } from "@/lib/api";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -148,6 +148,7 @@ export function DevicesPanel({ vc, vm, name, powered }: { vc: string; vm: string
         />
       </section>
       <VmPciSection vc={vc} vm={vm} name={name} powered={powered} />
+      <VmSriovSection vc={vc} vm={vm} name={name} powered={powered} />
       {(op === "serial" || (op && typeof op === "object" && "edit" in op)) && <SerialDialog vc={vc} base={base} port={op === "serial" ? undefined : op.edit} onClose={() => setOp(null)} />}
       {op && typeof op === "object" && "remove" in op && (
         <PlatformAction scope="vsphere" danger onClose={() => setOp(null)} title={tr("Remove {name}", { name: op.remove.label })} submitLabel={tr("Remove")} done={tr("Serial port removed")} run={() => vs.del(vc, `${base}/${enc(op.remove.port)}`)}>

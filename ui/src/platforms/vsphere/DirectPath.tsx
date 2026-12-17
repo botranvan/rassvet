@@ -2,7 +2,8 @@
  * DirectPath I/O (`/api/platform/vim/<vc>/hosts/<host>/pci-devices`, `/vms/<vm>/pci-devices`):
  * - host: its PCI devices, turn passthrough on or off, SR-IOV virtual functions (active once the
  *   host reboots);
- * - VM: its DirectPath and Dynamic DirectPath devices, add one the VM's host offers, remove.
+ * - VM: its DirectPath and Dynamic DirectPath devices, add one the VM's host offers, remove;
+ *   SR-IOV network adapters on a physical function and port group of its host.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -255,6 +256,118 @@ function AddPciDialog({ vc, vm, name, onClose }: { vc: string; vm: string; name:
         <p className="text-sm">{tr("The VM's host offers no device. Turn passthrough on for a device on the host's PCI devices tab and reboot the host.")}</p>
       ) : (
         <Field label={tr("Device")}>{(fid) => <Picker id={fid} value={chosen} onChange={setPick} options={choices} />}</Field>
+      )}
+    </PlatformAction>
+  );
+}
+
+interface VmSriovNic {
+  key: number;
+  label: string;
+  mac: string;
+  network: string;
+  physical_function: string;
+  virtual_function: string;
+  guest_mtu_change: boolean;
+}
+interface SriovOptions {
+  functions: { id: string; name: string; vendor: string; pnic: string }[];
+  networks: { id: string; name: string; kind: "standard" | "distributed"; switch: string }[];
+}
+
+/** SR-IOV network adapters of a VM (`/vms/<vm>/sriov-nics`). */
+export function VmSriovSection({ vc, vm, name, powered }: { vc: string; vm: string; name: string; powered: boolean }) {
+  const q = useQuery({ queryKey: ["vsphere", vc, "vim:vm-sriov", vm], queryFn: () => vim.get<VmSriovNic[]>(vc, `vms/${enc(vm)}/sriov-nics`), retry: false });
+  const [op, setOp] = useState<"add" | { remove: VmSriovNic } | null>(null);
+  const off = powered ? tr("Power off the virtual machine first") : undefined;
+  const cols: Column<VmSriovNic>[] = [
+    { key: "label", header: tr("Adapter"), cell: (x) => <span className="font-medium">{x.label || x.key}</span>, value: (x) => x.label },
+    { key: "net", header: tr("Port group"), cell: (x) => <Mono>{x.network}</Mono>, value: (x) => x.network },
+    { key: "pf", header: tr("Physical function"), width: "10rem", cell: (x) => <Mono>{x.physical_function}</Mono>, value: (x) => x.physical_function },
+    { key: "vf", header: tr("Virtual function"), width: "10rem", cell: (x) => (x.virtual_function ? <Mono>{x.virtual_function}</Mono> : <span className="text-muted">{tr("on power-on")}</span>), value: (x) => x.virtual_function },
+    { key: "mac", header: tr("MAC address"), width: "11rem", cell: (x) => <Mono>{x.mac}</Mono>, value: (x) => x.mac },
+    { key: "mtu", header: tr("Guest MTU change"), width: "9rem", cell: (x) => (x.guest_mtu_change ? tr("Allowed") : tr("No")), value: (x) => String(x.guest_mtu_change) },
+  ];
+  return (
+    <section>
+      <h2 className="mb-2 text-sm font-semibold">{tr("SR-IOV network adapters")}</h2>
+      <ErrorNotice error={q.error} className="mb-2" />
+      <DataTable
+        rows={q.data}
+        columns={cols}
+        rowKey={(x) => String(x.key)}
+        loading={q.isPending}
+        tableId="vs-vm-sriov"
+        noun={tr("SR-IOV network adapters")}
+        rowLabel={(x) => x.label}
+        empty={tr("No SR-IOV network adapters.")}
+        toolbar={
+          <Button disabled={powered} title={off} onClick={() => setOp("add")}>
+            <Icon name="plus" />
+            {tr("Add SR-IOV adapter")}
+          </Button>
+        }
+        rowActions={(x) => [{ label: tr("Remove"), icon: "trash", danger: true, disabled: off, onSelect: () => setOp({ remove: x }) }]}
+      />
+      {op === "add" && <AddSriovDialog vc={vc} vm={vm} name={name} onClose={() => setOp(null)} />}
+      {op && typeof op === "object" && (
+        <PlatformAction
+          scope="vsphere"
+          danger
+          onClose={() => setOp(null)}
+          title={tr("Remove {name}", { name: op.remove.label || String(op.remove.key) })}
+          submitLabel={tr("Remove")}
+          done={tr("Network adapter removed")}
+          run={async () => {
+            const r = await vim.del<{ task: string }>(vc, `vms/${enc(vm)}/sriov-nics/${op.remove.key}`);
+            await waitTask(vc, r);
+            return r;
+          }}
+        >
+          <p className="text-sm">{tr("The guest loses this network adapter. The VM's memory stays fully reserved; change that in its resource settings.")}</p>
+        </PlatformAction>
+      )}
+    </section>
+  );
+}
+
+function AddSriovDialog({ vc, vm, name, onClose }: { vc: string; vm: string; name: string; onClose: () => void }) {
+  const opts = useQuery({ queryKey: ["vsphere", vc, "vim:vm-sriov-options", vm], queryFn: () => vim.get<SriovOptions>(vc, `vms/${enc(vm)}/sriov-options`), retry: false, gcTime: 0 });
+  const o = opts.data;
+  const fns = (o?.functions ?? []).map((f) => ({ value: f.id, label: f.pnic ? `${f.pnic} · ${f.name || f.id}` : f.name || f.id, description: `${f.id} · ${f.vendor}` }));
+  const nets = (o?.networks ?? []).map((n) => ({ value: n.id, label: n.name || n.id, description: n.kind === "distributed" ? `${tr("Distributed port group")} · ${n.switch}` : tr("Standard port group") }));
+  const [pf, setPf] = useState("");
+  const [net, setNet] = useState("");
+  const [mtu, setMtu] = useState(false);
+  const pfv = pf || fns[0]?.value || "";
+  const netv = net || nets[0]?.value || "";
+  return (
+    <PlatformAction
+      scope="vsphere"
+      size="md"
+      onClose={onClose}
+      title={tr("Add an SR-IOV network adapter to {name}", { name })}
+      description={tr("ESXi gives the adapter a virtual function of the physical NIC when the VM powers on. The VM's memory becomes fully reserved, and it can't be suspended or moved with vMotion while it has the adapter.")}
+      submitLabel={tr("Add")}
+      canSubmit={!!pfv && !!netv}
+      done={tr("SR-IOV network adapter added")}
+      run={async () => {
+        const r = await vim.post<{ task: string }>(vc, `vms/${enc(vm)}/sriov-nics`, { physical_function: pfv, network: netv, guest_mtu_change: mtu });
+        await waitTask(vc, r);
+        return r;
+      }}
+    >
+      <ErrorNotice error={opts.error} className="mb-3" />
+      {opts.isPending ? (
+        <p className="text-sm text-muted">{tr("Asking the VM's host which SR-IOV NICs it offers…")}</p>
+      ) : fns.length === 0 ? (
+        <p className="text-sm">{tr("The VM's host offers no SR-IOV physical function. Turn SR-IOV on for a NIC on the host's PCI devices tab and reboot the host.")}</p>
+      ) : (
+        <div className="space-y-4">
+          <Field label={tr("Physical function")}>{(fid) => <Picker id={fid} value={pfv} onChange={setPf} options={fns} />}</Field>
+          <Field label={tr("Port group")}>{(fid) => <Picker id={fid} value={netv} onChange={setNet} options={nets} />}</Field>
+          <Switch checked={mtu} onChange={setMtu} label={tr("Let the guest change the MTU")} />
+        </div>
       )}
     </PlatformAction>
   );

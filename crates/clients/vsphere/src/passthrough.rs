@@ -10,6 +10,10 @@
 //!   `VirtualPCIPassthroughDeviceBackingInfo` built from vCenter's answer (as `govc
 //!   device.pci.add` does), a Dynamic one with a `VirtualPCIPassthroughDynamicBackingInfo`;
 //!   both turn on `memoryReservationLockedToMax`, which passthrough needs.
+//! - SR-IOV network adapters (`VirtualSriovEthernetCard`): the physical functions come from the
+//!   same config target (`sriov`, entries that are not virtual functions), the port groups from
+//!   its `network` (standard) and `distributedVirtualPortgroup` lists. ESXi picks the virtual
+//!   function when the VM powers on; the VM's memory is reserved as for passthrough.
 
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -103,6 +107,59 @@ pub struct VmPci {
 pub enum AddPci {
     Directpath { id: String },
     Dynamic { vendor_id: i64, device_id: i64 },
+}
+
+/// A physical function a VM's SR-IOV network adapter can use, from the VM's host.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SriovFunction {
+    pub id: String,
+    pub name: String,
+    pub vendor: String,
+    /// The physical NIC (`vmnic2`).
+    pub pnic: String,
+}
+
+/// A port group an SR-IOV adapter can connect to.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct NicNetwork {
+    /// `Network` moref (standard) or distributed port group key.
+    pub id: String,
+    pub name: String,
+    /// `standard` or `distributed`.
+    pub kind: String,
+    /// Distributed: the switch name.
+    pub switch: String,
+    #[serde(skip)]
+    switch_uuid: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+pub struct SriovOptions {
+    pub functions: Vec<SriovFunction>,
+    pub networks: Vec<NicNetwork>,
+}
+
+/// An SR-IOV network adapter of a VM.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct VmSriovNic {
+    pub key: i64,
+    pub label: String,
+    pub mac: String,
+    /// The port group (name for standard, key for distributed).
+    pub network: String,
+    pub physical_function: String,
+    /// Assigned while the VM runs.
+    pub virtual_function: String,
+    pub guest_mtu_change: bool,
+}
+
+/// An SR-IOV network adapter to add.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddSriovNic {
+    pub physical_function: String,
+    pub network: String,
+    #[serde(default)]
+    pub guest_mtu_change: bool,
 }
 
 /// A PCI address as ESXi writes it: `0000:3b:00.0`.
@@ -326,6 +383,124 @@ fn dynamic_device(o: &PciOptions, vendor: i64, device: i64) -> Option<String> {
     ))
 }
 
+fn sriov_options_of(target: &Element) -> SriovOptions {
+    let mut o = SriovOptions::default();
+    for e in target.elements() {
+        match e.local() {
+            "sriov" if !flag(e, "virtualFunction") => {
+                if let Some(d) = e.child("pciDevice") {
+                    let id = d.child_text("id").unwrap_or_default();
+                    if pci_id_ok(&id) && !o.functions.iter().any(|f| f.id == id) {
+                        o.functions.push(SriovFunction {
+                            name: d.child_text("deviceName").unwrap_or_default(),
+                            vendor: d.child_text("vendorName").unwrap_or_default(),
+                            pnic: e.child_text("pnic").unwrap_or_default(),
+                            id,
+                        });
+                    }
+                }
+            }
+            "network" => {
+                let Some(n) = e.child("network") else {
+                    continue;
+                };
+                let Some(m) = n
+                    .child("network")
+                    .filter(|m| m.attr("type") == Some("Network"))
+                else {
+                    continue;
+                };
+                o.networks.push(NicNetwork {
+                    id: m.text(),
+                    name: n.child_text("name").unwrap_or_default(),
+                    kind: "standard".into(),
+                    switch: String::new(),
+                    switch_uuid: String::new(),
+                });
+            }
+            "distributedVirtualPortgroup" if !flag(e, "uplinkPortgroup") => {
+                o.networks.push(NicNetwork {
+                    id: e.child_text("portgroupKey").unwrap_or_default(),
+                    name: e.child_text("portgroupName").unwrap_or_default(),
+                    kind: "distributed".into(),
+                    switch: e.child_text("switchName").unwrap_or_default(),
+                    switch_uuid: e.child_text("switchUuid").unwrap_or_default(),
+                });
+            }
+            _ => {}
+        }
+    }
+    o.networks.retain(|n| moref_ok(&n.id));
+    o
+}
+
+/// The VM's SR-IOV network adapters (`config.hardware.device`).
+pub(crate) fn vm_sriov_of(list: &Element) -> Vec<VmSriovNic> {
+    list.elements()
+        .filter(|d| d.attr("type") == Some("VirtualSriovEthernetCard"))
+        .map(|d| {
+            let b = d.child("backing");
+            let sb = d.child("sriovBacking");
+            let fid = |n: &str| {
+                sb.and_then(|x| x.child(n))
+                    .and_then(|x| x.child_text("id"))
+                    .unwrap_or_default()
+            };
+            VmSriovNic {
+                key: int(d, "key"),
+                label: d
+                    .child("deviceInfo")
+                    .and_then(|i| i.child_text("label"))
+                    .unwrap_or_default(),
+                mac: d.child_text("macAddress").unwrap_or_default(),
+                network: b
+                    .and_then(|b| {
+                        b.child("port")
+                            .and_then(|p| p.child_text("portgroupKey"))
+                            .or_else(|| b.child_text("deviceName"))
+                    })
+                    .unwrap_or_default(),
+                physical_function: fid("physicalFunctionBacking"),
+                virtual_function: fid("virtualFunctionBacking"),
+                guest_mtu_change: flag(d, "allowGuestOSMtuChange"),
+            }
+        })
+        .collect()
+}
+
+/// The `device` of an SR-IOV adapter on `pf` connected to `net`, both from vCenter's answer.
+fn sriov_nic_device(target: &Element, pf: &str, net: &NicNetwork, mtu: bool) -> Option<String> {
+    let e = target.all("sriov").find(|e| {
+        !flag(e, "virtualFunction")
+            && e.child("pciDevice")
+                .and_then(|d| d.child_text("id"))
+                .as_deref()
+                == Some(pf)
+    })?;
+    let d = e.child("pciDevice")?;
+    let vendor: i32 = d.child_text("vendorId")?.trim().parse().ok()?;
+    let system = e.child_text("systemId").unwrap_or_default();
+    let backing = if net.kind == "distributed" {
+        format!(
+            r#"<urn:backing xsi:type="urn:VirtualEthernetCardDistributedVirtualPortBackingInfo"><urn:port><urn:switchUuid>{}</urn:switchUuid><urn:portgroupKey>{}</urn:portgroupKey></urn:port></urn:backing>"#,
+            escape(&net.switch_uuid),
+            escape(&net.id)
+        )
+    } else {
+        format!(
+            r#"<urn:backing xsi:type="urn:VirtualEthernetCardNetworkBackingInfo"><urn:deviceName>{}</urn:deviceName><urn:network type="Network">{}</urn:network></urn:backing>"#,
+            escape(&net.name),
+            escape(&net.id)
+        )
+    };
+    Some(format!(
+        r#"<urn:device xsi:type="urn:VirtualSriovEthernetCard"><urn:key>-1</urn:key>{backing}<urn:connectable><urn:startConnected>true</urn:startConnected><urn:allowGuestControl>true</urn:allowGuestControl><urn:connected>true</urn:connected></urn:connectable><urn:addressType>generated</urn:addressType><urn:allowGuestOSMtuChange>{mtu}</urn:allowGuestOSMtuChange><urn:sriovBacking><urn:physicalFunctionBacking><urn:deviceName></urn:deviceName><urn:id>{}</urn:id><urn:deviceId>{}</urn:deviceId><urn:systemId>{}</urn:systemId><urn:vendorId>{vendor}</urn:vendorId></urn:physicalFunctionBacking></urn:sriovBacking></urn:device>"#,
+        escape(pf),
+        hex16(&d.child_text("deviceId")?),
+        escape(&system)
+    ))
+}
+
 impl Vsphere {
     /// The host's PCI devices and their passthrough state.
     pub async fn host_pci_devices(&self, s: &Session, host: &str) -> Result<Vec<HostPci>> {
@@ -510,12 +685,117 @@ impl Vsphere {
         )
         .await
     }
+
+    /// The physical functions and port groups an SR-IOV adapter of the VM can use.
+    pub async fn vm_sriov_options(&self, s: &Session, vm: &str) -> Result<SriovOptions> {
+        check("VM", vm)?;
+        Ok(sriov_options_of(&self.vm_config_target(s, vm).await?))
+    }
+
+    /// The VM's SR-IOV network adapters.
+    pub async fn vm_sriov_nics(&self, s: &Session, vm: &str) -> Result<Vec<VmSriovNic>> {
+        check("VM", vm)?;
+        Ok(self
+            .property(s, "VirtualMachine", vm, "config.hardware.device")
+            .await?
+            .map(|l| vm_sriov_of(&l))
+            .unwrap_or_default())
+    }
+
+    /// Adds an SR-IOV network adapter on a physical function and port group vCenter offers
+    /// for the VM's host, and reserves all the VM's memory (SR-IOV needs it).
+    pub async fn add_vm_sriov_nic(
+        &self,
+        s: &Session,
+        vm: &str,
+        nic: &AddSriovNic,
+    ) -> Result<String> {
+        check("VM", vm)?;
+        if !pci_id_ok(&nic.physical_function) {
+            return Err(bad("invalid physical function id"));
+        }
+        if !moref_ok(&nic.network) {
+            return Err(bad("invalid port group"));
+        }
+        let target = self.vm_config_target(s, vm).await?;
+        let o = sriov_options_of(&target);
+        let net = o
+            .networks
+            .iter()
+            .find(|n| n.id == nic.network)
+            .ok_or_else(|| bad("the VM's host has no such port group"))?;
+        let device = sriov_nic_device(&target, &nic.physical_function, net, nic.guest_mtu_change)
+            .ok_or_else(|| {
+            bad("the VM's host offers no such SR-IOV physical function (is SR-IOV on and active?)")
+        })?;
+        self.device_change(
+            s,
+            vm,
+            &format!("<urn:operation>add</urn:operation>{device}"),
+            "<urn:memoryReservationLockedToMax>true</urn:memoryReservationLockedToMax>",
+        )
+        .await
+    }
+
+    /// Removes an SR-IOV network adapter (`key` from [`Self::vm_sriov_nics`]).
+    pub async fn remove_vm_sriov_nic(&self, s: &Session, vm: &str, key: i64) -> Result<String> {
+        check("VM", vm)?;
+        if !self
+            .vm_sriov_nics(s, vm)
+            .await?
+            .iter()
+            .any(|d| d.key == key)
+        {
+            return Err(Error::Api {
+                status: StatusCode::NOT_FOUND,
+                message: format!("network adapter {key} not found"),
+            });
+        }
+        self.device_change(
+            s,
+            vm,
+            &format!(
+                r#"<urn:operation>remove</urn:operation><urn:device xsi:type="urn:VirtualSriovEthernetCard"><urn:key>{key}</urn:key></urn:device>"#
+            ),
+            "",
+        )
+        .await
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::xml::parse;
+
+    #[test]
+    fn sriov_options_and_nics() {
+        let t = parse(r#"<returnval><sriov><name>E810</name><pciDevice><id>0000:5e:00.0</id><vendorId>-32634</vendorId><vendorName>Intel</vendorName><deviceId>5515</deviceId><deviceName>E810</deviceName></pciDevice><systemId>sys-1</systemId><virtualFunction>false</virtualFunction><pnic>vmnic2</pnic></sriov><sriov><pciDevice><id>0000:5e:01.0</id><vendorId>1</vendorId><deviceId>1</deviceId></pciDevice><systemId>sys-1</systemId><virtualFunction>true</virtualFunction></sriov><network><name>VM Network</name><network><network type="Network">network-12</network><name>VM Network</name><accessible>true</accessible></network></network><network><network><network type="OpaqueNetwork">x</network><name>seg</name></network></network><distributedVirtualPortgroup><switchName>vds01</switchName><switchUuid>50 1a</switchUuid><portgroupName>app</portgroupName><portgroupKey>dvportgroup-43</portgroupKey><uplinkPortgroup>false</uplinkPortgroup></distributedVirtualPortgroup><distributedVirtualPortgroup><portgroupName>up</portgroupName><portgroupKey>dvportgroup-44</portgroupKey><uplinkPortgroup>true</uplinkPortgroup></distributedVirtualPortgroup></returnval>"#).unwrap();
+        let o = sriov_options_of(&t);
+        assert_eq!(o.functions.len(), 1);
+        assert_eq!(o.functions[0].pnic, "vmnic2");
+        let ids: Vec<_> = o.networks.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["network-12", "dvportgroup-43"]);
+        let dev = sriov_nic_device(&t, "0000:5e:00.0", &o.networks[1], true).unwrap();
+        assert!(dev.contains("<urn:switchUuid>50 1a</urn:switchUuid><urn:portgroupKey>dvportgroup-43</urn:portgroupKey>"));
+        assert!(dev.contains("<urn:id>0000:5e:00.0</urn:id><urn:deviceId>158b</urn:deviceId><urn:systemId>sys-1</urn:systemId><urn:vendorId>-32634</urn:vendorId>"));
+        assert!(dev.contains("<urn:allowGuestOSMtuChange>true</urn:allowGuestOSMtuChange>"));
+        let std = sriov_nic_device(&t, "0000:5e:00.0", &o.networks[0], false).unwrap();
+        assert!(std.contains(r#"<urn:network type="Network">network-12</urn:network>"#));
+        assert!(sriov_nic_device(&t, "0000:5e:01.0", &o.networks[0], false).is_none());
+        let l = parse(r#"<val><VirtualDevice xsi:type="VirtualSriovEthernetCard"><key>4001</key><deviceInfo><label>SR-IOV network adapter 1</label></deviceInfo><backing xsi:type="VirtualEthernetCardDistributedVirtualPortBackingInfo"><port><switchUuid>u</switchUuid><portgroupKey>dvportgroup-43</portgroupKey></port></backing><macAddress>00:50:56:aa:bb:cc</macAddress><allowGuestOSMtuChange>true</allowGuestOSMtuChange><sriovBacking><physicalFunctionBacking><id>0000:5e:00.0</id></physicalFunctionBacking><virtualFunctionBacking><id>0000:5e:01.2</id></virtualFunctionBacking></sriovBacking></VirtualDevice><VirtualDevice xsi:type="VirtualVmxnet3"><key>4000</key></VirtualDevice></val>"#).unwrap();
+        let n = vm_sriov_of(&l);
+        assert_eq!(n.len(), 1);
+        assert_eq!(
+            (
+                n[0].key,
+                n[0].network.as_str(),
+                n[0].virtual_function.as_str()
+            ),
+            (4001, "dvportgroup-43", "0000:5e:01.2")
+        );
+        assert!(n[0].guest_mtu_change);
+    }
 
     #[test]
     fn pci_ids() {

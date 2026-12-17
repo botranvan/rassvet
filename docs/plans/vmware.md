@@ -1120,3 +1120,24 @@ keep Keystone roles) narrows what Rassvet itself lets a user do:
 - Tests: `platform::roles` (matching, viewer / operator allowlists, encoded paths) and
   `config::parses_access`; checked live against the mock vCenter with a viewer and an operator.
 
+
+## Phase 36: SR-IOV network adapters on VMs
+
+Checked against the vSphere Web Services API (govmomi `types.go`): `VirtualSriovEthernetCard`
+(`allowGuestOSMtuChange`, `sriovBacking.physicalFunctionBacking` as a
+`VirtualPCIPassthroughDeviceBackingInfo`), `ConfigTarget.sriov` (`VirtualMachineSriovInfo`:
+`pciDevice`, `systemId`, `virtualFunction`, `pnic`), `ConfigTarget.network` and
+`ConfigTarget.distributedVirtualPortgroup`.
+
+- Routes (vim25, audited): `GET /{vc}/vms/{vm}/sriov-options` (physical functions that are not
+  virtual functions, standard `Network` port groups, distributed port groups other than uplinks,
+  all from `QueryConfigTarget` for the VM's host), `GET/POST /{vc}/vms/{vm}/sriov-nics`
+  `{physical_function, network, guest_mtu_change}`, `DELETE /{vc}/vms/{vm}/sriov-nics/{key}`.
+- The device is built only from vCenter's answer (PF id, device id, system id, vendor id; the
+  switch UUID of a distributed port group); a PF or port group the host doesn't offer is a 400.
+  ESXi assigns the virtual function at power-on. `memoryReservationLockedToMax` is set, as for
+  DirectPath.
+- UI: **SR-IOV network adapters** under the VM's Security and devices tab (add with physical
+  function, port group and guest MTU change; remove); disabled while the VM is powered on.
+- Not covered: NSX (opaque network / N-VDS) backings and the DVX backing of VCF 9 (later list).
+- Tests: `passthrough::sriov_options_and_nics`; checked against the mock vCenter (API and UI).
