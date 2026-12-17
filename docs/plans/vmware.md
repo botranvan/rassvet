@@ -1014,3 +1014,27 @@ order, `UpdateKmipServer`, `RemoveKmipServer`, `UnregisterKmsCluster`,
   `RegisterKmipServer` alone creates a new standard provider, the fingerprint format of
   `certInfo`, that the status task answers through `info.result` as read here, and the import
   answer for a real backup. A KMIP server address is reached by vCenter, not by Rassvet.
+
+## Phase 32: DirectPath I/O (PCI passthrough)
+
+Sources: govmomi `vim25/types` (`HostPciDevice`, `HostPciPassthruInfo` / `HostSriovInfo`,
+`HostPciPassthruConfig` / `HostSriovConfig`, `UpdatePassthruConfig` on `HostPciPassthruSystem`,
+`QueryConfigTarget` → `ConfigTarget.pciPassthrough` / `dynamicPassthrough`,
+`VirtualPCIPassthroughDeviceBackingInfo`, `VirtualPCIPassthroughDynamicBackingInfo`,
+`VirtualPCIPassthroughAllowedDevice`, `VirtualMachineConfigSpec.memoryReservationLockedToMax`)
+and `govc device.pci.add` (backing built from `QueryConfigTarget`: `id`, `deviceId` in hex,
+`systemId`, `vendorId`). Client `passthrough.rs`, routes `vim_passthrough.rs`, UI `DirectPath.tsx`.
+
+- **Host → PCI devices** tab: address, device, vendor and ids, passthrough state (on, off,
+  "on/off after reboot", not supported), SR-IOV virtual functions; only devices that can be
+  passed through by default. Turn passthrough on or off (warning not to pass through devices ESXi
+  needs), set SR-IOV virtual functions (0 to the device's maximum). Changes apply when the host
+  reboots, which the page says.
+- **VM → Security and devices → PCI passthrough**: the VM's DirectPath and Dynamic DirectPath
+  devices; add one the VM's host offers (powered off), remove. The server asks vCenter for the
+  host's devices and builds the backing from vCenter's answer, never from the browser; adding
+  turns on "reserve all guest memory", which passthrough needs.
+- Validation: PCI ids (`0000:3b:00.0`), SR-IOV only on SR-IOV devices, passthrough only on
+  capable devices, no duplicate DirectPath device. All changes audited.
+- Tested against the mock vCenter (API and UI). To check on a real vCenter: the signed `short`
+  ids converted to hex, `QueryConfigTarget` with the VM's host, and the Dynamic DirectPath backing.

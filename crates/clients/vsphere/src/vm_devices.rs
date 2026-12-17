@@ -165,7 +165,7 @@ impl Vsphere {
         })
     }
 
-    async fn device_change(
+    pub(crate) async fn device_change(
         &self,
         s: &Session,
         vm: &str,

@@ -23,6 +23,7 @@ pub mod host_network;
 pub mod host_storage;
 pub mod kmip;
 pub mod library;
+pub mod passthrough;
 pub mod pbm;
 pub mod permissions;
 pub mod scheduled_tasks;

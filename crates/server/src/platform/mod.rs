@@ -13,6 +13,7 @@ mod vim_access;
 mod vim_crypto;
 mod vim_host_admin;
 mod vim_kmip;
+mod vim_passthrough;
 mod vim_policy_admin;
 mod vim_templates;
 mod vim_vm_admin;

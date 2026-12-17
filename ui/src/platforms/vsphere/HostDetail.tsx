@@ -1,7 +1,7 @@
 /**
  * An ESXi host as vCenter sees it (vim25 `/api/platform/vim/<vc>/hosts/<host>/details`):
  * hardware, ESXi version, usage, physical adapters, services (start / stop / restart, startup
- * policy), performance and events.
+ * policy), PCI passthrough, performance and events.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -14,6 +14,7 @@ import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
 import { bytes, useVcenters, vim } from "./api";
+import { HostPciPanel } from "./DirectPath";
 import { NetworkingPanel, StoragePanel } from "./HostConfig";
 import { PerformancePanel } from "./Performance";
 import { EventsPanel } from "./vimActions";
@@ -125,6 +126,7 @@ export function HostDetail() {
               { id: "services", label: tr("Services ({n})", { n: d.services.length }) },
               { id: "networking", label: tr("Networking") },
               { id: "storage", label: tr("Storage") },
+              { id: "pci", label: tr("PCI devices") },
               { id: "performance", label: tr("Performance") },
               { id: "events", label: tr("Events") },
             ]}
@@ -200,6 +202,7 @@ export function HostDetail() {
           )}
           {tab === "networking" && <NetworkingPanel vc={vc} host={host} />}
           {tab === "storage" && <StoragePanel vc={vc} host={host} />}
+          {tab === "pci" && <HostPciPanel vc={vc} host={host} hostName={d.name ?? host} />}
           {tab === "performance" && <PerformancePanel vc={vc} type="HostSystem" entity={host} />}
           {tab === "events" && <EventsPanel vm={ref} type="HostSystem" />}
         </>

@@ -1,10 +1,12 @@
 /**
  * VM devices and protection: virtual serial ports (vSphere Automation
- * `vcenter/vm/<vm>/hardware/serial`), USB 3 controllers and NVIDIA vGPUs, Fault Tolerance
+ * `vcenter/vm/<vm>/hardware/serial`), USB 3 controllers, NVIDIA vGPUs, PCI passthrough
+ * (`DirectPath.tsx`), Fault Tolerance
  * (vim25 through `/api/platform/vim/<vc>/vms/<vm>/...`), a console screenshot and capturing the VM
  * as an OVF package in a content library (`vcenter/ovf/library-item`).
  */
 import { SecurityPanel } from "./VmSecurity";
+import { VmPciSection } from "./DirectPath";
 import { cloudHeaders } from "@/lib/api";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -145,6 +147,7 @@ export function DevicesPanel({ vc, vm, name, powered }: { vc: string; vm: string
           rowActions={(x) => [{ label: tr("Remove"), icon: "trash", danger: true, onSelect: () => setOp({ removeDev: x }) }]}
         />
       </section>
+      <VmPciSection vc={vc} vm={vm} name={name} powered={powered} />
       {(op === "serial" || (op && typeof op === "object" && "edit" in op)) && <SerialDialog vc={vc} base={base} port={op === "serial" ? undefined : op.edit} onClose={() => setOp(null)} />}
       {op && typeof op === "object" && "remove" in op && (
         <PlatformAction scope="vsphere" danger onClose={() => setOp(null)} title={tr("Remove {name}", { name: op.remove.label })} submitLabel={tr("Remove")} done={tr("Serial port removed")} run={() => vs.del(vc, `${base}/${enc(op.remove.port)}`)}>
