@@ -201,6 +201,12 @@ pub fn allows(role: Role, method: &Method, path: &str, query: Option<&str>) -> R
                 return Ok(());
             }
         }
+    } else if let Some(rest) = path.strip_prefix("/platform/nsx/") {
+        if let Some((_, p)) = rest.split_once('/')
+            && read(super::nsx::RULES, p)
+        {
+            return Ok(());
+        }
     } else if let Some(p) = path.strip_prefix("/platform/vim/")
         && role == Role::Operator
         && OPERATOR_VIM

@@ -74,6 +74,24 @@ pub struct VcfLogin {
     /// (virtual machines, networks and datastores live there).
     #[serde(default)]
     pub vcenters: Vec<LinkedVcenter>,
+    /// The NSX Managers of the workload domains, signed in to at login (`nsx_auth`).
+    #[serde(default)]
+    pub nsx: Vec<LinkedNsx>,
+}
+
+/// An NSX Manager (cluster VIP) of a VCF instance and Rassvet's session on it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct LinkedNsx {
+    /// SDDC Manager id of the NSX Manager cluster.
+    pub id: String,
+    pub fqdn: String,
+    pub version: Option<String>,
+    /// Names of the workload domains it serves.
+    pub domains: Vec<String>,
+    pub url: String,
+    pub session: Option<rassvet_nsx_client::Session>,
+    pub error: Option<String>,
+    pub error_kind: Option<crate::platform::capabilities::State>,
 }
 
 /// A vCenter Server of a VCF instance and Rassvet's session on it (none when the sign-in
@@ -846,6 +864,7 @@ mod tests {
                 },
                 expires_at: Utc::now() + chrono::Duration::hours(1),
                 vcenters: vec![],
+                nsx: vec![],
             }),
         );
         let raw = r.encode(&key, &s).unwrap();

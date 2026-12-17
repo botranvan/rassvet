@@ -99,6 +99,16 @@ insecure_tls = false
 # # Default: the SDDC Manager's own domain (here example.com).
 # # vcenter_domains = ["example.com"]
 #
+# # NSX Managers (segments, tier-1 gateways, distributed firewall): Rassvet signs in to each one
+# # the SDDC Manager lists. "user" (default) uses the user's own account, sent only to managers
+# # in vcenter_domains or nsx_urls; NSX must know it (local, LDAP or VIDM user; VCF 9 identity
+# # broker users may not sign in to the NSX API with a password). "service" uses one NSX account
+# # for everyone (roles inside Rassvet then decide who may change what); its password file is
+# # read at each sign-in and should be readable by Rassvet only.
+# # nsx_auth = "user"
+# # nsx_user = "svc-rassvet@example.com"
+# # nsx_password_file = "/etc/rassvet/nsx-password"
+# # nsx_urls = { "sfo-w01-nsx01.example.com" = "https://10.0.0.6" }#
 # # Roles inside Rassvet (vCenter and VCF clouds), on top of what vCenter / SDDC Manager allow.
 # # Without this table every signed-in user is admin. admin: everything; operator: reads, VM
 # # power, console, CD/DVD connect, snapshots, VM questions, alarm acknowledgement; viewer:

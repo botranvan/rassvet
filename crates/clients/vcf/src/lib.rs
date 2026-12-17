@@ -348,6 +348,9 @@ pub struct NsxtCluster {
     pub vip_fqdn: Option<String>,
     #[serde(default)]
     pub version: Option<String>,
+    /// The workload domains it serves.
+    #[serde(default)]
+    pub domains: Vec<Named>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

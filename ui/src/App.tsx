@@ -80,6 +80,7 @@ import { HostDetail as VsHostDetail } from "@/platforms/vsphere/HostDetail";
 import { ClusterDetail as VsClusterDetail } from "@/platforms/vsphere/ClusterDetail";
 import { VcenterCertificates as VsCertificates } from "@/platforms/vsphere/VcenterCertificates";
 import { ApplianceSettings as VsAppliance } from "@/platforms/vsphere/ApplianceSettings";
+import { NsxFirewall, NsxGateways, NsxSegments } from "@/platforms/vcf/Nsx";
 import { KeyProviders as VsKeyProviders } from "@/platforms/vsphere/KeyProviders";
 import CreateVm from "@/platforms/vsphere/CreateVm";
 import { Datastores as VsDatastores, Networks as VsNetworks, Templates as VsTemplates } from "@/platforms/vsphere/Resources";
@@ -161,6 +162,9 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
               <Route path="vcf/hosts" element={<VcfHosts />} />
               <Route path="vcf/network-pools" element={<VcfNetworkPools />} />
               <Route path="vcf/edge-clusters" element={<VcfEdgeClusters />} />
+              <Route path="vcf/nsx/segments" element={<NsxSegments />} />
+              <Route path="vcf/nsx/gateways" element={<NsxGateways />} />
+              <Route path="vcf/nsx/firewall" element={<NsxFirewall />} />
               <Route path="vcf/vcenters" element={<VcfVcenters />} />
               <Route path="vcf/nsx-managers" element={<VcfNsx />} />
               <Route path="vcf/certificates" element={<VcfCertificates />} />

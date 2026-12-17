@@ -1141,3 +1141,41 @@ Checked against the vSphere Web Services API (govmomi `types.go`): `VirtualSriov
   function, port group and guest MTU change; remove); disabled while the VM is powered on.
 - Not covered: NSX (opaque network / N-VDS) backings and the DVX backing of VCF 9 (later list).
 - Tests: `passthrough::sriov_options_and_nics`; checked against the mock vCenter (API and UI).
+
+## Phase 35: NSX management
+
+Checked against the NSX REST API reference 4.2 and 9.1.0 (session sign-in, Policy API types
+`Segment`, `SegmentSubnet`, `Tier1`, `LocaleServices`, `Tier0`, `SecurityPolicy`, `Rule`, list
+paging) and the SDDC Manager API (`NsxTCluster`: `vipFqdn`, `domains`, `version`).
+
+- Client `crates/clients/nsx`: `POST /api/session/create` (`j_username`, `j_password`) gives the
+  `JSESSIONID` cookie and `X-XSRF-TOKEN`, sent on every call; `POST /api/session/destroy` at
+  sign-out. Only `/policy/api/v1/` and `/api/v1/` paths; answers bounded to 16 MiB; NSX error
+  bodies (`error_message`, `related_errors`) shown to the user. The session is never sent to the
+  browser and its `Debug` hides it.
+- Sign-in at VCF login to every NSX Manager of `/v1/nsxt-clusters` (VIP FQDN, `nsx_urls`):
+  `nsx_auth = "user"` (default; the password only goes to managers in `vcenter_domains` or
+  `nsx_urls`, like vCenter) or `"service"` (`nsx_user`, `nsx_password_file` read at each
+  sign-in, size-limited). A manager that fails is listed with its error.
+- An ended NSX session answers 403: with the service account Rassvet signs in again once and
+  retries; with user accounts the 403 says to sign in again. It never signs the cloud out.
+- Gateway `ANY /api/platform/nsx/{nsx}/{*path}` with its own rules (`platform::nsx::RULES`):
+  segments, tier-1 gateways and locale services (edge cluster): GET / PATCH / DELETE; tier-0
+  gateways, edge clusters and transport zones (`infra/sites/default/enforcement-points/default`):
+  GET; distributed firewall policies, rules and groups: GET / PATCH / DELETE; services: GET. No
+  PUT (`_revision`), no tier-0 changes. Bodies must be JSON objects; changes are audited; roles
+  inside Rassvet: NSX changes need admin.
+- `GET /api/platform/nsx-managers`. UI (VCF Network menu): **Segments (NSX)** (transport zone,
+  tier-1 gateway, gateway CIDR, DHCP ranges, VLAN IDs for VLAN zones), **Gateways (NSX)** (tier-1
+  create / edit / delete with tier-0, route advertisement, edge cluster; tier-0, edge cluster
+  and transport zone lists), **Distributed firewall (NSX)** (policies by category and sequence,
+  rules with groups, services, action, direction, logging; IP address groups). Every edit reads
+  the object, applies the change and sends it back whole, because a security policy or rule
+  PATCH replaces it (a policy is sent back with its current rules). Read-only fields are removed.
+- Edge clusters: the SDDC Manager `edge-clusters` API is deprecated in 9.1 (no replacement
+  named); the NSX edge cluster list is on Gateways (NSX).
+- Tests: client (session sign-in, cookie and XSRF sent, refused sign-in, error bodies), gateway
+  rules, roles; checked against a mock NSX Manager (both modes, expiry, full-replace policy).
+- Later: tier-0 uplinks and BGP, NAT, load balancer, gateway firewall, DHCP profiles, VPN,
+  tag-based groups, NSX projects / VPCs (VCF 9), VCF 9 identity broker token sign-in.
+

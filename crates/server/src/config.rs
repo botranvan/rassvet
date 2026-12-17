@@ -170,6 +170,19 @@ pub struct CloudConfig {
     /// read by each extension (e.g. `[cloud.extensions.monitors]` for its Prometheus).
     #[serde(default)]
     pub extensions: std::collections::BTreeMap<String, toml::Value>,
+    /// VCF: how Rassvet signs in to the NSX Managers of the workload domains: `user` (default:
+    /// the user's own account, like the vCenter Servers) or `service` (`nsx_user` and the
+    /// password in `nsx_password_file`, read at each sign-in and kept on the server).
+    #[serde(default)]
+    pub nsx_auth: NsxAuth,
+    #[serde(default)]
+    pub nsx_user: Option<String>,
+    #[serde(default)]
+    pub nsx_password_file: Option<String>,
+    /// VCF: how Rassvet reaches the NSX Managers, by the VIP FQDN the SDDC Manager knows (default
+    /// `https://<fqdn>`), as `vcenter_urls`.
+    #[serde(default)]
+    pub nsx_urls: std::collections::BTreeMap<String, String>,
     /// vCenter / VCF: roles inside Rassvet (`[cloud.access]`), see `platform::roles`.
     /// Without it every signed-in user has the admin role.
     #[serde(default)]
@@ -191,6 +204,14 @@ pub(crate) fn is_fqdn(s: &str) -> bool {
                 && !l.ends_with('-')
                 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         })
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NsxAuth {
+    #[default]
+    User,
+    Service,
 }
 
 impl CloudConfig {
@@ -217,7 +238,7 @@ impl CloudConfig {
     /// Whether Rassvet may sign in, with the user's password, to the vCenter the SDDC
     /// Manager lists as `fqdn`; `Err` says why not.
     pub fn may_sign_in_to(&self, fqdn: &str) -> Result<(), String> {
-        if self.vcenter_urls.contains_key(fqdn) {
+        if self.vcenter_urls.contains_key(fqdn) || self.nsx_urls.contains_key(fqdn) {
             return Ok(());
         }
         let f = fqdn.to_ascii_lowercase();
@@ -327,6 +348,35 @@ impl Config {
                     "[[cloud]] {:?}: vcenter_urls {k:?} must map an FQDN to an https:// URL",
                     c.id
                 );
+            }
+            if let Some((k, _)) = c.nsx_urls.iter().find(|(k, v)| {
+                !is_fqdn(k) || !(v.starts_with("https://") || v.starts_with("http://"))
+            }) {
+                bail!(
+                    "[[cloud]] {:?}: nsx_urls {k:?} must map an FQDN to an https:// URL",
+                    c.id
+                );
+            }
+            if c.platform != Platform::Vcf
+                && (c.nsx_auth != NsxAuth::User
+                    || c.nsx_user.is_some()
+                    || c.nsx_password_file.is_some()
+                    || !c.nsx_urls.is_empty())
+            {
+                bail!("[[cloud]] {:?}: nsx_* settings are for VCF clouds", c.id);
+            }
+            if c.nsx_auth == NsxAuth::Service {
+                let (Some(u), Some(f)) = (&c.nsx_user, &c.nsx_password_file) else {
+                    bail!(
+                        "[[cloud]] {:?}: nsx_auth = \"service\" needs nsx_user and nsx_password_file",
+                        c.id
+                    );
+                };
+                if u.trim().is_empty() {
+                    bail!("[[cloud]] {:?}: nsx_user is empty", c.id);
+                }
+                std::fs::metadata(f)
+                    .with_context(|| format!("[[cloud]] {:?}: nsx_password_file {f}", c.id))?;
             }
             if let Some(bad) = c
                 .vcenter_domains

@@ -26,7 +26,7 @@ pub(crate) fn err(e: Error) -> ApiError {
 }
 
 /// Sign in to the SDDC Manager, then with the same account to every workload domain's vCenter
-/// Server (the password is used here and not kept). A vCenter that refuses or can't be
+/// Server and NSX Manager (`nsx_auth`; the password is used here and not kept). A vCenter that refuses or can't be
 /// reached doesn't fail the sign-in: it is listed with its error.
 pub async fn login(
     cloud: &Cloud,
@@ -95,11 +95,13 @@ pub async fn login(
                 vec![]
             }
         };
+    let nsx = super::nsx::sign_in(cloud, c, &tokens, username, password).await;
     Ok(CloudLogin::Vcf(VcfLogin {
         user: username.to_owned(),
         tokens,
         expires_at: Utc::now() + Duration::hours(REFRESH_HOURS),
         vcenters,
+        nsx,
     }))
 }
 
