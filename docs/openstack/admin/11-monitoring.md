@@ -46,7 +46,7 @@ ten seconds: no restart is needed. If a changed file is broken, Rassvet logs the
 previous dashboards. At startup a broken file stops Rassvet with the file, dashboard and panel at fault.
 
 Without `monitor_panels_paths`, Rassvet uses its built-in panels,
-[`extensions/monitors/panels/default.yaml`](../../extensions/monitors/panels/default.yaml). Copy that file
+[`extensions/monitors/panels/default.yaml`](../../../extensions/monitors/panels/default.yaml). Copy that file
 into your directory to start from it. Once the setting is there, only your files are used.
 
 ```sh

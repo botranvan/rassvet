@@ -57,7 +57,7 @@ Trạng thái: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong
 ## PR 5 — Tích hợp & tài liệu ✅ (một phần)
 
 - [x] Overview: DNS / Designate trong danh sách service; Ctrl+K: hành động "Create DNS zone", từ khóa tìm trang.
-- [x] Tài liệu `docs/project/16-dns-zones.md`, `docs/admin/10-dns-service.md`, `docs/README.md`, README gốc.
+- [x] Tài liệu `docs/openstack/project/16-dns-zones.md`, `docs/openstack/admin/10-dns-service.md`, `docs/openstack/README.md`, README gốc.
 - [x] Bản dịch tiếng Việt (241 chuỗi).
 - [ ] Ctrl+K tìm zone theo tên / UUID.
 - [ ] Cleanup: zone ở trạng thái ERROR, export / import cũ.

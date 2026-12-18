@@ -73,7 +73,7 @@ Trạng thái: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong
 
 ## PR 7 — Tài liệu ✅
 
-- [x] `docs/project/15-kubernetes-clusters.md`, `docs/admin/09-kubernetes-service.md`, cập nhật `docs/README.md`,
+- [x] `docs/openstack/project/15-kubernetes-clusters.md`, `docs/openstack/admin/09-kubernetes-service.md`, cập nhật `docs/openstack/README.md`,
       Cleanup / Terraform docs, README gốc, i18n `vi.ts` (221 chuỗi).
 - [ ] Ảnh chụp màn hình cho docs (cần một cloud có Magnum).
 
