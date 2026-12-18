@@ -25,7 +25,7 @@ use super::rules::{self, Kind, Rule};
 use super::{api_error, audit, resolve};
 use crate::{
     api::{SelectedCloud, SessionId},
-    config::NsxAuth,
+    config::AccountMode,
     session::{CloudLogin, LinkedNsx},
     state::{AppState, Cloud},
 };
@@ -82,30 +82,30 @@ fn nsx_url(cloud: &Cloud, fqdn: &str) -> String {
         .unwrap_or_else(|| format!("https://{fqdn}"))
 }
 
-/// The service account's password, read from its file (trailing newline removed).
-fn service_password(cloud: &Cloud) -> Result<String, String> {
-    let f = cloud
-        .cfg
-        .nsx_password_file
-        .as_deref()
-        .ok_or("nsx_password_file is not set")?;
-    let meta = std::fs::metadata(f).map_err(|e| format!("nsx_password_file: {e}"))?;
+/// A service account's password, read from the file of `setting` (trailing newline removed).
+pub(crate) fn password_from(file: Option<&str>, setting: &str) -> Result<String, String> {
+    let f = file.ok_or_else(|| format!("{setting} is not set"))?;
+    let meta = std::fs::metadata(f).map_err(|e| format!("{setting}: {e}"))?;
     if meta.len() > MAX_PASSWORD_FILE {
-        return Err("nsx_password_file is too large".into());
+        return Err(format!("{setting} is too large"));
     }
-    let p = std::fs::read_to_string(f).map_err(|e| format!("nsx_password_file: {e}"))?;
+    let p = std::fs::read_to_string(f).map_err(|e| format!("{setting}: {e}"))?;
     let p = p.trim_end_matches(['\r', '\n']).to_owned();
     if p.is_empty() {
-        return Err("nsx_password_file is empty".into());
+        return Err(format!("{setting} is empty"));
     }
     Ok(p)
+}
+
+fn service_password(cloud: &Cloud) -> Result<String, String> {
+    password_from(cloud.cfg.nsx_password_file.as_deref(), "nsx_password_file")
 }
 
 /// The account Rassvet signs in to NSX with: the user's, or the service account.
 fn account(cloud: &Cloud, user: &str, password: &str) -> Result<(String, String), String> {
     match cloud.cfg.nsx_auth {
-        NsxAuth::User => Ok((user.to_owned(), password.to_owned())),
-        NsxAuth::Service => Ok((
+        AccountMode::User => Ok((user.to_owned(), password.to_owned())),
+        AccountMode::Service => Ok((
             cloud.cfg.nsx_user.clone().unwrap_or_default(),
             service_password(cloud)?,
         )),
@@ -152,7 +152,7 @@ pub async fn sign_in(
         // The user's password only goes to managers in the configured domains.
         let refused = match (&acct, cloud.cfg.nsx_auth) {
             (Err(why), _) => Some((why.clone(), Cap::NotConfigured)),
-            (Ok(_), NsxAuth::User) => cloud
+            (Ok(_), AccountMode::User) => cloud
                 .cfg
                 .may_sign_in_to(&fqdn)
                 .err()
@@ -217,8 +217,8 @@ pub async fn managers(
         return Ok(Json(vec![]));
     };
     let auth = match cloud.cfg.nsx_auth {
-        NsxAuth::User => "user",
-        NsxAuth::Service => "service",
+        AccountMode::User => "user",
+        AccountMode::Service => "service",
     };
     Ok(Json(
         l.nsx
@@ -344,7 +344,7 @@ pub async fn gateway(
         .await;
     // An ended session answers 403 (401 on some releases), as a missing privilege does: the
     // service account signs in again once and retries.
-    if matches!(&answer, Err(e) if ended(e)) && cloud.cfg.nsx_auth == NsxAuth::Service {
+    if matches!(&answer, Err(e) if ended(e)) && cloud.cfg.nsx_auth == AccountMode::Service {
         session = renew(&st, &sid, &cloud_id, &cloud, &n).await?;
         answer = client.send(&session, verb, &target, body).await;
     }
@@ -360,7 +360,7 @@ pub async fn gateway(
         })
         .map_err(|e| {
             // Never the cloud's sign-out (401): at most the NSX session ended.
-            if ended(&e) && cloud.cfg.nsx_auth == NsxAuth::User {
+            if ended(&e) && cloud.cfg.nsx_auth == AccountMode::User {
                 ApiError::new(
                     StatusCode::FORBIDDEN,
                     format!(

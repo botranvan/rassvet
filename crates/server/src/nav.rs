@@ -201,6 +201,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             item("Lifecycle", "vcf-cluster-images", "Cluster images", "/vcf/cluster-images", "image"),
             item("Operations", "vcf-tasks", "Tasks (SDDC Manager)", "/vcf/tasks", "list-checks"),
             item("Operations", "vcf-health", "Health checks", "/vcf/health", "activity"),
+            item("Operations", "vcf-operations", "VCF Operations", "/vcf/operations", "gauge"),
         ]].concat(),
         _ => vec![],
     }

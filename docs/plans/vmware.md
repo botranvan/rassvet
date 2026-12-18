@@ -1058,9 +1058,11 @@ Defaults taken where questions are still open (each can be changed later):
 - Phase 35: NSX management (segments, tier-1 and tier-0 gateways, distributed firewall, edge
   clusters from NSX, which replaces the SDDC Manager edge cluster API deprecated in 9.1).
 - Phase 36: SR-IOV network adapters on VMs (completes Phase 32).
+- Phase 37: SR-IOV on NSX segments; VCF Operations alerts and resource health.
 
 ### Later (after the final version)
-- VCF Operations (Aria Operations): metrics, alerts, capacity; as an optional extension.
+- VCF Operations: metrics charts, capacity and what-if, reports, alert definitions and
+  symptom editing, assigning alerts to other users (Phase 37 covers alerts and health).
 - Distributed switch advanced settings: LACP, NetFlow, port mirroring, traffic filtering and
   marking, network I/O control.
 - vSphere Trust Authority key providers and trusted clusters.
@@ -1145,6 +1147,37 @@ Checked against the vSphere Web Services API (govmomi `types.go`): `VirtualSriov
   offered: NSX 4.2 "Feature Support in a vSphere Distributed Switch Enabled to Support NSX"
   lists SR-IOV as unsupported on N-VDS. The DVX backing (`dvxBackingInfo`) is not used.
 - Tests: `passthrough::sriov_options_and_nics`; checked against the mock vCenter (API and UI).
+
+## Phase 37: VCF Operations
+
+Checked against the VCF Operations (Aria Operations) Suite API reference 8.18 / 9.0
+(`auth/token/acquire` / `release`, `alerts`, `alerts/query`, alert actions, notes,
+`alerts/contributingsymptoms`, `alertdefinitions`, `recommendations`, `resources`) and the SDDC
+Manager API (`/v1/vcf-management-components` on 9.x, `/v1/vropses` on 5.2).
+
+- Client `crates/clients/ops`: `POST /suite-api/api/auth/token/acquire` (`username`,
+  `password`, optional `authSource`) gives a token sent as `Authorization: OpsToken <token>`;
+  released at sign-out. Only `/suite-api/api/` paths (never `auth/`); answers bounded to
+  16 MiB; error `message` shown to the user; `Debug` hides the token.
+- Found at VCF login: load balancer FQDN (else first node) from the SDDC Manager, or
+  `operations_url`. `operations_auth = "user"` (default: the password only goes within
+  `vcenter_domains` or to an explicit `operations_url`) or `"service"` (`operations_user`,
+  `operations_password_file`); `operations_auth_source` for LDAP / AD users. A failure is shown
+  on the page and never fails the VCF sign-in.
+- An ended token (401): the service account signs in again once and retries; user accounts get
+  a 403 saying to sign in again. The cloud is never signed out.
+- `GET /api/platform/operations-info`; gateway `ANY /api/platform/operations/{*path}` with
+  `platform::ops::RULES`: reads of versions, alerts, symptoms, definitions, recommendations,
+  resources; `POST alerts/query` (a read); `POST alerts?action=suspend|cancel|takeownership|
+  releaseownership` (`{"uuids": [...]}`); notes add / delete. Changes are audited; roles inside
+  Rassvet: viewers read and query, operators also use alert actions and notes.
+- UI **VCF Operations** (Operations menu group): Alerts (active / all, criticality filter,
+  resource names, details with symptoms and recommendations in priority order, notes, take /
+  release ownership, suspend for N minutes, cancel) and Resource health (needs attention, by
+  health colour, health / risk / efficiency scores).
+- Tests: client (token sign-in, header, path limits, refused sign-in, error bodies), gateway
+  rules, roles; checked against a mock Suite API and SDDC Manager (9.x discovery, 5.2 fallback,
+  domain guard, both modes, token expiry) and in the browser.
 
 ## Phase 35: NSX management
 

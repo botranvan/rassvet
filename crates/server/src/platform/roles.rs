@@ -207,6 +207,15 @@ pub fn allows(role: Role, method: &Method, path: &str, query: Option<&str>) -> R
         {
             return Ok(());
         }
+    } else if let Some(p) = path.strip_prefix("/platform/operations/") {
+        if read(super::ops::RULES, p) {
+            return Ok(());
+        }
+        if role == Role::Operator
+            && rules::check(super::ops::OPERATOR_RULES, method, p, query, p).is_ok()
+        {
+            return Ok(());
+        }
     } else if let Some(p) = path.strip_prefix("/platform/vim/")
         && role == Role::Operator
         && OPERATOR_VIM
@@ -291,6 +300,50 @@ mod tests {
             None
         ));
         assert!(!ok(Role::Viewer, Method::POST, "/ext/monitors/x", None));
+        // VCF Operations: viewers query alerts; operators act on alerts and notes.
+        let ops = "/platform/operations/alerts";
+        assert!(ok(
+            Role::Viewer,
+            Method::POST,
+            "/platform/operations/alerts/query",
+            None
+        ));
+        assert!(!ok(
+            Role::Viewer,
+            Method::POST,
+            ops,
+            Some("action=suspend&minutes=60")
+        ));
+        assert!(ok(
+            Role::Operator,
+            Method::POST,
+            ops,
+            Some("action=suspend&minutes=60")
+        ));
+        assert!(ok(
+            Role::Operator,
+            Method::POST,
+            ops,
+            Some("action=takeownership")
+        ));
+        assert!(ok(
+            Role::Operator,
+            Method::POST,
+            "/platform/operations/alerts/a-1/notes",
+            None
+        ));
+        assert!(!ok(
+            Role::Viewer,
+            Method::POST,
+            "/platform/operations/alerts/a-1/notes",
+            None
+        ));
+        assert!(!ok(
+            Role::Operator,
+            Method::POST,
+            ops,
+            Some("action=assignownership")
+        ));
         // Operator: VM power, snapshots, questions, alarms; not deleting VMs or hosts.
         assert!(ok(
             Role::Operator,

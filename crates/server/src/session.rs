@@ -77,6 +77,18 @@ pub struct VcfLogin {
     /// The NSX Managers of the workload domains, signed in to at login (`nsx_auth`).
     #[serde(default)]
     pub nsx: Vec<LinkedNsx>,
+    /// VCF Operations of the instance, signed in to at login (`operations_auth`).
+    #[serde(default)]
+    pub operations: Option<LinkedOps>,
+}
+
+/// VCF Operations of a VCF instance and Rassvet's token on it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct LinkedOps {
+    pub fqdn: String,
+    pub url: String,
+    pub session: Option<rassvet_ops_client::Session>,
+    pub error: Option<String>,
 }
 
 /// An NSX Manager (cluster VIP) of a VCF instance and Rassvet's session on it.
@@ -865,6 +877,7 @@ mod tests {
                 expires_at: Utc::now() + chrono::Duration::hours(1),
                 vcenters: vec![],
                 nsx: vec![],
+                operations: None,
             }),
         );
         let raw = r.encode(&key, &s).unwrap();

@@ -5,6 +5,7 @@ members = [
     "crates/clients/vsphere",
     "crates/clients/vcf",
     "crates/clients/nsx",
+    "crates/clients/ops",
     "crates/ext-api",
     "crates/server",
     "extensions/octavia",
@@ -25,6 +26,7 @@ rassvet-os-client = { path = "crates/clients/openstack" }
 rassvet-vsphere-client = { path = "crates/clients/vsphere" }
 rassvet-vcf-client = { path = "crates/clients/vcf" }
 rassvet-nsx-client = { path = "crates/clients/nsx" }
+rassvet-ops-client = { path = "crates/clients/ops" }
 rassvet-ext-api = { path = "crates/ext-api" }
 rassvet-ext-octavia = { path = "extensions/octavia" }
 rassvet-ext-magnum = { path = "extensions/magnum" }

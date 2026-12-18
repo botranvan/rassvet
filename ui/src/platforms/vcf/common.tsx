@@ -61,7 +61,7 @@ export function VcfAction<R = unknown>({
   scope = "vcf",
   onDone,
 }: {
-  scope?: "vcf" | "vsphere" | "nsx";
+  scope?: "vcf" | "vsphere" | "nsx" | "ops";
   onDone?: (r: R) => void;
   onClose: () => void;
   title: string;

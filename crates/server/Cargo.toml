@@ -38,6 +38,7 @@ rassvet-os-client.workspace = true
 rassvet-vsphere-client.workspace = true
 rassvet-vcf-client.workspace = true
 rassvet-nsx-client.workspace = true
+rassvet-ops-client.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 rust-embed.workspace = true

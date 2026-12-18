@@ -1,0 +1,16 @@
+[package]
+name = "rassvet-ops-client"
+description = "VCF Operations (Aria Operations) client: token sign-in and Suite API calls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+wiremock.workspace = true

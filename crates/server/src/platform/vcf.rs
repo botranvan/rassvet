@@ -95,13 +95,17 @@ pub async fn login(
                 vec![]
             }
         };
-    let nsx = super::nsx::sign_in(cloud, c, &tokens, username, password).await;
+    let (nsx, operations) = tokio::join!(
+        super::nsx::sign_in(cloud, c, &tokens, username, password),
+        super::ops::sign_in(cloud, c, &tokens, username, password),
+    );
     Ok(CloudLogin::Vcf(VcfLogin {
         user: username.to_owned(),
         tokens,
         expires_at: Utc::now() + Duration::hours(REFRESH_HOURS),
         vcenters,
         nsx,
+        operations,
     }))
 }
 
