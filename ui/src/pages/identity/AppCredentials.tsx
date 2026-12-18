@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CodeBlock, CopyButton } from "@/components/CodeBlock";
+import { CodeBlock, CopyButton, copyText } from "@/components/CodeBlock";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Column, DataTable } from "@/components/DataTable";
 import { api } from "@/lib/api";
@@ -39,6 +39,7 @@ export default function AppCredentials() {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<AppCredential | null>(null);
   const [deleting, setDeleting] = useState<AppCredential | null>(null);
+  const toast = useToast();
   const projectName = (id: string) => session.projects.find((p) => p.id === id)?.name ?? id;
 
   const columns: Column<AppCredential>[] = [
@@ -83,21 +84,6 @@ export default function AppCredentials() {
       value: (r) => r.expires_at ?? "9999",
     },
     { key: "id", width: "10rem", hideBelow: "xl", header: "ID", cell: (r) => <Mono>{r.id}</Mono>, value: (r) => r.id },
-    {
-      key: "actions", width: "3.5rem",
-      header: "",
-      wrap: true,
-      className: "w-12 text-right",
-      cell: (r) => (
-        <button
-          onClick={() => setDeleting(r)}
-          aria-label={tr("Delete {name}", { name: r.name })}
-          className="rounded-md p-1.5 text-muted hover:bg-led-red/10 hover:text-led-red"
-        >
-          <Icon name="trash" />
-        </button>
-      ),
-    },
   ];
 
   return (
@@ -124,6 +110,11 @@ export default function AppCredentials() {
         onRefresh={() => list.refetch()}
         refreshing={list.isFetching}
         onBulkDone={() => qc.invalidateQueries({ queryKey: ["identity"] })}
+        rowActions={(r) => [
+          { label: tr("Copy ID"), icon: "copy", onSelect: () => void copyText(r.id).then((ok) => ok && toast(tr("ID copied"))) },
+          "-",
+          { label: tr("Delete credential"), icon: "trash", danger: true, hint: r.expires_at && isPast(r.expires_at) ? tr("expired") : undefined, onSelect: () => setDeleting(r) },
+        ]}
         bulkActions={[
           {
             id: "delete",

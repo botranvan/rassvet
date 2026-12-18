@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Picker } from "@/components/Picker";
 import { Link } from "@/components/Link";
-import { CodeBlock } from "@/components/CodeBlock";
+import { CodeBlock, copyText } from "@/components/CodeBlock";
 import { type Column, DataTable } from "@/components/DataTable";
+import { useToast } from "@/components/Toast";
 import { Card, ErrorNotice, PageHeader, Tabs } from "@/components/ui";
 import { type CatalogService, cloudsYaml, openrc, useCatalog, useCliInfo } from "@/lib/identity";
 import { useSession } from "@/lib/session";
@@ -47,6 +48,7 @@ const columns: Column<Row>[] = [
 ];
 
 export default function ApiAccess() {
+  const toast = useToast();
   const session = useSession().data;
   const catalog = useCatalog();
   const cli = useCliInfo();
@@ -109,6 +111,7 @@ export default function ApiAccess() {
             rowKey={(r) => r.key}
             loading={catalog.isPending}
             tableId="api-endpoints"
+            rowActions={(r) => [{ label: tr("Copy URL"), icon: "copy", onSelect: () => void copyText(r.url).then((ok) => ok && toast(tr("URL copied"))) }]}
             onRefresh={() => catalog.refetch()}
             refreshing={catalog.isFetching}
             filterPlaceholder={tr("Filter by service or URL")}

@@ -35,20 +35,26 @@ The row's **⋮** menu has **Open host** and the maintenance actions below.
      off to leave them);
    - the rest stays on the host, with the reason (e.g. *In ERROR: reset its state first*, *Shelved: not on a
      host*).
-4. Keep **Destination** on *Automatic* (the scheduler picks a host with room) or choose a host, set **At a
-   time** (2 parallel moves is a safe start) and click **Move N**.
+4. Check the **capacity estimate** in the dialog: the vCPU, RAM and local disk the moving instances need,
+   next to what is free on the other usable hosts (enabled and up), read from Placement
+   ((total − reserved) × allocation ratio − used). Rassvet places the instances largest first and lists those
+   that would find no host with enough room (instances pinned to an availability zone only count hosts of that
+   zone). The scheduler also applies aggregates, affinity, traits and NUMA, so "probably has room" is an
+   estimate, but "may find no room" is a warning to take seriously: free up a host, or leave those instances.
+5. Keep **Destination** on *Automatic* (the scheduler picks a host with room) or choose a host (the estimate then
+   counts only that host), set **At a time** (2 parallel moves is a safe start) and click **Move N**.
 
    ![Drain dialog](../images/admin/dlg-drain.png)
 
-5. Follow the progress card: each instance goes *Queued → Migrating (with % of memory copied) → Moved to
+6. Follow the progress card: each instance goes *Queued → Migrating (with % of memory copied) → Moved to
    <host>*. For a live migration that doesn't converge use the row's **Force complete**; **Abort migration**
    stops it. Failed moves show the reason and can be retried with **Retry**. **Cancel queued** stops moves that
    haven't started.
 
    ![Draining a host](../images/admin/admin-host-draining.png)
 
-6. When **Instances on <host>** is empty (or holds only what you decided to leave), do the maintenance.
-7. Back on the Hypervisors list (or the host page) choose **End maintenance**. The host is enabled and the
+7. When **Instances on <host>** is empty (or holds only what you decided to leave), do the maintenance.
+8. Back on the Hypervisors list (or the host page) choose **End maintenance**. The host is enabled and the
    scheduler can use it again. Instances that were moved stay where they are.
 
 > Drains run in your browser tab: you can browse other pages meanwhile, but closing or reloading the tab
@@ -74,3 +80,12 @@ its instances can be rebuilt on other hosts from their volumes, shared storage o
 
 Open a host from the list to see its capacity bars, hypervisor type and IP, maintenance state and reason, the
 moves in progress and every instance on the host with its status and what a drain would do with it.
+
+## VMware: before maintenance mode
+
+On a vCenter or VCF cloud, **Hosts → ⋮ → Enter maintenance mode** shows what the host runs (running and
+powered-off virtual machines) and whether the other connected hosts of its cluster have room for the running
+ones: memory configured on the running VMs and the CPU the host uses now, against the free memory and CPU of the
+other hosts. It warns when the largest VM fits on no single host, when the host is in no cluster, and whether
+DRS is on (with DRS off, or not fully automated, migrate the VMs yourself or the task waits). HA admission
+control may reserve part of the free room, so treat it as an estimate.

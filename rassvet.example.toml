@@ -52,6 +52,11 @@ interface = "public"          # public | internal | admin
 # default_region = "RegionOne"
 # ca_file = "/etc/ssl/certs/openstack-ca.pem"
 insecure_tls = false
+# Token used by admin pages: auto (default) | project | system. With auto, a user who also has
+# the admin role on the system gets a system-scoped token at sign-in; admin calls fall back
+# from one token to the other when a service refuses it (401 / 403): Keystone tries the system
+# token first, other services the project token. For clouds that enforce scope (enforce_scope).
+# admin_scope = "auto"
 
 # Optional: Monitors extension. Dashboards of instances and physical servers, read from a
 # Prometheus-compatible API (Prometheus, VictoriaMetrics…). Without this table the extension is

@@ -777,16 +777,22 @@ pub async fn capacity(
             "the admin role is required to view capacity",
         ));
     }
-    let (_, list) = gateway::call(
-        &st,
-        &ctx,
-        Svc::Placement,
-        Method::GET,
-        "resource_providers",
-        &[],
-        None,
-    )
-    .await?;
+    // The token Placement accepts (project or system scope) is used for every provider.
+    let stv = &st;
+    let ((_, list), ctx) =
+        gateway::with_admin_token(&st, &ctx, Svc::Placement, true, |c| async move {
+            gateway::call(
+                stv,
+                &c,
+                Svc::Placement,
+                Method::GET,
+                "resource_providers",
+                &[],
+                None,
+            )
+            .await
+        })
+        .await?;
     let providers = list["resource_providers"]
         .as_array()
         .cloned()

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Picker } from "@/components/Picker";
 import { type Column, DataTable } from "@/components/DataTable";
+import { useToast } from "@/components/Toast";
+import { copyText } from "@/components/CodeBlock";
 import { ErrorNotice, PageHeader } from "@/components/ui";
 import { useAdminCatalog } from "@/lib/identity";
 import { Enabled } from "./shared";
@@ -42,6 +44,7 @@ const columns: Column<Row>[] = [
 ];
 
 export default function Endpoints() {
+  const toast = useToast();
   const cat = useAdminCatalog();
   const [region, setRegion] = useState("");
   const [iface, setIface] = useState("");
@@ -83,6 +86,7 @@ export default function Endpoints() {
         rowKey={(r) => r.id}
         loading={cat.isPending}
         tableId="admin-endpoints"
+        rowActions={(r) => [{ label: tr("Copy URL"), icon: "copy", onSelect: () => void copyText(r.url).then((ok) => ok && toast(tr("URL copied"))) }]}
         onRefresh={() => cat.refetch()}
         refreshing={cat.isFetching}
         filterPlaceholder={tr("Filter by service or URL")}

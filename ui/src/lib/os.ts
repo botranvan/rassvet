@@ -853,6 +853,8 @@ export interface FloatingIp {
   project_id: string;
   created_at?: string;
   updated_at?: string;
+  /** expose-port-forwarding-in-fip: the port forwarding rules on this address. */
+  port_forwardings?: { protocol: string; external_port?: number | null; external_port_range?: string | null }[];
   /** DNS integration: record published in Designate for this address (set at allocation). */
   dns_name?: string;
   dns_domain?: string;

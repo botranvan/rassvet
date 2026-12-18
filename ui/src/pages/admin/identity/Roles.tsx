@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Column, DataTable } from "@/components/DataTable";
+import { copyText } from "@/components/CodeBlock";
 import { api } from "@/lib/api";
 import { ConfirmDialog, Dialog } from "@/components/Dialog";
 import { useToast } from "@/components/Toast";
@@ -41,26 +42,6 @@ export default function Roles() {
       value: (r) => r.domain_id ?? "",
     },
     { key: "id", width: "10rem", hideBelow: "xl", header: "ID", cell: (r) => <Mono>{r.id}</Mono>, value: (r) => r.id },
-    {
-      key: "actions", width: "5.5rem",
-      header: "",
-      wrap: true,
-      className: "w-20 text-right",
-      cell: (r) => (
-        <div className="flex justify-end gap-1">
-          <button onClick={() => setEditing(r)} aria-label={tr("Edit {name}", { name: r.name })} className="rounded-md p-1.5 text-muted hover:bg-ink/5 hover:text-ink">
-            <Icon name="pencil" />
-          </button>
-          <button
-            onClick={() => setDeleting(r)}
-            aria-label={tr("Delete {name}", { name: r.name })}
-            className="rounded-md p-1.5 text-muted hover:bg-led-red/10 hover:text-led-red"
-          >
-            <Icon name="trash" />
-          </button>
-        </div>
-      ),
-    },
   ];
 
   return (
@@ -89,6 +70,12 @@ export default function Roles() {
         onRefresh={() => roles.refetch()}
         refreshing={roles.isFetching}
         onBulkDone={() => qc.invalidateQueries({ queryKey: ["identity"] })}
+        rowActions={(r) => [
+          { label: tr("Edit role"), icon: "pencil", onSelect: () => setEditing(r) },
+          { label: tr("Copy ID"), icon: "copy", onSelect: () => void copyText(r.id).then((ok) => ok && toast(tr("ID copied"))) },
+          "-",
+          { label: tr("Delete role"), icon: "trash", danger: true, hint: BUILTIN.has(r.name) ? tr("default") : undefined, onSelect: () => setDeleting(r) },
+        ]}
         bulkActions={[
           {
             id: "delete",

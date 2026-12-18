@@ -168,6 +168,9 @@ pub struct RequestContext {
     pub token: Arc<Token>,
     pub region: Option<String>,
     pub interface: Interface,
+    /// System-scoped token of the same user, kept only when it carries the admin role
+    /// (clouds that enforce scope want one for some admin APIs). See [`Self::as_system`].
+    pub system_token: Option<Arc<str>>,
 }
 
 impl RequestContext {
@@ -211,9 +214,35 @@ impl RequestContext {
         self.token.project.as_ref().map(|p| p.id.as_str())
     }
 
-    /// Whether the session has the admin role on its current scope.
+    /// Whether the session is an admin: the admin role on its project, or a system-scoped
+    /// admin token (admin calls may then need [`Self::as_system`]).
     pub fn is_admin(&self) -> bool {
+        self.token.has_role("admin") || self.system_token.is_some()
+    }
+
+    /// Whether the project-scoped token itself has the admin role.
+    pub fn is_project_admin(&self) -> bool {
         self.token.has_role("admin")
+    }
+
+    /// The same context, sending the system-scoped token instead (the project token's
+    /// catalog is kept for endpoint lookups). None without a system token.
+    pub fn as_system(&self) -> Option<Self> {
+        let value = self.system_token.as_deref()?;
+        let mut token = (*self.token).clone();
+        token.value = value.to_owned();
+        token.project = None;
+        token.system = true;
+        if !token.has_role("admin") {
+            token.roles.push(rassvet_os_client::IdName {
+                id: String::new(),
+                name: "admin".into(),
+            });
+        }
+        Some(Self {
+            token: Arc::new(token),
+            ..self.clone()
+        })
     }
 
     /// Request builder with the session's token already attached.

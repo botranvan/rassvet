@@ -61,6 +61,7 @@ async fn serve_with(prom: &MockServer, is_admin: bool, extra: &str) -> String {
         token: Arc::new(token),
         region: Some("RegionOne".into()),
         interface: Interface::Public,
+        system_token: None,
     };
     let app = Router::new()
         .merge(monitors(prom, extra).router())

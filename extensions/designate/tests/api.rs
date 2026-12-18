@@ -58,6 +58,7 @@ async fn serve(designate: &MockServer, is_admin: bool) -> String {
         token: Arc::new(token),
         region: Some("RegionOne".into()),
         interface: Interface::Public,
+        system_token: None,
     };
     let app = Router::new().merge(Designate.router()).layer(Ext(ctx));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

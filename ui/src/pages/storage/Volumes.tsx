@@ -7,7 +7,7 @@ import { useProjects } from "@/lib/identity";
 import { VOLUME_STATUSES, choice, filters, useProjectFilter, useZoneFilter, idFilter, cinderName } from "@/lib/filters";
 import { type Volume, os, useInvalidate, useListOrPages, volumeBusy, volumeStatus } from "@/lib/os";
 import { AcceptTransferDialog } from "./Transfers";
-import { CreateVolumeDialog, useServerNames, useVolumeActions } from "./volumeActions";
+import { CreateVolumeDialog, ManageVolumeDialog, useServerNames, useVolumeActions } from "./volumeActions";
 import { tr, trx } from "@/lib/i18n";
 
 export { CreateVolumeDialog, useServerNames } from "./volumeActions";
@@ -35,6 +35,7 @@ export default function Volumes({ admin = false }: { admin?: boolean }) {
   const [creating, setCreating] = useState(false);
   useNewParam(setCreating);
   const [accepting, setAccepting] = useState(false);
+  const [managing, setManaging] = useState(false);
   const projectName = (v: Volume) => {
     const p = v["os-vol-tenant-attr:tenant_id"] ?? "";
     return projects.data?.find((x) => x.id === p)?.name ?? p;
@@ -92,7 +93,12 @@ export default function Volumes({ admin = false }: { admin?: boolean }) {
             : tr("Block storage from Cinder. Instances boot from volumes by default; extra volumes can be attached as data disks.")
         }
         actions={
-          !admin && (
+          admin ? (
+            <Button onClick={() => setManaging(true)}>
+              <Icon name="hard-drive" />
+              {tr("Manage existing volume")}
+            </Button>
+          ) : (
             <>
               <Button onClick={() => setAccepting(true)}>
                 <Icon name="inbox" />
@@ -143,6 +149,7 @@ export default function Volumes({ admin = false }: { admin?: boolean }) {
       />
       <CreateVolumeDialog open={creating} onClose={() => setCreating(false)} />
       {accepting && <AcceptTransferDialog onClose={() => setAccepting(false)} />}
+      {managing && <ManageVolumeDialog onClose={() => setManaging(false)} />}
       {actions.dialogs}
     </>
   );

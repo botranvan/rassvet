@@ -15,6 +15,7 @@ import { DrsRulesDialog } from "./DrsRules";
 import { DatacentersDialog, DeleteEntityDialog, NewClusterDialog } from "./HostConfig";
 import { clusterPath } from "./ClusterDetail";
 import { hostPath } from "./HostDetail";
+import { MaintenanceImpact } from "./maintenanceImpact";
 import { PoolAllocationDialog } from "./PoolAllocation";
 import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
 import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
@@ -276,6 +277,9 @@ export function Hosts() {
                 {tr("Running virtual machines must move to other hosts first: in a DRS cluster in fully automated mode vCenter migrates them, otherwise migrate or power them off yourself. The task waits until the host is empty.")}
               </p>
               <Switch checked={evacuate} onChange={setEvacuate} label={tr("Also move powered-off virtual machines")} className="mt-4" />
+              <div className="mt-4">
+                <MaintenanceImpact vc={mm.host.vc} host={mm.host.host} movePoweredOff={evacuate} />
+              </div>
             </>
           ) : (
             <p className="text-sm">{tr("The host can run virtual machines again, and DRS may move some back to it.")}</p>

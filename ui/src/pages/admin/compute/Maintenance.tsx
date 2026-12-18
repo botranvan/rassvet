@@ -4,6 +4,7 @@
  * running instances, cold-migrate stopped ones and confirm), evacuate the instances of a
  * host that is down, and put it back (enable).
  */
+import { DrainImpact } from "./drainImpact";
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { ActionDialog } from "@/components/ActionDialog";
@@ -477,6 +478,7 @@ function DrainDialog({
           )}
         </ul>
       )}
+      {!loading && <DrainImpact svc={svc} servers={moves.map((m) => m.server)} computes={computes} target={target} />}
       {evacuate && !canEvacuate && <p className="text-sm text-led-red">{tr("Nova only evacuates from a host whose compute service is down or forced down.")}</p>}
       {!evacuate && svc.status === "enabled" && (
         <div className="space-y-2">

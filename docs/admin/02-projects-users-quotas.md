@@ -48,6 +48,29 @@ everywhere, give it sparingly).
 - **Reset to defaults** removes the project's own limits.
 - The **Defaults** tab sets the default quotas for every project that has no limits of its own.
 
+## Row menus
+
+Every row of **Users**, **Projects**, **Roles**, **Groups** and **Application credentials** ends with a **⋮**
+menu:
+
+- **Users** — view, edit, reset password, add to a project, enable / disable, delete (not your own account).
+- **Projects** — view, edit, add a member, give a group access, edit quotas, usage, enable / disable, delete
+  (not the project you work in).
+- **Roles** — edit, copy ID, delete (default roles are marked).
+- **Application credentials** — copy ID, delete. **Services & endpoints** and **API access** rows copy the URL.
+
+## Domain roles
+
+The user and group pages have a **Domain roles** card next to **System roles**. **Add** a role on a domain:
+
+- **Inherited by every project in the domain** (on by default) — the role applies on each project of the
+  domain, including projects created later. The usual way to give a team access to all projects of a domain
+  without adding them to each one.
+- Off — the role applies to the domain itself (domain-scoped token), e.g. a domain admin who manages the
+  domain's users and projects.
+
+Remove a role with the **×** on its badge. Roles given on a project itself are not affected.
+
 ## Other identity pages
 
 - **Roles** — create and rename roles.

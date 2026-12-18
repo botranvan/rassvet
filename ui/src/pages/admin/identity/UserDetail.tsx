@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useParams } from "react-router";
 import { Link, useNavigate } from "@/components/Link";
-import { ConfirmDialog, Dialog } from "@/components/Dialog";
+import { ConfirmDialog } from "@/components/Dialog";
 import { useToast } from "@/components/Toast";
-import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, Detail, ErrorNotice, Icon, Mono, PageHeader } from "@/components/ui";
 import { fmtDate, isPast } from "@/lib/format";
 import {
   type AppCredential,
@@ -19,9 +19,9 @@ import {
 } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { AssignRolesDialog, Enabled, useDomainName } from "./shared";
-import { UserDialog } from "./Users";
+import { ResetPasswordDialog, UserDialog } from "./Users";
 import { tr, trx } from "@/lib/i18n";
-import { SystemRolesCard, UserGroupsCard } from "./Groups";
+import { DomainRolesCard, SystemRolesCard, UserGroupsCard } from "./Groups";
 
 type Membership = { id: string; name: string; roles: string[] };
 
@@ -190,6 +190,7 @@ export default function UserDetail() {
 
           <UserGroupsCard userId={id} userName={u?.name ?? id} />
           <SystemRolesCard kind="users" id={id} />
+          <DomainRolesCard kind="users" id={id} />
 
           <Card flush title={tr("Application credentials{v}", { v: appCreds.data ? ` (${appCreds.data.length})` : "" })}>
             <ErrorNotice error={appCreds.error} className="m-4" />
@@ -308,72 +309,5 @@ export default function UserDetail() {
         {tr("Anything using")}{" "}<strong className="font-medium">{revokingCred?.name}</strong>{" "}{tr("loses access immediately.")}
       </ConfirmDialog>
     </>
-  );
-}
-
-function ResetPasswordDialog({
-  open,
-  onClose,
-  userId,
-  userName,
-}: {
-  open: boolean;
-  onClose: () => void;
-  userId: string;
-  userName: string;
-}) {
-  const update = useUpdateUser();
-  const toast = useToast();
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const mismatch = confirm.length > 0 && password !== confirm;
-  function close() {
-    update.reset();
-    setPassword("");
-    setConfirm("");
-    onClose();
-  }
-  return (
-    <Dialog
-      open={open}
-      onClose={close}
-      size="sm"
-      title={tr("Reset password for {userName}", { userName })}
-      description={tr("Their current sessions end and they sign in with the new password.")}
-      onSubmit={() =>
-        !mismatch &&
-        update.mutate(
-          { id: userId, password },
-          {
-            onSuccess: () => {
-              toast(tr("Password for {userName} reset", { userName }));
-              close();
-            },
-          },
-        )
-      }
-      footer={
-        <>
-          <Button type="button" onClick={close}>
-            {tr("Cancel")}
-          </Button>
-          <Button type="submit" variant="primary" busy={update.isPending} disabled={!password || mismatch}>
-            {tr("Reset password")}
-          </Button>
-        </>
-      }
-    >
-      <Field label={tr("New password")}>
-        {(id) => (
-          <Input id={id} type="password" required autoFocus autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        )}
-      </Field>
-      <Field label={tr("Confirm new password")} hint={mismatch ? <span className="text-led-red">{tr("Doesn't match.")}</span> : undefined}>
-        {(id) => (
-          <Input id={id} type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        )}
-      </Field>
-      <ErrorNotice error={update.error} />
-    </Dialog>
   );
 }

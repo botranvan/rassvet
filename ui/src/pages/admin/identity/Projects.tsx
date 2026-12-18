@@ -6,10 +6,12 @@ import { type BulkAction, type Column, DataTable } from "@/components/DataTable"
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Dialog } from "@/components/Dialog";
+import { ActionDialog } from "@/components/ActionDialog";
 import { useToast } from "@/components/Toast";
 import { Button, ErrorNotice, Field, Icon, Input, Mono, PageHeader, Switch, Textarea } from "@/components/ui";
 import { type Project, useCreateProject, useDomains, useIdentitySearch, useProjects, useUpdateProject } from "@/lib/identity";
-import { Enabled, useDomainName } from "./shared";
+import { AssignRolesDialog, Enabled, useDomainName } from "./shared";
+import { GroupProjectRolesDialog } from "./Groups";
 import { tr, trx } from "@/lib/i18n";
 import { TagInput, TagList } from "@/components/TagInput";
 
@@ -25,6 +27,10 @@ export default function Projects() {
   const serverSearch = !!whole.data?.truncated;
   const projects = useIdentitySearch<Project>("projects", { q: serverSearch ? search : "", domain_id: domain });
   const [creating, setCreating] = useState(false);
+  const [open, setOpen] = useState<{ kind: "edit" | "member" | "group" | "delete"; p: Project } | null>(null);
+  const close = () => setOpen(null);
+  const update = useUpdateProject();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const rows = projects.data?.rows.filter((p) => !p.is_domain);
@@ -118,8 +124,25 @@ export default function Projects() {
         onSearch={serverSearch ? setSearch : undefined}
         rowActions={(p) => [
           { label: tr("View details"), icon: "eye", onSelect: () => navigate(p.id) },
+          "-",
+          { label: tr("Edit project"), icon: "pencil", onSelect: () => setOpen({ kind: "edit", p }) },
+          { label: tr("Add member"), icon: "user-plus", onSelect: () => setOpen({ kind: "member", p }) },
+          { label: tr("Give a group access"), icon: "users", onSelect: () => setOpen({ kind: "group", p }) },
           { label: tr("Edit quotas"), icon: "gauge", onSelect: () => navigate(`/admin/quotas?project=${encodeURIComponent(p.id)}`) },
           { label: tr("Usage"), icon: "chart-bar", onSelect: () => navigate(`/admin/compute/usage?project=${encodeURIComponent(p.id)}`) },
+          "-",
+          {
+            label: p.enabled ? tr("Disable") : tr("Enable"),
+            icon: p.enabled ? "lock" : "lock-open",
+            disabled: p.id === current && p.enabled ? tr("You are working in this project") : false,
+            onSelect: () =>
+              update.mutate(
+                { id: p.id, enabled: !p.enabled },
+                { onSuccess: (x) => toast(`${x.name} ${x.enabled ? tr("enabled") : tr("disabled")}`) },
+              ),
+          },
+          "-",
+          { label: tr("Delete project"), icon: "trash", danger: true, disabled: p.id === current ? tr("You are working in this project") : false, onSelect: () => setOpen({ kind: "delete", p }) },
         ]}
         onBulkDone={() => qc.invalidateQueries({ queryKey: ["identity"] })}
         filterPlaceholder={serverSearch ? tr("Search project names on the server") : tr("Filter by any column")}
@@ -138,6 +161,22 @@ export default function Projects() {
         }
       />
       <ProjectDialog open={creating} onClose={() => setCreating(false)} onSaved={(p) => navigate(p.id)} />
+      {open?.kind === "edit" && <ProjectDialog key={open.p.id} open project={open.p} onClose={close} />}
+      {open?.kind === "member" && <AssignRolesDialog open projectId={open.p.id} onClose={close} title={tr("Add member to {v}", { v: open.p.name })} />}
+      {open?.kind === "group" && <GroupProjectRolesDialog projectId={open.p.id} onClose={close} />}
+      {open?.kind === "delete" && (
+        <ActionDialog
+          onClose={close}
+          danger
+          title={tr("Delete project {name}?", { name: open.p.name })}
+          submitLabel={tr("Delete project")}
+          done={tr("Project {name} deleted", { name: open.p.name })}
+          onDone={() => qc.invalidateQueries({ queryKey: ["identity"] })}
+          run={() => api.del(path(open.p))}
+        >
+          <p className="text-sm">{tr("The project and its role assignments are deleted. Servers, volumes and networks it owns are not removed and become orphaned, so clean them up first. This can't be undone.")}</p>
+        </ActionDialog>
+      )}
     </>
   );
 }

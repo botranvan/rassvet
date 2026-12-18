@@ -58,6 +58,7 @@ type Kind =
   | "bootable"
   | "reset"
   | "migrate"
+  | "unmanage"
   | "delete";
 
 export function useVolumeActions({ onDeleted }: { onDeleted?: () => void } = {}) {
@@ -113,6 +114,12 @@ export function useVolumeActions({ onDeleted }: { onDeleted?: () => void } = {})
         disabled: v.migration_status === "migrating" ? tr("Already migrating") : READY.includes(v.status) ? false : tr("Not possible while {status}", { status: v.status }),
         onSelect: dlg(v, "migrate"),
       },
+      session.is_admin && {
+        label: tr("Unmanage volume"),
+        icon: "unlink",
+        disabled: attached ? tr("Detach it first") : ["available", "error", "error_restoring", "error_extending"].includes(v.status) ? false : tr("Not possible while {status}", { status: v.status }),
+        onSelect: dlg(v, "unmanage"),
+      },
       "-",
       {
         label: tr("Delete volume"),
@@ -152,6 +159,25 @@ export function useVolumeActions({ onDeleted }: { onDeleted?: () => void } = {})
       )}
       {o.kind === "reset" && <ResetVolumeDialog volume={v} onClose={close} />}
       {o.kind === "migrate" && <MigrateVolumeDialog volume={v} onClose={close} />}
+      {o.kind === "unmanage" && (
+        <ActionDialog
+          onClose={close}
+          danger
+          title={tr("Unmanage {volName}?", { volName: volName(v) })}
+          submitLabel={tr("Unmanage")}
+          done={tr("{volName} is no longer managed by Cinder", { volName: volName(v) })}
+          refresh={["volume"]}
+          onDone={onDeleted}
+          run={() => os.action("volume", `volumes/${v.id}`, { "os-unmanage": {} })}
+        >
+          <p className="text-sm">{tr("Cinder forgets the volume, but its data stays on the storage backend. It no longer counts against the project's quota, and it can be managed again later. Cinder refuses volumes that still have snapshots.")}</p>
+          {v["os-vol-host-attr:host"] && (
+            <p className="mt-3 text-sm">
+              {tr("Backend")}: <Mono>{v["os-vol-host-attr:host"]}</Mono>
+            </p>
+          )}
+        </ActionDialog>
+      )}
       {o.kind === "delete" && (
         <ActionDialog
           onClose={close}
@@ -436,6 +462,144 @@ function ResetVolumeDialog({ volume, onClose }: { volume: Volume; onClose: () =>
       run={() => os.action("volume", `volumes/${volume.id}`, { "os-reset_status": { status } })}
     >
       <Field label={tr("Status")}>{(id) => <Picker id={id} value={status} onChange={setStatus} options={STATUSES.map((s) => ({ value: s, label: s }))} />}</Field>
+    </ActionDialog>
+  );
+}
+
+// =========================================================================== manage existing
+
+interface Manageable {
+  reference: Record<string, string>;
+  size: number;
+  safe_to_manage: boolean;
+  reason_not_safe?: string | null;
+  cinder_id?: string | null;
+  extra_info?: string | null;
+}
+
+/** The backend part of a pool name: `host@backend#pool` → `host@backend`. */
+export const backendOf = (pool: string) => pool.split("#")[0];
+
+/**
+ * Admin: bring a volume that already exists on a storage backend under Cinder's management
+ * (`POST manageable_volumes`). It lands in the project the session works in.
+ */
+export function ManageVolumeDialog({ onClose }: { onClose: () => void }) {
+  const session = useSession().data!;
+  const pools = useOsGet<Pool[]>("volume", "scheduler-stats/get_pools", (r: { pools: Pool[] }) => r.pools, { q: { detail: "True" } });
+  const types = useVolumeTypes();
+  const [host, setHost] = useState("");
+  const listed = useOsGet<Manageable[]>("volume", "manageable_volumes/detail", (r: { "manageable-volumes": Manageable[] }) => r["manageable-volumes"], {
+    q: { host: backendOf(host) },
+    enabled: !!host,
+  });
+  const [mode, setMode] = useState<"list" | "name" | "id">("list");
+  const [picked, setPicked] = useState("");
+  const [ref, setRef] = useState("");
+  const [name, setName] = useState("");
+  const [type, setType] = useState("");
+  const [description, setDescription] = useState("");
+  const [bootable, setBootable] = useState(false);
+  const items = listed.data ?? [];
+  const refKey = (m: Manageable) => JSON.stringify(m.reference);
+  const chosen = items.find((m) => refKey(m) === picked);
+  const reference = mode === "list" ? chosen?.reference : ref.trim() ? { [mode === "name" ? "source-name" : "source-id"]: ref.trim() } : undefined;
+  const label = (r: Record<string, string>) => r["source-name"] ?? r["source-id"] ?? Object.values(r)[0] ?? "";
+  return (
+    <ActionDialog
+      onClose={onClose}
+      size="lg"
+      title={tr("Manage an existing volume")}
+      description={tr("Cinder takes over a volume that already exists on a storage backend, without copying it. It is added to the project you work in ({project}); transfer it afterwards to give it to another project.", { project: session.project?.name ?? "—" })}
+      submitLabel={tr("Manage volume")}
+      canSubmit={!!host && !!reference && !!session.project}
+      done={tr("Volume managed")}
+      refresh={["volume"]}
+      run={() =>
+        os.post("volume", "manageable_volumes", {
+          volume: {
+            host,
+            ref: reference,
+            name: name.trim() || (reference ? label(reference) : undefined),
+            volume_type: type || undefined,
+            description: description || undefined,
+            bootable,
+          },
+        })
+      }
+    >
+      <Field label={tr("Pool")} hint={tr("Format host@backend#pool, as the scheduler reports it.")}>
+        {(id) => (
+          <Picker
+            id={id}
+            value={host}
+            onChange={(v) => {
+              setHost(v);
+              setPicked("");
+            }}
+            searchable
+            loading={pools.isPending}
+            placeholder={tr("Choose a pool")}
+            options={(pools.data ?? []).map((p) => ({ value: p.name, label: p.name, description: p.capabilities?.volume_backend_name }))}
+          />
+        )}
+      </Field>
+      <Tabs
+        value={mode}
+        onChange={setMode}
+        tabs={[
+          { id: "list", label: tr("Found on the backend") },
+          { id: "name", label: tr("By name") },
+          { id: "id", label: tr("By backend ID") },
+        ]}
+      />
+      {mode === "list" ? (
+        <Field
+          label={tr("Volume on the backend")}
+          hint={host && !listed.isPending && items.length === 0 && !listed.error ? tr("The driver reported no volume here, or can't list them: enter the name instead.") : undefined}
+        >
+          {(id) => (
+            <Picker
+              id={id}
+              value={picked}
+              onChange={setPicked}
+              searchable
+              disabled={!host}
+              loading={!!host && listed.isPending}
+              placeholder={host ? tr("Choose a volume") : tr("Choose a pool first")}
+              options={items.map((m) => ({
+                value: refKey(m),
+                label: label(m.reference),
+                description: m.safe_to_manage ? m.extra_info ?? undefined : m.reason_not_safe ?? undefined,
+                meta: `${m.size} GB`,
+                disabled: m.safe_to_manage ? false : m.cinder_id ? tr("Already managed") : m.reason_not_safe || tr("Not safe to manage"),
+              }))}
+            />
+          )}
+        </Field>
+      ) : (
+        <Field label={mode === "name" ? tr("Name on the backend") : tr("ID on the backend")} hint={tr("As the storage driver knows it, e.g. the LUN or RBD image name.")}>
+          {(id) => <Input id={id} value={ref} onChange={(e) => setRef(e.target.value)} className="font-mono" />}
+        </Field>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={tr("Name in Cinder")} hint={tr("Defaults to the name on the backend.")}>
+          {(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} />}
+        </Field>
+        <Field label={tr("Volume type")}>
+          {(id) => (
+            <Picker
+              id={id}
+              value={type}
+              onChange={setType}
+              options={[{ value: "", label: tr("Default") }, ...(types.data ?? []).map((t) => ({ value: t.name, label: t.name, description: t.description ?? undefined }))]}
+            />
+          )}
+        </Field>
+      </div>
+      <Field label={tr("Description")}>{(id) => <Textarea id={id} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
+      <Switch checked={bootable} onChange={setBootable} label={tr("Bootable")} hint={tr("The volume holds an operating system and can boot an instance.")} />
+      <ErrorNotice error={pools.error ?? listed.error} />
     </ActionDialog>
   );
 }

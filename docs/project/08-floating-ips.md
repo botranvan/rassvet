@@ -25,6 +25,20 @@ The instance's network must be behind a router with a gateway on that external n
 ([Networks and routers](06-networks-and-routers.md)), and a [security group](07-security-groups.md) must
 allow the traffic.
 
+## Port forwarding
+
+One floating IP can serve several instances, each on its own port — e.g. SSH to three instances through
+`203.0.113.20:2201`, `:2202` and `:2203`. It needs the Neutron `floating-ip-port-forwarding` extension (the menu
+entry is hidden without it) and an address that is **not associated**.
+
+1. Choose the address's **⋮ → Port forwarding…** (or click *N port forwarding rules* in **Points to**).
+2. Under **New rule** pick the **Protocol** (TCP or UDP), the **Instance port**, the **External port** and the
+   **Internal port** (defaults to the external one). With the port-ranges extension, both can be ranges like
+   `8000:8010`. An external port already forwarded on the address is refused before it is sent.
+3. Click **Add rule**. Existing rules are listed above; the bin icon removes one.
+
+The instance's security group must still allow the internal port.
+
 ## Move or release
 
 - **Associate** again to point the address at another port.

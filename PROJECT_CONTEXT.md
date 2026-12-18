@@ -116,12 +116,13 @@ Datacenter console: sidebar uses `side-*` tokens (0030) — white in light theme
 Stateful Python mock (scratchpad, not in repo) of Keystone + Glance + Nova + Neutron + Cinder + Placement (+ Octavia list): BFV server create makes a volume from the image, state transitions with delays, quotas/limits, hypervisors, resource providers with a nested VGPU provider, Neutron agents. Headless Chromium screenshots, launch wizard driven end-to-end, horizontal-overflow check across widths, curl checks of gateway allow-list/admin gating and the launch body.
 
 ## Roadmap
-- Next candidates: identity tables still lack ⋮ row menus (users, projects, roles, app credentials); Neutron quotas (admin), BGP/VPNaaS/FWaaS, port forwarding, volume migration/manage-unmanage (admin), Keystone groups management UI, Rassvet login through federation (WebSSO), Neutron/Cinder usage reports.
+- Done: ⋮ row menus on identity tables; floating IP port forwarding; volume manage / unmanage (admin); domain and inherited domain roles for users and groups; system-scope admin token (`[[cloud]] admin_scope`); drain capacity estimate (Nova, Placement) and vSphere enter-maintenance impact.
+- Next candidates: BGP/VPNaaS/FWaaS, Rassvet login through federation (WebSSO), Neutron/Cinder usage reports, audit log UI.
 - Later: server-side (marker) pagination for very large lists, federation/SSO, MFA, SSE updates, i18n (en, vi), "show CLI equivalent", code-splitting the UI bundle (≈590 kB).
 
 ## Known limits / open questions
 - Sessions: in memory by default; optional memcached store (0017); deleted after idle / max lifetime / token expiry (0024). If memcached is down during a logout, other instances keep their memory copy until idle timeout.
-- Admin features use the project-scoped admin token; clouds enforcing system scope may need system-scope tokens later.
+- Admin token: at password sign-in Rassvet also asks Keystone for a system-scoped token and keeps it only when it carries `admin` (`OsLogin.system`). `gateway::with_admin_token` tries the project and system tokens for admin calls in the order set by `admin_scope` (`auto`: project first, Keystone system first; `system`; `project` = never), retrying on 401/403. App-credential sign-in has no system token. vSphere maintenance impact is typechecked only (no vCenter mock run).
 - Pagination: main Nova/Neutron/Cinder lists are server-paged (0021/0022); other lists are client-side (gateway `all_pages` caps at 5000, Glance at 2000). Keystone has no paging (server search + truncated notice).
 - Federation: management only; Rassvet login via WebSSO/OIDC not implemented yet.
 - Instance console opens Nova's noVNC URL in a new window (needs the noVNC proxy reachable from the browser).

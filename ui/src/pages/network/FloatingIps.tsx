@@ -14,6 +14,7 @@ import { type FloatingIp, networkStatus, os, useInvalidate, useListOrPages, useN
 import { useSession } from "@/lib/session";
 import { tr } from "@/lib/i18n";
 import { DnsDomainField, dnsDomain, dnsNameOk, floatingName, useNeutronDns } from "./dns";
+import { PortForwardingDialog, usePortForwardingSupport } from "./portForwarding";
 
 export default function FloatingIps({ admin = false }: { admin?: boolean }) {
   const session = useSession().data!;
@@ -54,6 +55,8 @@ export default function FloatingIps({ admin = false }: { admin?: boolean }) {
   const [associating, setAssociating] = useState<FloatingIp | null>(null);
   const [releasing, setReleasing] = useState<FloatingIp | null>(null);
   const [editing, setEditing] = useState<FloatingIp | null>(null);
+  const [forwarding, setForwarding] = useState<FloatingIp | null>(null);
+  const pf = usePortForwardingSupport();
   const navigate = useNavigate();
 
   const netName = (id: string) => nets.data?.find((n) => n.id === id)?.name ?? id;
@@ -83,6 +86,12 @@ export default function FloatingIps({ admin = false }: { admin?: boolean }) {
       header: tr("Points to"),
       cell: (f) => {
         const t = target(f);
+        if (!t && f.port_forwardings?.length)
+          return (
+            <button type="button" className="hover:text-cable" onClick={() => setForwarding(f)}>
+              {tr("{n} port forwarding rules", { n: f.port_forwardings.length })}
+            </button>
+          );
         if (!t) return <span className="text-muted">{tr("nothing")}</span>;
         return t.id ? (
           <Link to={`/compute/instances/${t.id}`} className="hover:text-cable">
@@ -140,6 +149,12 @@ export default function FloatingIps({ admin = false }: { admin?: boolean }) {
               : { label: tr("Associate"), icon: "link", onSelect: () => setAssociating(f) },
             f.port_id && { label: tr("Move to another instance"), icon: "arrow-right-left", onSelect: () => setAssociating(f) },
             t?.id && { label: tr("Open instance"), icon: "server", onSelect: () => navigate(`/compute/instances/${t.id}`) },
+            pf.on && {
+              label: tr("Port forwarding…"),
+              icon: "split",
+              disabled: f.port_id ? tr("Disassociate it first: port forwarding needs an unassociated floating IP") : false,
+              onSelect: () => setForwarding(f),
+            },
             { label: tr("Edit description"), icon: "edit", onSelect: () => setEditing(f) },
             "-",
             { label: tr("Release"), icon: "trash", danger: true, onSelect: () => setReleasing(f) },
@@ -171,6 +186,14 @@ export default function FloatingIps({ admin = false }: { admin?: boolean }) {
       <AllocateDialog open={allocating} admin={admin} onClose={() => setAllocating(false)} />
       {associating && <AssociateDialog fip={associating} admin={admin} onClose={() => setAssociating(null)} />}
       {editing && <EditFipDialog fip={editing} onClose={() => setEditing(null)} />}
+      {forwarding && (
+        <PortForwardingDialog
+          fip={forwarding}
+          ports={(ports.data ?? []).filter((p) => !p.project_id || p.project_id === forwarding.project_id)}
+          serverName={(p) => servers.data?.find((s) => s.id === p.device_id)?.name}
+          onClose={() => setForwarding(null)}
+        />
+      )}
       {releasing && (
         <ActionDialog
           onClose={() => setReleasing(null)}

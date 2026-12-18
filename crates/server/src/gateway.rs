@@ -195,7 +195,13 @@ const VOLUME_ACTIONS: &[&str] = &[
     "os-volume_upload_image",
     "os-retype",
 ];
-const VOLUME_ADMIN_ACTIONS: &[&str] = &["os-reset_status", "os-force_delete", "os-migrate_volume"];
+const VOLUME_ADMIN_ACTIONS: &[&str] = &[
+    "os-reset_status",
+    "os-force_delete",
+    "os-migrate_volume",
+    // Cinder forgets the volume; the data stays on the backend.
+    "os-unmanage",
+];
 const GROUP_ACTIONS: &[&str] = &["delete"];
 const GROUP_ADMIN_ACTIONS: &[&str] = &["reset_status"];
 const GROUP_CREATE: &[&str] = &["create-from-src"];
@@ -354,6 +360,12 @@ static RULES: &[Rule] = &[
     r(Network, M::GET, "floatingips/{id}"),
     r(Network, M::PUT, "floatingips/{id}"),
     r(Network, M::DELETE, "floatingips/{id}"),
+    // Port forwarding on a floating IP (floating-ip-port-forwarding): one address, many instances.
+    r(Network, M::GET, "floatingips/{id}/port_forwardings"),
+    r(Network, M::POST, "floatingips/{id}/port_forwardings"),
+    r(Network, M::GET, "floatingips/{id}/port_forwardings/{id}"),
+    r(Network, M::PUT, "floatingips/{id}/port_forwardings/{id}"),
+    r(Network, M::DELETE, "floatingips/{id}/port_forwardings/{id}"),
     r(Network, M::GET, "quotas/{id}/details"),
     r(Network, M::GET, "quotas/{id}"),
     r(Network, M::GET, "quotas/{id}/default"),
@@ -541,6 +553,10 @@ static RULES: &[Rule] = &[
     admin(Volume, M::PUT, "os-services/disable"),
     admin(Volume, M::PUT, "os-services/disable-log-reason"),
     admin(Volume, M::GET, "scheduler-stats/get_pools"),
+    // Bring a volume that already exists on a backend under Cinder's management (3.8+).
+    admin(Volume, M::GET, "manageable_volumes"),
+    admin(Volume, M::GET, "manageable_volumes/detail"),
+    admin(Volume, M::POST, "manageable_volumes"),
     // ---- Placement (admin only)
     admin(Placement, M::GET, "resource_providers"),
     admin(Placement, M::GET, "resource_providers/{id}"),
@@ -598,6 +614,15 @@ static RULES: &[Rule] = &[
     admin(Identity, M::GET, "system/groups/{id}/roles"),
     admin(Identity, M::PUT, "system/groups/{id}/roles/{id}"),
     admin(Identity, M::DELETE, "system/groups/{id}/roles/{id}"),
+    // Domain roles of users and groups, direct or inherited by every project of the domain.
+    admin(Identity, M::PUT, "domains/{id}/users/{id}/roles/{id}"),
+    admin(Identity, M::DELETE, "domains/{id}/users/{id}/roles/{id}"),
+    admin(Identity, M::PUT, "domains/{id}/groups/{id}/roles/{id}"),
+    admin(Identity, M::DELETE, "domains/{id}/groups/{id}/roles/{id}"),
+    admin(Identity, M::PUT, "OS-INHERIT/domains/{id}/users/{id}/roles/{id}/inherited_to_projects"),
+    admin(Identity, M::DELETE, "OS-INHERIT/domains/{id}/users/{id}/roles/{id}/inherited_to_projects"),
+    admin(Identity, M::PUT, "OS-INHERIT/domains/{id}/groups/{id}/roles/{id}/inherited_to_projects"),
+    admin(Identity, M::DELETE, "OS-INHERIT/domains/{id}/groups/{id}/roles/{id}/inherited_to_projects"),
     // Glance metadata definitions: read for everyone, managed by admins.
     r(Image, M::GET, "metadefs/namespaces"),
     r(Image, M::GET, "metadefs/namespaces/{name}"),
@@ -857,6 +882,7 @@ pub async fn handle(
         return Err(admin_needed("use this API"));
     }
 
+    let mut admin_call = rule.admin;
     let mut all_pages = false;
     let mut query = Vec::new();
     for (k, v) in url::form_urlencoded::parse(raw.as_deref().unwrap_or("").as_bytes()) {
@@ -864,8 +890,11 @@ pub async fn handle(
             all_pages = v == "1" || v == "true";
             continue;
         }
-        if ADMIN_PARAMS.contains(&k.as_ref()) && !ctx.is_admin() {
-            return Err(admin_needed("list other projects' resources"));
+        if ADMIN_PARAMS.contains(&k.as_ref()) {
+            if !ctx.is_admin() {
+                return Err(admin_needed("list other projects' resources"));
+            }
+            admin_call = true;
         }
         query.push((k.into_owned(), v.into_owned()));
     }
@@ -893,6 +922,7 @@ pub async fn handle(
             if !ctx.is_admin() {
                 return Err(admin_needed(&format!("run {action}")));
             }
+            admin_call = true;
         } else if !user.contains(&action.as_str()) {
             return Err(ApiError::new(
                 StatusCode::BAD_REQUEST,
@@ -904,15 +934,82 @@ pub async fn handle(
         tracing::info!(user = %ctx.token.user.name, service = svc.name(), %method, %path, "change");
     }
 
-    if all_pages && method == Method::GET {
-        return Ok(Json(call_all(&st, &ctx, svc, &path, &query).await?).into_response());
-    }
-    let (status, value) = call(&st, &ctx, svc, method, &path, &query, body.as_ref()).await?;
+    let (stv, pathv, queryv, bodyv, methodv) = (&st, &path, &query, body.as_ref(), &method);
+    let ((status, value), _) = with_admin_token(&st, &ctx, svc, admin_call, |c| async move {
+        if all_pages && *methodv == Method::GET {
+            call_all(stv, &c, svc, pathv, queryv)
+                .await
+                .map(|v| (StatusCode::OK, v))
+        } else {
+            call(stv, &c, svc, methodv.clone(), pathv, queryv, bodyv).await
+        }
+    })
+    .await?;
     Ok(if value.is_null() {
         status.into_response()
     } else {
         (status, Json(value)).into_response()
     })
+}
+
+/// Run `f` with the session's token, or for an admin call with the admin token(s) in the
+/// order of [`admin_contexts`]: on a 401 / 403 (a policy refusal, so nothing was done) the
+/// next token is tried. Returns the result and the context that got it, to reuse for
+/// follow-up calls.
+pub async fn with_admin_token<T, F, Fut>(
+    st: &AppState,
+    ctx: &RequestContext,
+    svc: Svc,
+    admin_call: bool,
+    f: F,
+) -> Result<(T, RequestContext), ApiError>
+where
+    F: Fn(RequestContext) -> Fut,
+    Fut: std::future::Future<Output = Result<T, ApiError>>,
+{
+    let scope = st
+        .by_id
+        .get(&ctx.cloud_id)
+        .map(|c| c.cfg.admin_scope)
+        .unwrap_or_default();
+    let tries = admin_contexts(scope, ctx, svc, admin_call);
+    let n = tries.len();
+    let mut last = None;
+    for (i, c) in tries.into_iter().enumerate() {
+        match f(c.clone()).await {
+            Err(e) if i + 1 < n && matches!(e.status.as_u16(), 401 | 403) => {
+                tracing::debug!(service = svc.name(), status = %e.status, system = c.token.system, "admin call refused with this scope, trying the other token");
+                last = Some(e);
+            }
+            Err(e) => return Err(e),
+            Ok(v) => return Ok((v, c)),
+        }
+    }
+    Err(last.unwrap_or_else(|| ApiError::new(StatusCode::BAD_GATEWAY, "no token to send")))
+}
+
+/// The contexts an admin call is tried with, in order: the project token and/or the
+/// system-scoped one (`admin_scope`). Keystone prefers the system token, the other services
+/// the project token; one that isn't admin is left out.
+fn admin_contexts(
+    scope: crate::config::AdminScope,
+    ctx: &RequestContext,
+    svc: Svc,
+    admin_call: bool,
+) -> Vec<RequestContext> {
+    use crate::config::AdminScope;
+    let system = match ctx.as_system() {
+        Some(s) if admin_call && scope != AdminScope::Project => s,
+        _ => return vec![ctx.clone()],
+    };
+    if !ctx.is_project_admin() {
+        return vec![system];
+    }
+    if scope == AdminScope::System || svc == Identity {
+        vec![system, ctx.clone()]
+    } else {
+        vec![ctx.clone(), system]
+    }
 }
 
 #[cfg(test)]
@@ -981,6 +1078,21 @@ mod tests {
                 .admin
         );
         assert!(
+            find_rule(Identity, &M::PUT, "domains/d1/groups/g1/roles/r1")
+                .unwrap()
+                .admin
+        );
+        assert!(
+            find_rule(
+                Identity,
+                &M::DELETE,
+                "OS-INHERIT/domains/d1/users/u1/roles/r1/inherited_to_projects"
+            )
+            .unwrap()
+            .admin
+        );
+        assert!(find_rule(Identity, &M::PUT, "domains/d1/groups/g1/roles").is_none());
+        assert!(
             find_rule(Identity, &M::PUT, "system/users/u1/roles/r1")
                 .unwrap()
                 .admin
@@ -1012,6 +1124,12 @@ mod tests {
         );
         assert!(find_rule(Volume, &M::GET, "qos-specs").is_some_and(|r| r.admin));
         assert!(find_rule(Network, &M::PUT, "routers/r1/add_router_interface").is_some());
+        assert!(
+            find_rule(Network, &M::POST, "floatingips/f1/port_forwardings")
+                .is_some_and(|r| !r.admin)
+        );
+        assert!(find_rule(Network, &M::DELETE, "floatingips/f1/port_forwardings/pf1").is_some());
+        assert!(find_rule(Network, &M::DELETE, "floatingips/f1/port_forwardings").is_none());
         assert!(find_rule(Network, &M::DELETE, "networks").is_none());
         assert!(
             find_rule(
@@ -1047,6 +1165,20 @@ mod tests {
         assert!(!find_rule(Network, &M::POST, "rbac-policies").unwrap().admin);
         assert!(find_rule(Volume, &M::POST, "volumes/v1/action").is_some());
         assert!(
+            find_rule(Volume, &M::POST, "manageable_volumes")
+                .unwrap()
+                .admin
+        );
+        assert!(
+            find_rule(Volume, &M::GET, "manageable_volumes/detail")
+                .unwrap()
+                .admin
+        );
+        assert!(
+            VOLUME_ADMIN_ACTIONS.contains(&"os-unmanage")
+                && !VOLUME_ACTIONS.contains(&"os-unmanage")
+        );
+        assert!(
             find_rule(Placement, &M::GET, "resource_providers/x/usages")
                 .unwrap()
                 .admin
@@ -1064,6 +1196,81 @@ mod tests {
         );
         assert!(find_rule(Volume, &M::PUT, "os-services/failover_host").is_none());
         assert!(find_rule(Volume, &M::PUT, "os-services/set-log").is_none());
+    }
+
+    fn ctx(project_admin: bool, system: bool) -> RequestContext {
+        use rassvet_os_client::{Catalog, IdName, ProjectRef, Token};
+        RequestContext {
+            cloud_id: "lab".into(),
+            auth_url: "https://keystone/v3".into(),
+            http: reqwest::Client::new(),
+            token: std::sync::Arc::new(Token {
+                value: "project-token".into(),
+                expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
+                user: ProjectRef {
+                    id: "u1".into(),
+                    name: "alice".into(),
+                    domain: None,
+                },
+                project: Some(ProjectRef {
+                    id: "p1".into(),
+                    name: "ops".into(),
+                    domain: None,
+                }),
+                domain: None,
+                system: false,
+                roles: vec![IdName {
+                    id: "r".into(),
+                    name: if project_admin { "admin" } else { "member" }.into(),
+                }],
+                methods: vec!["password".into()],
+                catalog: Catalog::default(),
+            }),
+            region: None,
+            interface: rassvet_os_client::Interface::Public,
+            system_token: system.then(|| std::sync::Arc::from("system-token")),
+        }
+    }
+
+    fn order(
+        scope: crate::config::AdminScope,
+        c: &RequestContext,
+        svc: Svc,
+        admin_call: bool,
+    ) -> Vec<&'static str> {
+        admin_contexts(scope, c, svc, admin_call)
+            .iter()
+            .map(|c| {
+                if c.token.value == "system-token" {
+                    "system"
+                } else {
+                    "project"
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn admin_token_order() {
+        use crate::config::AdminScope::*;
+        let both = ctx(true, true);
+        assert!(both.is_admin());
+        assert_eq!(order(Auto, &both, Compute, true), ["project", "system"]);
+        assert_eq!(order(Auto, &both, Identity, true), ["system", "project"]);
+        assert_eq!(order(System, &both, Compute, true), ["system", "project"]);
+        assert_eq!(order(Project, &both, Identity, true), ["project"]);
+        // Not an admin call: always the project token.
+        assert_eq!(order(Auto, &both, Identity, false), ["project"]);
+        // Admin on the system only: the project token would be refused anyway.
+        let sys_only = ctx(false, true);
+        assert!(sys_only.is_admin() && !sys_only.is_project_admin());
+        assert_eq!(order(Auto, &sys_only, Compute, true), ["system"]);
+        let s = sys_only.as_system().unwrap();
+        assert!(s.token.system && s.token.project.is_none() && s.is_admin());
+        // No system token.
+        let member = ctx(false, false);
+        assert!(!member.is_admin());
+        assert_eq!(order(Auto, &member, Compute, true), ["project"]);
     }
 
     #[test]

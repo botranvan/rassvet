@@ -91,6 +91,12 @@ export default function Profile() {
                   ))}
                 </span>
               </Detail>
+              {session.system_admin && (
+                <Detail label={tr("System scope")}>
+                  <Badge tone="warn">admin</Badge>{" "}
+                  <span className="text-muted">{tr("Admin pages also use a system-scoped token.")}</span>
+                </Detail>
+              )}
               <Detail label={tr("Token expires")}>
                 {fmtDate(session.expires_at)} <span className="text-muted">({tr("in {v}", { v: age(new Date(2 * Date.now() - new Date(session.expires_at).getTime()).toISOString()) })})</span>
               </Detail>

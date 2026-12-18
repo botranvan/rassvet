@@ -43,3 +43,15 @@ existing volumes keep working. **Enable service** puts it back.
 **Storage → All volumes** and **All backups** list everything across projects with a **Project** column. Extra
 admin actions: **Reset status** (for volumes stuck in a transitional state), **Migrate volume** to another
 backend, and force delete.
+
+### Manage and unmanage volumes
+
+- **Manage existing volume** (button on **All volumes**) brings a volume that already exists on a storage
+  backend under Cinder, without copying it — e.g. a LUN or RBD image created outside OpenStack, or a volume
+  moved from another cloud. Choose the **Pool**, then the volume Cinder's driver **found on the backend** (volumes
+  already managed or not safe to manage are greyed out with the reason), or enter its **name** or **backend ID**
+  when the driver can't list them. Give it a name, a volume type and the bootable flag. The volume is added to
+  the project you work in; use a [transfer](../project/05-volumes.md) to hand it to another project.
+- **⋮ → Unmanage volume** (admin) does the opposite: Cinder forgets the volume but its data stays on the
+  backend, and it stops counting against the project's quota. Detach it first; Cinder refuses volumes that
+  still have snapshots.

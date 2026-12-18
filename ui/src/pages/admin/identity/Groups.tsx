@@ -10,7 +10,7 @@ import { ActionDialog } from "@/components/ActionDialog";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Link, useNavigate } from "@/components/Link";
 import { MultiPicker, Picker } from "@/components/Picker";
-import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, Switch, Textarea } from "@/components/ui";
 import { type RoleAssignment, type User, useDomains, useProjects, useRoles, useUsers } from "@/lib/identity";
 import { os, useInvalidate, useOsGet, useOsList } from "@/lib/os";
 import { useDomainName } from "./shared";
@@ -254,6 +254,7 @@ export function GroupDetail() {
               </dl>
             </Card>
             <SystemRolesCard kind="groups" id={g.id} />
+            <DomainRolesCard kind="groups" id={g.id} />
           </div>
           <div className="space-y-6">
             <Card
@@ -594,6 +595,147 @@ function SystemRoleDialog({ kind, id, have, roles, onClose }: { kind: "users" | 
           />
         )}
       </Field>
+    </ActionDialog>
+  );
+}
+
+type DomainRole = { domain: { id: string; name: string }; role: { id: string; name: string }; inherited: boolean };
+
+/** Domain role assignments, direct or inherited by the domain's projects (OS-INHERIT). */
+function domainRoles(list?: RoleAssignment[]): DomainRole[] {
+  const out: DomainRole[] = [];
+  for (const a of list ?? []) {
+    const d = a.scope.domain;
+    if (!d) continue;
+    out.push({
+      domain: { id: d.id, name: d.name ?? d.id },
+      role: { id: a.role.id, name: a.role.name ?? a.role.id },
+      inherited: (a.scope as Record<string, unknown>)["OS-INHERIT:inherited_to"] === "projects",
+    });
+  }
+  return out.sort((x, y) => x.domain.name.localeCompare(y.domain.name) || Number(x.inherited) - Number(y.inherited) || x.role.name.localeCompare(y.role.name));
+}
+
+const domainRolePath = (kind: "users" | "groups", id: string, domainId: string, roleId: string, inherited: boolean) =>
+  inherited
+    ? `OS-INHERIT/domains/${domainId}/${kind}/${id}/roles/${roleId}/inherited_to_projects`
+    : `domains/${domainId}/${kind}/${id}/roles/${roleId}`;
+
+/**
+ * Roles of a user or group on domains. A direct domain role works with a domain-scoped token
+ * (domain admins); an inherited one is given on every project of the domain, present and future.
+ */
+export function DomainRolesCard({ kind, id }: { kind: "users" | "groups"; id: string }) {
+  const assignments = useAssignments({ [kind === "users" ? "user.id" : "group.id"]: id });
+  const rows = domainRoles(assignments.data);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<DomainRole | null>(null);
+  const refresh = useRefreshIdentity();
+  return (
+    <Card
+      title={tr("Domain roles")}
+      actions={
+        <Button className="h-8" onClick={() => setAdding(true)}>
+          <Icon name="plus" />
+          {tr("Add")}
+        </Button>
+      }
+    >
+      <ErrorNotice error={assignments.error} />
+      {assignments.data && rows.length === 0 && (
+        <p className="text-sm text-muted">{tr("None. A role on a domain can be inherited by every project in it, including projects created later.")}</p>
+      )}
+      <ul className="space-y-2">
+        {rows.map((r) => (
+          <li key={`${r.domain.id}:${r.role.id}:${r.inherited}`} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">{r.domain.name}</span>
+            <Badge tone={r.role.name === "admin" ? "warn" : "accent"} onRemove={() => setRemoving(r)} removeLabel={tr("Remove role {name}", { name: r.role.name })}>
+              {r.role.name}
+            </Badge>
+            {r.inherited && <span className="text-xs text-muted">{tr("inherited by all projects")}</span>}
+          </li>
+        ))}
+      </ul>
+      {adding && <DomainRoleDialog kind={kind} id={id} have={rows} onClose={() => setAdding(false)} />}
+      {removing && (
+        <ActionDialog
+          onClose={() => setRemoving(null)}
+          danger
+          title={tr("Remove role {name} on domain {domain}?", { name: removing.role.name, domain: removing.domain.name })}
+          submitLabel={tr("Remove")}
+          done={tr("Domain role removed")}
+          onDone={refresh}
+          run={() => os.del("identity", domainRolePath(kind, id, removing.domain.id, removing.role.id, removing.inherited))}
+        >
+          <p className="text-sm">
+            {removing.inherited
+              ? tr("Every project of the domain stops giving this role through the domain. Roles given on a project itself stay.")
+              : tr("Domain-scoped tokens stop carrying this role.")}
+          </p>
+        </ActionDialog>
+      )}
+    </Card>
+  );
+}
+
+function DomainRoleDialog({ kind, id, have, onClose }: { kind: "users" | "groups"; id: string; have: DomainRole[]; onClose: () => void }) {
+  const domains = useDomains();
+  const roles = useRoles();
+  const refresh = useRefreshIdentity();
+  const [domain, setDomain] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [inherited, setInherited] = useState(true);
+  const dom = domain || domains.data?.find((d) => d.id === "default")?.id || domains.data?.[0]?.id || "";
+  const held = (roleId: string) => have.some((h) => h.domain.id === dom && h.role.id === roleId && h.inherited === inherited);
+  return (
+    <ActionDialog
+      onClose={onClose}
+      size="md"
+      title={tr("Add domain roles")}
+      submitLabel={tr("Add")}
+      canSubmit={!!dom && picked.length > 0}
+      done={tr("Domain roles added")}
+      onDone={refresh}
+      run={async () => {
+        for (const r of picked) await os.put("identity", domainRolePath(kind, id, dom, r, inherited));
+      }}
+    >
+      <Field label={tr("Domain")}>
+        {(fid) => (
+          <Picker
+            id={fid}
+            value={dom}
+            onChange={(v) => {
+              setDomain(v);
+              setPicked([]);
+            }}
+            options={(domains.data ?? []).map((d) => ({ value: d.id, label: d.name }))}
+          />
+        )}
+      </Field>
+      <Field label={tr("Roles")}>
+        {(fid) => (
+          <MultiPicker
+            id={fid}
+            values={picked}
+            onChange={setPicked}
+            options={(roles.data ?? []).map((r) => ({ value: r.id, label: r.name, description: r.description ?? undefined, disabled: held(r.id) ? tr("Already granted") : false }))}
+          />
+        )}
+      </Field>
+      <Switch
+        checked={inherited}
+        onChange={(v) => {
+          setInherited(v);
+          setPicked([]);
+        }}
+        label={tr("Inherited by every project in the domain")}
+        hint={
+          inherited
+            ? tr("The role applies on each project of the domain, including projects created later.")
+            : tr("The role applies to the domain itself (domain-scoped tokens), e.g. a domain admin who manages its users and projects.")
+        }
+      />
     </ActionDialog>
   );
 }

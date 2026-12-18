@@ -53,6 +53,8 @@ pub struct OsLogin {
     pub token: Arc<Token>,
     pub projects: Vec<ProjectRef>,
     pub region: Option<String>,
+    /// System-scoped token with the admin role (`admin_scope`), when Keystone gave one.
+    pub system: Option<Arc<str>>,
 }
 
 /// A vCenter / ESXi session. Those end after some idle time on the endpoint's side (30
@@ -486,6 +488,8 @@ struct StoredOsLogin {
     token: StoredToken,
     projects: Vec<ProjectRef>,
     region: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    system: Option<String>,
 }
 
 /// Sessions stored before multi-cloud sessions (one cloud each), still read after an upgrade.
@@ -511,6 +515,7 @@ impl From<StoredV1> for Stored {
             token: v.token,
             projects: v.projects,
             region: v.region,
+            system: None,
         });
         Self {
             logins: BTreeMap::from([(v.cloud_id.clone(), login)]),
@@ -578,6 +583,7 @@ impl From<&OsLogin> for StoredOsLogin {
             },
             projects: l.projects.clone(),
             region: l.region.clone(),
+            system: l.system.as_deref().map(str::to_owned),
         }
     }
 }
@@ -600,6 +606,7 @@ impl From<StoredOsLogin> for OsLogin {
             }),
             projects: l.projects,
             region: l.region,
+            system: l.system.map(Arc::from),
         }
     }
 }
@@ -769,6 +776,7 @@ mod tests {
             }),
             projects: vec![],
             region: Some("RegionOne".into()),
+            system: Some(Arc::from("gAAAA-system")),
         })
     }
 
@@ -853,6 +861,10 @@ mod tests {
             assert_eq!(l.token.value, "gAAAA-secret");
             assert_eq!(l.unscoped.as_deref(), Some("unscoped-token"));
             assert_eq!(l.region.as_deref(), Some("RegionOne"));
+            assert_eq!(l.system.as_deref(), Some("gAAAA-system"));
+            if secret.is_some() {
+                assert!(!raw.windows(12).any(|w| w == b"gAAAA-system"));
+            }
             assert_eq!(s.prefs["table.x"]["q"], "web");
         }
     }

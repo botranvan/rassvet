@@ -20,6 +20,8 @@ export interface SessionInfo {
   project: ProjectRef | null;
   roles: IdName[];
   is_admin: boolean;
+  /** Admin through a system-scoped token (Keystone system role), whatever the project role. */
+  system_admin?: boolean;
   expires_at: string;
   region: string | null;
   regions: string[];

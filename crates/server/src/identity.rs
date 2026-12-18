@@ -78,7 +78,10 @@ pub fn router() -> Router<AppState> {
         .nest("/admin", admin)
 }
 
-async fn require_admin(req: Request, next: Next) -> Response {
+/// Admin pages: the admin role is required. With a system-scoped admin token (only kept when
+/// `admin_scope` isn't `project`), Keystone gets that one: a system admin may manage every
+/// domain, and clouds enforcing scope refuse project tokens on some identity APIs.
+async fn require_admin(mut req: Request, next: Next) -> Response {
     match req.extensions().get::<RequestContext>() {
         None => ApiError::new(StatusCode::UNAUTHORIZED, "not logged in").into_response(),
         Some(ctx) if !ctx.is_admin() => ApiError::new(
@@ -86,7 +89,12 @@ async fn require_admin(req: Request, next: Next) -> Response {
             "the admin role is required for this page",
         )
         .into_response(),
-        Some(_) => next.run(req).await,
+        Some(ctx) => {
+            if let Some(system) = ctx.as_system() {
+                req.extensions_mut().insert(system);
+            }
+            next.run(req).await
+        }
     }
 }
 

@@ -187,6 +187,13 @@ pub struct CloudConfig {
     /// Without it every signed-in user has the admin role.
     #[serde(default)]
     pub access: crate::platform::roles::Access,
+    /// OpenStack: which Keystone token admin pages use. `auto` (default): when the user also
+    /// holds the admin role on the system, Rassvet gets a system-scoped token at sign-in and
+    /// admin calls fall back from one token to the other on 401 / 403 (Keystone first with
+    /// the system token, the other services with the project token). `system`: the system
+    /// token first everywhere. `project`: never ask for a system token.
+    #[serde(default)]
+    pub admin_scope: AdminScope,
 }
 
 fn default_domain() -> String {
@@ -213,6 +220,16 @@ pub enum AccountMode {
     #[default]
     User,
     Service,
+}
+
+/// See [`CloudConfig::admin_scope`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AdminScope {
+    #[default]
+    Auto,
+    Project,
+    System,
 }
 
 impl CloudConfig {

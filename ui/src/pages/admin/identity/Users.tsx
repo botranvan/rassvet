@@ -6,6 +6,7 @@ import { type BulkAction, type Column, DataTable } from "@/components/DataTable"
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Dialog } from "@/components/Dialog";
+import { ActionDialog } from "@/components/ActionDialog";
 import { useToast } from "@/components/Toast";
 import { Button, ErrorNotice, Field, Icon, Input, Mono, PageHeader, Switch, Textarea } from "@/components/ui";
 import {
@@ -18,7 +19,7 @@ import {
   useUpdateUser,
   useIdentitySearch,
 } from "@/lib/identity";
-import { Enabled, useDomainName } from "./shared";
+import { AssignRolesDialog, Enabled, useDomainName } from "./shared";
 import { tr, trx } from "@/lib/i18n";
 
 export default function Users() {
@@ -34,6 +35,10 @@ export default function Users() {
   const serverSearch = !!whole.data?.truncated;
   const users = useIdentitySearch<User>("users", { q: serverSearch ? search : "", domain_id: domain });
   const [creating, setCreating] = useState(false);
+  const [open, setOpen] = useState<{ kind: "edit" | "password" | "project" | "delete"; u: User } | null>(null);
+  const close = () => setOpen(null);
+  const update = useUpdateUser();
+  const toast = useToast();
   const navigate = useNavigate();
   const projectName = (id?: string | null) => (id ? (projects.data?.find((p) => p.id === id)?.name ?? id) : "");
 
@@ -126,6 +131,26 @@ export default function Users() {
         onRefresh={() => users.refetch()}
         refreshing={users.isFetching}
         onSearch={serverSearch ? setSearch : undefined}
+        rowActions={(u) => [
+          { label: tr("View details"), icon: "eye", onSelect: () => navigate(u.id) },
+          "-",
+          { label: tr("Edit user"), icon: "pencil", onSelect: () => setOpen({ kind: "edit", u }) },
+          { label: tr("Reset password"), icon: "key", onSelect: () => setOpen({ kind: "password", u }) },
+          { label: tr("Add to a project"), icon: "user-plus", onSelect: () => setOpen({ kind: "project", u }) },
+          "-",
+          {
+            label: u.enabled ? tr("Disable") : tr("Enable"),
+            icon: u.enabled ? "lock" : "lock-open",
+            disabled: u.id === me && u.enabled ? tr("You can't disable your own account") : false,
+            onSelect: () =>
+              update.mutate(
+                { id: u.id, enabled: !u.enabled },
+                { onSuccess: (x) => toast(`${x.name} ${x.enabled ? tr("enabled") : tr("disabled")}`) },
+              ),
+          },
+          "-",
+          { label: tr("Delete user"), icon: "trash", danger: true, disabled: u.id === me ? tr("You can't delete yourself") : false, onSelect: () => setOpen({ kind: "delete", u }) },
+        ]}
         onBulkDone={() => qc.invalidateQueries({ queryKey: ["identity"] })}
         filterPlaceholder={serverSearch ? tr("Search user names on the server") : tr("Filter by any column")}
         empty={tr("No users in this domain.")}
@@ -143,6 +168,25 @@ export default function Users() {
         }
       />
       <UserDialog open={creating} onClose={() => setCreating(false)} onSaved={(u) => navigate(u.id)} />
+      {open?.kind === "edit" && <UserDialog key={open.u.id} open user={open.u} onClose={close} />}
+      {open?.kind === "password" && <ResetPasswordDialog open userId={open.u.id} userName={open.u.name} onClose={close} />}
+      {open?.kind === "project" && <AssignRolesDialog open userId={open.u.id} onClose={close} title={tr("Add {v} to a project", { v: open.u.name })} />}
+      {open?.kind === "delete" && (
+        <ActionDialog
+          onClose={close}
+          danger
+          title={tr("Delete user {name}?", { name: open.u.name })}
+          submitLabel={tr("Delete user")}
+          done={tr("User {name} deleted", { name: open.u.name })}
+          onDone={() => qc.invalidateQueries({ queryKey: ["identity"] })}
+          run={() => api.del(path(open.u))}
+        >
+          <p className="text-sm">
+            <strong className="font-medium">{open.u.name}</strong>
+            {tr(", their role assignments and application credentials are deleted. Resources they created stay in their projects. This can't be undone.")}
+          </p>
+        </ActionDialog>
+      )}
     </>
   );
 }
@@ -323,6 +367,74 @@ export function UserDialog({
       </Field>
       <Switch checked={enabled} onChange={setEnabled} label={tr("Enabled")} hint={tr("Disabled users can't sign in and their tokens stop working.")} />
       <ErrorNotice error={create.error ?? update.error ?? assign.error} />
+    </Dialog>
+  );
+}
+
+/** Set a new password for a user (admin). */
+export function ResetPasswordDialog({
+  open,
+  onClose,
+  userId,
+  userName,
+}: {
+  open: boolean;
+  onClose: () => void;
+  userId: string;
+  userName: string;
+}) {
+  const update = useUpdateUser();
+  const toast = useToast();
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const mismatch = confirm.length > 0 && password !== confirm;
+  function close() {
+    update.reset();
+    setPassword("");
+    setConfirm("");
+    onClose();
+  }
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      size="sm"
+      title={tr("Reset password for {userName}", { userName })}
+      description={tr("Their current sessions end and they sign in with the new password.")}
+      onSubmit={() =>
+        !mismatch &&
+        update.mutate(
+          { id: userId, password },
+          {
+            onSuccess: () => {
+              toast(tr("Password for {userName} reset", { userName }));
+              close();
+            },
+          },
+        )
+      }
+      footer={
+        <>
+          <Button type="button" onClick={close}>
+            {tr("Cancel")}
+          </Button>
+          <Button type="submit" variant="primary" busy={update.isPending} disabled={!password || mismatch}>
+            {tr("Reset password")}
+          </Button>
+        </>
+      }
+    >
+      <Field label={tr("New password")}>
+        {(id) => (
+          <Input id={id} type="password" required autoFocus autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        )}
+      </Field>
+      <Field label={tr("Confirm new password")} hint={mismatch ? <span className="text-led-red">{tr("Doesn't match.")}</span> : undefined}>
+        {(id) => (
+          <Input id={id} type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        )}
+      </Field>
+      <ErrorNotice error={update.error} />
     </Dialog>
   );
 }

@@ -133,6 +133,7 @@ async fn session_layer_inner(
                         token: l.token.clone(),
                         region: l.region.clone(),
                         interface: cloud.cfg.interface,
+                        system_token: l.system.clone(),
                     });
                 }
                 // vCenter / VCF: extensions that serve VMware clouds get a VMware session
@@ -302,6 +303,8 @@ pub struct SessionInfo {
     project: Option<ProjectRef>,
     roles: Vec<IdName>,
     is_admin: bool,
+    /// Admin through a system-scoped token (`admin_scope`), whatever the project role.
+    system_admin: bool,
     expires_at: chrono::DateTime<Utc>,
     region: Option<String>,
     regions: Vec<String>,
@@ -380,6 +383,7 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
             project: None,
             roles: vec![],
             is_admin: false,
+            system_admin: false,
             expires_at: login.expires_at(),
             region: None,
             regions: vec![],
@@ -401,7 +405,8 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
         user: l.token.user.clone(),
         project: l.token.project.clone(),
         roles: l.token.roles.clone(),
-        is_admin: l.token.has_role("admin"),
+        is_admin: l.token.has_role("admin") || l.system.is_some(),
+        system_admin: l.system.is_some(),
         expires_at: l.token.expires_at,
         region: l.region.clone(),
         regions: l.token.catalog.regions(),
@@ -446,6 +451,9 @@ async fn revoke(st: &AppState, cloud_id: &str, l: &CloudLogin) {
             let _ = ks.revoke(&l.token.value).await;
             if let Some(u) = &l.unscoped {
                 let _ = ks.revoke(u).await;
+            }
+            if let Some(t) = &l.system {
+                let _ = ks.revoke(t).await;
             }
         }
         _ => {
@@ -653,7 +661,7 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
         };
     };
 
-    let (unscoped, token, projects) = match req {
+    let (unscoped, token, projects, system) = match req {
         LoginRequest::Password {
             domain,
             username,
@@ -708,7 +716,8 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
                 }
                 None => unscoped.clone(),
             };
-            (Some(unscoped.value), token, projects)
+            let system = system_token(&cloud, ks, &unscoped.value).await;
+            (Some(unscoped.value), token, projects, system)
         }
         LoginRequest::ApplicationCredential { id, secret, .. } => {
             let token = ks
@@ -718,7 +727,7 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
                 )
                 .await?;
             let projects = token.project.clone().into_iter().collect();
-            (None, token, projects)
+            (None, token, projects, None)
         }
     };
 
@@ -729,8 +738,36 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
             region: pick_region(cloud.cfg.default_region.as_deref(), &token.catalog),
             token: Arc::new(token),
             projects,
+            system,
         }),
     ))
+}
+
+/// A system-scoped token for `admin_scope` = auto / system, kept only when it carries the
+/// admin role. Users without a system role assignment get a 401 from Keystone: no token.
+async fn system_token(
+    cloud: &crate::state::Cloud,
+    ks: &rassvet_os_client::Keystone,
+    unscoped: &str,
+) -> Option<Arc<str>> {
+    if cloud.cfg.admin_scope == crate::config::AdminScope::Project {
+        return None;
+    }
+    match ks
+        .authenticate(&AuthMethod::Token(unscoped.to_owned()), &Scope::System)
+        .await
+    {
+        Ok(t) if t.has_role("admin") => Some(Arc::from(t.value)),
+        Ok(t) => {
+            // A system reader / member token is no use to admin pages: drop it.
+            let _ = ks.revoke(&t.value).await;
+            None
+        }
+        Err(e) => {
+            tracing::debug!(cloud = %cloud.cfg.id, error = %e, "no system-scoped token");
+            None
+        }
+    }
 }
 
 /// `POST /api/auth/logout`: end the session and every cloud's tokens.
@@ -1315,6 +1352,54 @@ mod tests {
         let cl = cl.openstack().unwrap();
         assert_eq!(cl.unscoped.as_deref(), Some("tok-password"));
         cl.token.project.as_ref().unwrap().id.clone()
+    }
+
+    #[tokio::test]
+    async fn sign_in_keeps_a_system_admin_token() {
+        let ks = projects_keystone(Some("infra")).await;
+        // Without a system admin role (the catch-all answers a role-less token): none kept.
+        let Ok((_, cl)) = sign_in(&state_for(&ks), login(None)).await else {
+            panic!("sign-in should succeed");
+        };
+        assert!(cl.openstack().unwrap().system.is_none());
+
+        Mock::given(method("POST"))
+            .and(path("/v3/auth/tokens"))
+            .and(body_partial_json(
+                serde_json::json!({"auth": {"scope": {"system": {"all": true}}}}),
+            ))
+            .respond_with(
+                ResponseTemplate::new(201)
+                    .insert_header("X-Subject-Token", "tok-system")
+                    .set_body_json(serde_json::json!({"token": {
+                        "expires_at": "2099-01-01T00:00:00.000000Z",
+                        "methods": ["token"],
+                        "user": {"id": "u1", "name": "alice"},
+                        "system": {"all": true},
+                        "roles": [{"id": "r1", "name": "admin"}],
+                    }})),
+            )
+            .with_priority(1)
+            .mount(&ks)
+            .await;
+        let Ok((_, cl)) = sign_in(&state_for(&ks), login(None)).await else {
+            panic!("sign-in should succeed");
+        };
+        let l = cl.openstack().unwrap();
+        assert_eq!(l.system.as_deref(), Some("tok-system"));
+        assert_eq!(l.token.value, "tok-infra");
+
+        // admin_scope = "project": never asked for.
+        let cfg: crate::config::Config = toml::from_str(&format!(
+            "[[cloud]]\nid = \"lab\"\nname = \"Lab\"\nauth_url = \"{}/v3\"\nadmin_scope = \"project\"\n",
+            ks.uri()
+        ))
+        .unwrap();
+        let st = crate::state::build(cfg, vec![]).unwrap();
+        let Ok((_, cl)) = sign_in(&st, login(None)).await else {
+            panic!("sign-in should succeed");
+        };
+        assert!(cl.openstack().unwrap().system.is_none());
     }
 
     #[tokio::test]

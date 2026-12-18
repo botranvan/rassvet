@@ -13,6 +13,13 @@ Users with the `admin` role see a **Project / Admin** switch at the top of the l
    *Admin*, so you always know that changes affect every project.
 2. Click **Project** to go back to your own project's pages.
 
+> **System scope.** Clouds that enforce token scopes (`enforce_scope`) refuse some admin APIs with a
+> project-scoped token. When you also hold the admin role on the **system** (see *System roles* on a user's
+> page), Rassvet gets a system-scoped token at sign-in and uses it for admin calls a service refuses with the
+> project token (Keystone gets the system token first). Your profile shows *System scope: admin*. The cloud's
+> `admin_scope` setting in `rassvet.toml` can turn this off (`project`) or prefer the system token everywhere
+> (`system`).
+
 You can also press **Ctrl K** and type `admin view`. In the admin view the command palette searches
 instances and volumes of **all** projects.
 
