@@ -128,79 +128,78 @@ pub fn core() -> Vec<CoreNav> {
     ]
 }
 
-/// Menu of a non-OpenStack cloud (besides its overview), in the project section (these clouds
-/// have no admin mode): virtual machines and their resources (vCenter), and for VMware Cloud
-/// Foundation the SDDC Manager's resources too.
+/// Menu of a non-OpenStack cloud (besides its overview), as OpenStack's: the user screens
+/// (virtual machines and what they use) in the project section, the infrastructure (hosts,
+/// clusters, certificates, the SDDC Manager, NSX, …) in the admin section under `/admin`, for
+/// accounts the platform makes admins (`platform::roles`).
 #[rustfmt::skip]
 pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
     use crate::config::Platform;
-    let item = |group: &str, id: &str, label: &str, path: &str, icon: &str| NavItem {
+    let item = |section: NavSection, group: &str, id: &str, label: &str, path: &str, icon: &str| NavItem {
         id: id.into(),
         group: group.into(),
         label: label.into(),
-        path: path.into(),
+        path: match section {
+            NavSection::Admin => format!("/admin{path}"),
+            _ => path.into(),
+        },
         icon: icon.into(),
-        section: NavSection::Project,
+        section,
         role: None,
     };
+    let user = |g: &str, id: &str, l: &str, p: &str, i: &str| item(NavSection::Project, g, id, l, p, i);
+    let admin = |g: &str, id: &str, l: &str, p: &str, i: &str| item(NavSection::Admin, g, id, l, p, i);
     // Virtual machines and what they use, in vCenter (a VCF cloud's: every workload domain's).
     let vsphere = || vec![
-        item("Compute", "vs-vms", "Virtual machines", "/vsphere/vms", "monitor"),
-        item("Compute", "vs-templates", "Templates", "/vsphere/templates", "disc-3"),
-        item("Compute", "vs-customization", "Customization specs", "/vsphere/customization-specs", "settings"),
-        item("Compute", "vs-folders", "VM folders", "/vsphere/folders", "folder"),
-        item("Compute", "vs-tags", "Tags", "/vsphere/tags", "tags"),
-        item("Compute", "vs-snapshot-report", "Snapshot report", "/vsphere/snapshots", "camera"),
-        item("Storage", "vs-datastores", "Datastores", "/vsphere/datastores", "hard-drive"),
-        item("Storage", "vs-storage-policies", "Storage policies", "/vsphere/storage-policies", "shield-check"),
-        item("Storage", "vs-datastore-clusters", "Datastore clusters", "/vsphere/datastore-clusters", "database"),
-        item("Network", "vs-networks", "VM networks", "/vsphere/networks", "waypoints"),
+        user("Compute", "vs-vms", "Virtual machines", "/vsphere/vms", "monitor"),
+        user("Compute", "vs-templates", "Templates", "/vsphere/templates", "disc-3"),
+        user("Compute", "vs-customization", "Customization specs", "/vsphere/customization-specs", "settings"),
+        user("Compute", "vs-folders", "VM folders", "/vsphere/folders", "folder"),
+        user("Compute", "vs-tags", "Tags", "/vsphere/tags", "tags"),
+        user("Compute", "vs-snapshot-report", "Snapshot report", "/vsphere/snapshots", "camera"),
+        user("Storage", "vs-datastores", "Datastores", "/vsphere/datastores", "hard-drive"),
+        user("Storage", "vs-storage-policies", "Storage policies", "/vsphere/storage-policies", "shield-check"),
+        user("Network", "vs-networks", "VM networks", "/vsphere/networks", "waypoints"),
+        user("Monitoring", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
+        user("Monitoring", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
+    ];
+    // The vCenter Server's infrastructure.
+    let vsphere_admin = |vcf: bool| vec![
+        admin("Inventory", "vs-clusters", if vcf { "Clusters (vCenter)" } else { "Clusters" }, "/vsphere/clusters", "layers"),
+        admin("Inventory", "vs-hosts", if vcf { "Hosts (vCenter)" } else { "ESXi hosts" }, "/vsphere/hosts", if vcf { "server-cog" } else { "server" }),
+        admin("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
+        admin("Storage", "vs-datastore-clusters", "Datastore clusters", "/vsphere/datastore-clusters", "database"),
+        admin("Monitoring", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
+        admin("Management", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
+        admin("Management", "vs-key-providers", "Key providers", "/vsphere/key-providers", "lock-keyhole"),
+        admin("Management", "vs-certificates", if vcf { "vCenter certificates" } else { "Certificates" }, "/vsphere/certificates", "badge-check"),
+        admin("Management", "vs-appliance", "vCenter appliance", "/vsphere/appliance", "sliders-horizontal"),
     ];
     match p {
-        Platform::Vcenter => [vsphere(), vec![
-            item("Inventory", "vs-clusters", "Clusters", "/vsphere/clusters", "layers"),
-            item("Inventory", "vs-hosts", "ESXi hosts", "/vsphere/hosts", "server"),
-            item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
-            item("Inventory", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
-            item("Inventory", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
-            item("Inventory", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
-            item("Inventory", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
-            item("Inventory", "vs-certificates", "Certificates", "/vsphere/certificates", "badge-check"),
-            item("Inventory", "vs-appliance", "vCenter appliance", "/vsphere/appliance", "sliders-horizontal"),
-            item("Inventory", "vs-key-providers", "Key providers", "/vsphere/key-providers", "lock-keyhole"),
-        ]].concat(),
+        Platform::Vcenter => [vsphere(), vsphere_admin(false)].concat(),
         Platform::Vcf => [vsphere(), vec![
-            item("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
-            item("Inventory", "vcf-clusters", "Clusters (SDDC Manager)", "/vcf/clusters", "layers"),
-            item("Inventory", "vcf-hosts", "Hosts (SDDC Manager)", "/vcf/hosts", "server"),
-            item("Inventory", "vs-clusters", "Clusters (vCenter)", "/vsphere/clusters", "layers"),
-            item("Inventory", "vs-hosts", "Hosts (vCenter)", "/vsphere/hosts", "server-cog"),
-            item("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
-            item("Inventory", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
-            item("Inventory", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
-            item("Inventory", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
-            item("Network", "vcf-network-pools", "Network pools", "/vcf/network-pools", "network"),
-            item("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),
-            item("Network", "nsx-segments", "Segments (NSX)", "/vcf/nsx/segments", "waypoints"),
-            item("Network", "nsx-gateways", "Gateways (NSX)", "/vcf/nsx/gateways", "router"),
-            item("Network", "nsx-firewall", "Distributed firewall (NSX)", "/vcf/nsx/firewall", "shield"),
-            item("Management", "vcf-vcenters", "vCenter Servers", "/vcf/vcenters", "server-cog"),
-            item("Management", "vcf-nsx", "NSX Managers", "/vcf/nsx-managers", "shield"),
-            item("Management", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
-            item("Management", "vs-key-providers", "Key providers", "/vsphere/key-providers", "lock-keyhole"),
-            item("Management", "vcf-certificates", "Certificates (SDDC Manager)", "/vcf/certificates", "badge-check"),
-            item("Management", "vs-certificates", "vCenter certificates", "/vsphere/certificates", "badge-check"),
-            item("Management", "vs-appliance", "vCenter appliance", "/vsphere/appliance", "sliders-horizontal"),
-            item("Management", "vcf-passwords", "Passwords", "/vcf/passwords", "key-round"),
-            item("Management", "vcf-backups", "Backups", "/vcf/backups", "database-backup"),
-            item("Management", "vcf-licenses", "License keys", "/vcf/licenses", "key-square"),
-            item("Management", "vcf-users", "SDDC Manager users", "/vcf/users", "users"),
-            item("Management", "vcf-settings", "Settings", "/vcf/settings", "settings"),
-            item("Lifecycle", "vcf-bundles", "Bundles", "/vcf/bundles", "package"),
-            item("Lifecycle", "vcf-upgrades", "Upgrades", "/vcf/upgrades", "rocket"),
-            item("Lifecycle", "vcf-cluster-images", "Cluster images", "/vcf/cluster-images", "image"),
-            item("Operations", "vcf-tasks", "Tasks (SDDC Manager)", "/vcf/tasks", "list-checks"),
-            item("Operations", "vcf-health", "Health checks", "/vcf/health", "activity"),
+            admin("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
+            admin("Inventory", "vcf-clusters", "Clusters (SDDC Manager)", "/vcf/clusters", "layers"),
+            admin("Inventory", "vcf-hosts", "Hosts (SDDC Manager)", "/vcf/hosts", "server"),
+        ], vsphere_admin(true), vec![
+            admin("Network", "vcf-network-pools", "Network pools", "/vcf/network-pools", "network"),
+            admin("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),
+            admin("Network", "nsx-segments", "Segments (NSX)", "/vcf/nsx/segments", "waypoints"),
+            admin("Network", "nsx-gateways", "Gateways (NSX)", "/vcf/nsx/gateways", "router"),
+            admin("Network", "nsx-firewall", "Distributed firewall (NSX)", "/vcf/nsx/firewall", "shield"),
+            admin("Management", "vcf-vcenters", "vCenter Servers", "/vcf/vcenters", "server-cog"),
+            admin("Management", "vcf-nsx", "NSX Managers", "/vcf/nsx-managers", "shield"),
+            admin("Management", "vcf-certificates", "Certificates (SDDC Manager)", "/vcf/certificates", "badge-check"),
+            admin("Management", "vcf-passwords", "Passwords", "/vcf/passwords", "key-round"),
+            admin("Management", "vcf-backups", "Backups", "/vcf/backups", "database-backup"),
+            admin("Management", "vcf-licenses", "License keys", "/vcf/licenses", "key-square"),
+            admin("Management", "vcf-users", "SDDC Manager users", "/vcf/users", "users"),
+            admin("Management", "vcf-settings", "Settings", "/vcf/settings", "settings"),
+            admin("Lifecycle", "vcf-bundles", "Bundles", "/vcf/bundles", "package"),
+            admin("Lifecycle", "vcf-upgrades", "Upgrades", "/vcf/upgrades", "rocket"),
+            admin("Lifecycle", "vcf-cluster-images", "Cluster images", "/vcf/cluster-images", "image"),
+            admin("Operations", "vcf-tasks", "Tasks (SDDC Manager)", "/vcf/tasks", "list-checks"),
+            admin("Operations", "vcf-health", "Health checks", "/vcf/health", "activity"),
         ]].concat(),
         _ => vec![],
     }

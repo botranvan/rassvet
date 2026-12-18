@@ -5,8 +5,9 @@ import { platformInfo } from ".";
 import { ComponentsCard } from "./Components";
 import { VmwareDashboard } from "./Dashboard";
 
-/** Home page of a vCenter, ESXi or VCF cloud: what it is and how much it holds. */
-export default function PlatformOverview({ session }: { session: SessionInfo }) {
+/** Home page of a vCenter, ESXi or VCF cloud: what it is and how much it holds. The admin
+ *  overview (`/admin`) adds the infrastructure's health and the platform components. */
+export default function PlatformOverview({ session, admin = false }: { session: SessionInfo; admin?: boolean }) {
   const summary = usePlatformSummary(session);
   const info = platformInfo(session.platform);
   const data = summary.data;
@@ -45,11 +46,14 @@ export default function PlatformOverview({ session }: { session: SessionInfo }) 
 
       {summary.isPending && <p className="mb-6 text-sm text-muted">{tr("Loading…")}</p>}
 
-      <VmwareDashboard session={session} />
-
-      <div className="mb-6">
-        <ComponentsCard session={session} />
-      </div>
+      {admin && (
+        <>
+          <VmwareDashboard session={session} />
+          <div className="mb-6">
+            <ComponentsCard session={session} />
+          </div>
+        </>
+      )}
 
       <section className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
         <Card title={tr("Endpoint")}>

@@ -145,7 +145,7 @@ function HealthCard({ vcf }: { vcf: boolean }) {
     <Card title={tr("Health")}>
       <ErrorNotice error={hosts.error ?? vms.error} />
       <div className="divide-y divide-line">
-        {vcf && <Breakdown title={tr("Workload domains")} to="/vcf/domains" total={domains.data?.length} parts={healthParts(domains.data, (d) => domainHealth(d.status))} />}
+        {vcf && <Breakdown title={tr("Workload domains")} to="/admin/vcf/domains" total={domains.data?.length} parts={healthParts(domains.data, (d) => domainHealth(d.status))} />}
         <Breakdown title={tr("Hosts (vCenter)")} total={hosts.rows?.length} parts={healthParts(hosts.rows, (h) => hostHealth(h.connection_state))} />
         <Breakdown
           title={tr("Virtual machines")}
@@ -173,7 +173,7 @@ function TasksCard() {
     <Card
       title={tr("Recent tasks")}
       actions={
-        <Link to="/vcf/tasks" className="text-sm text-cable hover:underline">
+        <Link to="/admin/vcf/tasks" className="text-sm text-cable hover:underline">
           {tr("All tasks")}
         </Link>
       }

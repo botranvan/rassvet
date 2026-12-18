@@ -205,8 +205,8 @@ signs in: `vmware_sign_in()` gets the user name, the password (for that call onl
 `may_send_password()` rule, `sddc_get()` for the SDDC Manager paths it lists in `sddc_paths()`, and
 returns its state (a token), which stays in the user's Rassvet session on the server. Handlers read
 and renew it with `VmwareContext::state()` / `set_state()` and record changes with `audit()`;
-`vmware_sign_out()` releases it. `operator_routes()` lists the routes the operator role of
-`[cloud.access]` may call (other changes need admin). Settings come from
+`vmware_sign_out()` releases it. `VmwareContext::is_admin()` says whether the user is an admin of
+the cloud (from the platform role read at sign-in). Settings come from
 `[cloud.extensions.<id>]`, on VMware clouds too. See `extensions/vcf-operations`.
 
 ### Plugging into host features

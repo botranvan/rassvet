@@ -128,15 +128,7 @@ insecure_tls = false
 # # password_file = "/etc/rassvet/operations-password"
 # # auth_source = "corp-ad"
 #
-# # Roles inside Rassvet (vCenter and VCF clouds), on top of what vCenter / SDDC Manager allow.
-# # Without this table every signed-in user is admin. admin: everything; operator: reads, VM
-# # power, console, CD/DVD connect, snapshots, VM questions, alarm acknowledgement; viewer:
-# # reads only; none: cannot sign in. Entries are user names (user@domain or DOMAIN\user, any
-# # case), "*@domain" or "*"; a user in several lists gets the highest role. Users listed
-# # nowhere get default_role (viewer when left out). Names are matched as vCenter spells them;
-# # when vCenter can't confirm the name at sign-in, the role is at most viewer.
-# # [cloud.access]
-# # default_role = "viewer"
-# # admins = ["administrator@vsphere.local"]
-# # operators = ["*@ops.example.com"]
-# # viewers = []
+# # Roles come from the platform, as OpenStack's from Keystone: an admin gets the admin screens
+# # (hosts, clusters, certificates, SDDC Manager, NSX), everyone else the user screens.
+# # vCenter: admin with Authorization.ModifyPermissions on the inventory root (Administrator).
+# # VCF: SDDC Manager role ADMIN or OPERATOR, or admin of one of its vCenter Servers.

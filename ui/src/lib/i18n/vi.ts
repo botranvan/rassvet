@@ -3208,6 +3208,7 @@ const vi: Record<string, string> = {
   "Roles of {name} in {name2}": "Vai trò của {name} trong {name2}",
   "Roles updated": "Đã cập nhật vai trò",
   "Roles:": "Vai trò:",
+  "Role: {role}": "Vai trò: {role}",
   "root": "root",
   "Root device": "Thiết bị root",
   "Root disk": "Ổ đĩa gốc",

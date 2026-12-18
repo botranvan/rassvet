@@ -183,10 +183,10 @@ pub struct CloudConfig {
     /// `https://<fqdn>`), as `vcenter_urls`.
     #[serde(default)]
     pub nsx_urls: std::collections::BTreeMap<String, String>,
-    /// vCenter / VCF: roles inside Rassvet (`[cloud.access]`), see `platform::roles`.
-    /// Without it every signed-in user has the admin role.
+    /// No longer used: VMware roles come from vCenter / the SDDC Manager (`platform::roles`).
+    /// Still read, so an older config starts, with a warning.
     #[serde(default)]
-    pub access: crate::platform::roles::Access,
+    pub access: Option<toml::Value>,
     /// OpenStack: which Keystone token admin pages use. `auto` (default): when the user also
     /// holds the admin role on the system, Rassvet gets a system-scoped token at sign-in and
     /// admin calls fall back from one token to the other on 401 / 403 (Keystone first with
@@ -292,6 +292,30 @@ impl CloudConfig {
 }
 
 impl Config {
+    /// Things worth a warning in a valid config, logged once logging is set up (`load` runs
+    /// before it).
+    pub fn warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for c in &self.clouds {
+            if c.access.is_some() {
+                out.push(format!(
+                    "[[cloud]] {:?}: [cloud.access] is ignored: roles now come from the platform (vCenter privileges, SDDC Manager roles); remove it",
+                    c.id
+                ));
+            }
+            // Allowed for labs and test doubles, but passwords then travel in clear text.
+            for (k, u) in c.vcenter_urls.iter().chain(c.nsx_urls.iter()) {
+                if u.starts_with("http://") {
+                    out.push(format!(
+                        "[[cloud]] {:?}: {k} at {u} is plain http: passwords and sessions are sent unencrypted",
+                        c.id
+                    ));
+                }
+            }
+        }
+        out
+    }
+
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         let raw = std::fs::read_to_string(path)
             .with_context(|| format!("reading config {}", path.display()))?;
@@ -337,26 +361,6 @@ impl Config {
                 );
             }
         }
-        for c in &cfg.clouds {
-            let a = &c.access;
-            if c.platform == Platform::Openstack
-                && (a.default_role != crate::platform::roles::Role::Admin
-                    || !a.admins.is_empty()
-                    || !a.operators.is_empty()
-                    || !a.viewers.is_empty())
-            {
-                bail!(
-                    "[[cloud]] {:?}: [cloud.access] is for vCenter and VCF clouds; OpenStack clouds use Keystone roles",
-                    c.id
-                );
-            }
-            if let Some(bad) = a.invalid_patterns().first() {
-                bail!(
-                    "[[cloud]] {:?}: [cloud.access] entry {bad:?} must be a user name, \"*@domain\" or \"*\"",
-                    c.id
-                );
-            }
-        }
         for c in cfg
             .clouds
             .iter()
@@ -388,16 +392,6 @@ impl Config {
                     || !c.nsx_urls.is_empty())
             {
                 bail!("[[cloud]] {:?}: nsx_* settings are for VCF clouds", c.id);
-            }
-            // Allowed for labs and test doubles, but passwords then travel in clear text.
-            for (k, u) in c.vcenter_urls.iter().chain(c.nsx_urls.iter()) {
-                if u.starts_with("http://") {
-                    tracing::warn!(
-                        cloud = c.id,
-                        host = k,
-                        "{u} is plain http: passwords and sessions are sent unencrypted"
-                    );
-                }
             }
             if c.nsx_auth == AccountMode::Service {
                 let (Some(u), Some(f)) = (&c.nsx_user, &c.nsx_password_file) else {
@@ -530,23 +524,23 @@ auth_url = "https://sddc-manager.example.com"
     }
 
     #[test]
-    fn parses_access() {
-        use crate::platform::roles::Role;
-        let c = vmware("[cloud.access]\ndefault_role = \"viewer\"\nadmins = [\"*@corp.test\"]");
-        assert_eq!(c.access.role_for("a@corp.test"), Role::Admin);
-        assert_eq!(c.access.role_for("a@other.test"), Role::Viewer);
-        assert_eq!(vmware("").access.role_for("a@b"), Role::Admin);
-        assert!(!vmware("").access.configured);
-        // A [cloud.access] table without default_role: unlisted users are viewers.
-        let c = vmware("[cloud.access]\nadmins = [\"root@corp.test\"]");
-        assert!(c.access.configured);
-        assert_eq!(c.access.role_for("a@corp.test"), Role::Viewer);
+    fn old_access_tables_still_parse() {
         assert!(
-            toml::from_str::<Config>(
-                "[[cloud]]\nid = \"v\"\nname = \"V\"\nplatform = \"vcf\"\nurl = \"https://s.test\"\n[cloud.access]\nadmin = [\"x\"]"
-            )
-            .is_err()
+            vmware("[cloud.access]\nadmins = [\"*@corp.test\"]")
+                .access
+                .is_some()
         );
+        assert!(vmware("").access.is_none());
+        let cfg: Config = toml::from_str(
+            "[[cloud]]\nid = \"vcf\"\nname = \"VCF\"\nplatform = \"vcf\"\nurl = \"https://s.test\"\nvcenter_urls = { \"vc.s.test\" = \"http://127.0.0.1:1\" }\n[cloud.access]\nadmins = []",
+        )
+        .unwrap();
+        let w = cfg.warnings();
+        assert!(
+            w.iter().any(|w| w.contains("[cloud.access] is ignored")),
+            "{w:?}"
+        );
+        assert!(w.iter().any(|w| w.contains("plain http")), "{w:?}");
     }
 
     #[test]

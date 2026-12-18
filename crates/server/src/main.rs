@@ -93,6 +93,9 @@ async fn main() -> anyhow::Result<()> {
     if let Some(file) = logging::init(&cfg.log)? {
         logging::reopen_on_sighup(file);
     }
+    for w in cfg.warnings() {
+        tracing::warn!("{w}");
+    }
     let listen = cfg.server.listen;
     let secure_cookies = cfg.server.secure_cookies;
     let exts = extensions::registered(&cfg)?;

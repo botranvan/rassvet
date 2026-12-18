@@ -31,6 +31,10 @@ struct Api {
 }
 
 impl VmwareApi for Api {
+    fn is_admin(&self) -> bool {
+        self.login.platform_role().is_some_and(|r| r.admin)
+    }
+
     fn vcenters(&self) -> Vec<VcenterRef> {
         vcenter::list(&self.cloud, &self.login)
             .into_iter()

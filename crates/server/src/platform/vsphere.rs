@@ -35,9 +35,18 @@ pub async fn login(
             ),
             other => err(other),
         })?;
+    let role = match product {
+        // ESXi's AuthorizationManager has no privilege check: the host's account is its admin.
+        VsProduct::Esxi => super::roles::PlatformRole {
+            admin: true,
+            label: Some("ESXi host account".into()),
+        },
+        _ => super::roles::of_vcenter(c, &session).await,
+    };
     Ok(CloudLogin::Vsphere(VsphereLogin {
         session,
         expires_at: Utc::now() + Duration::hours(SESSION_HOURS),
+        role,
         ext: Default::default(),
     }))
 }

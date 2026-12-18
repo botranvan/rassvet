@@ -17,6 +17,7 @@ import {
 } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 import { PlatformAction } from "../vcf/common";
 import {
   type AlarmState,
@@ -56,25 +57,25 @@ const ENTITY: Record<string, string> = {
 };
 
 /** Where the entity of an alarm is shown in Rassvet, if anywhere. */
-function entityLink(a: At<AlarmState>) {
+function entityLink(a: At<AlarmState>, admin: boolean) {
   switch (a.entity_type) {
     case "VirtualMachine":
       return `/vsphere/vms/${enc(a.vc)}/${enc(a.entity)}`;
     case "HostSystem":
-      return "/vsphere/hosts";
+      return admin ? "/admin/vsphere/hosts" : null;
     case "ClusterComputeResource":
-      return "/vsphere/clusters";
+      return admin ? "/admin/vsphere/clusters" : null;
     case "Datastore":
       return "/vsphere/datastores";
     case "ResourcePool":
-      return "/vsphere/resource-pools";
+      return admin ? "/admin/vsphere/resource-pools" : null;
     default:
       return null;
   }
 }
 
 function Entity({ a }: { a: At<AlarmState> }) {
-  const to = entityLink(a);
+  const to = entityLink(a, !!useSession().data?.is_admin);
   return (
     <span className="min-w-0 truncate">
       {to ? (

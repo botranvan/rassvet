@@ -23,7 +23,7 @@ use axum_extra::extract::{
     cookie::{Cookie, SameSite},
 };
 use chrono::Utc;
-use rassvet_ext_api::{ApiError, Manifest, NavItem, RequestContext};
+use rassvet_ext_api::{ApiError, Manifest, NavItem, NavSection, RequestContext};
 use rassvet_os_client::{AuthMethod, IdName, ProjectRef, Scope};
 use serde::{Deserialize, Serialize};
 
@@ -171,18 +171,11 @@ async fn session_layer_inner(
                 }
                 None => {}
             }
-            // vCenter / VCF: roles inside Rassvet (`[cloud.access]`).
-            if login.openstack().is_none() {
-                let role = crate::platform::roles::role_of(&cloud.cfg.access, login);
-                if let Err(msg) = crate::platform::roles::allows(
-                    role,
-                    req.method(),
-                    req.uri().path(),
-                    req.uri().query(),
-                    &st.extensions,
-                ) {
-                    return ApiError::new(StatusCode::FORBIDDEN, msg).into_response();
-                }
+            // vCenter / ESXi / VCF: the platform's role (admin-only calls, see `platform::roles`).
+            if let Some(role) = login.platform_role()
+                && let Err(msg) = crate::platform::roles::allows(role.admin, req.uri().path())
+            {
+                return ApiError::new(StatusCode::FORBIDDEN, msg).into_response();
             }
             req.extensions_mut()
                 .insert(CloudPlatform(cloud.cfg.platform));
@@ -322,8 +315,9 @@ pub struct SessionInfo {
     prefs: BTreeMap<String, serde_json::Value>,
     /// Rassvet's own version, shown in the UI.
     version: &'static str,
-    /// vCenter / VCF: the user's role inside Rassvet on `cloud` (`[cloud.access]`).
-    access_role: Option<crate::platform::roles::Role>,
+    /// vCenter / ESXi / VCF: the account's role as the platform names it (`is_admin` says
+    /// whether it gets the admin screens).
+    platform_role: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -388,7 +382,7 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
             user: login_user(login),
             project: None,
             roles: vec![],
-            is_admin: false,
+            is_admin: login.platform_role().is_some_and(|r| r.admin),
             system_admin: false,
             expires_at: login.expires_at(),
             region: None,
@@ -399,10 +393,7 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
             clouds,
             prefs: s.prefs.clone(),
             version: VERSION,
-            access_role: st
-                .by_id
-                .get(cloud_id)
-                .map(|c| crate::platform::roles::role_of(&c.cfg.access, login)),
+            platform_role: login.platform_role().and_then(|r| r.label.clone()),
         };
     };
     SessionInfo {
@@ -422,7 +413,7 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
         clouds,
         prefs: s.prefs.clone(),
         version: VERSION,
-        access_role: None,
+        platform_role: None,
     }
 }
 
@@ -668,16 +659,6 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
                 username, password, ..
             } => {
                 let mut l = crate::platform::authenticate(&cloud, &username, &password).await?;
-                if crate::platform::roles::role_of(&cloud.cfg.access, &l)
-                    == crate::platform::roles::Role::None
-                {
-                    // End the platform sessions just opened (vCenter, SDDC Manager, NSX).
-                    crate::platform::revoke(&cloud, &l).await;
-                    return Err(ApiError::new(
-                        StatusCode::FORBIDDEN,
-                        format!("{} is not open to this account in Rassvet", cloud.cfg.name),
-                    ));
-                }
                 crate::platform::ext::sign_in_all(st, &cloud, &mut l, &password).await;
                 Ok((cloud.cfg.id.clone(), l))
             }
@@ -1144,6 +1125,7 @@ struct NavResponse {
 
 async fn nav_items(
     State(st): State<AppState>,
+    sid_ext: Option<axum::Extension<SessionId>>,
     ctx: Option<axum::Extension<RequestContext>>,
     platform: Option<axum::Extension<CloudPlatform>>,
     selected: Option<axum::Extension<SelectedCloud>>,
@@ -1152,6 +1134,7 @@ async fn nav_items(
         // vCenter / ESXi / VCF: the overview (always in the menu) and the platform's pages.
         return match platform {
             Some(axum::Extension(CloudPlatform(p))) if p != Platform::Openstack => {
+                let selected_id = selected.as_ref().map(|s| s.0.0.clone());
                 let mut items = nav::platform(p);
                 let mut extensions = Vec::new();
                 if let (Some(kind), Some(axum::Extension(SelectedCloud(cloud_id)))) =
@@ -1164,6 +1147,21 @@ async fn nav_items(
                         items.extend(ext.nav());
                     }
                 }
+                // The admin screens only for the platform's admins (as OpenStack's admin role).
+                let admin = match (sid_ext, &selected_id) {
+                    (Some(axum::Extension(SessionId(sid))), Some(cloud_id)) => st
+                        .sessions
+                        .get(&sid)
+                        .await
+                        .and_then(|s| {
+                            s.logins
+                                .get(cloud_id)
+                                .and_then(|l| l.platform_role().map(|r| r.admin))
+                        })
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                items.retain(|i| admin || i.section != NavSection::Admin);
                 Ok(Json(NavResponse { items, extensions }))
             }
             _ => Err(ApiError::new(StatusCode::UNAUTHORIZED, "not logged in")),

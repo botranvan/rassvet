@@ -34,8 +34,8 @@ export interface SessionInfo {
   prefs?: Record<string, unknown>;
   /** Rassvet's own version (shown under the menu). */
   version?: string;
-  /** vCenter / VCF: the user's role inside Rassvet on this cloud ([cloud.access]). */
-  access_role?: "admin" | "operator" | "viewer" | "none" | null;
+  /** vCenter / ESXi / VCF: the account's role as the platform names it (`is_admin` says whether it gets the admin screens). */
+  platform_role?: string | null;
 }
 
 export interface SignedInCloud extends IdName {

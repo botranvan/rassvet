@@ -45,6 +45,10 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// Implemented by the server for the request's cloud and session.
 pub trait VmwareApi: Send + Sync {
     fn vcenters(&self) -> Vec<VcenterRef>;
+    /// Whether the platform makes the signed-in account an admin of the cloud (vCenter
+    /// privileges, SDDC Manager role). An extension that acts with its own service account
+    /// should keep changes to admins: the platform can't check the user then.
+    fn is_admin(&self) -> bool;
     /// `GET /api/<path>` on vCenter `vc` (`path` may carry a query string), as JSON.
     fn vcenter_get<'a>(
         &'a self,
@@ -137,6 +141,11 @@ pub fn in_scope(scope: &[&str], path: &str) -> bool {
 impl VmwareContext {
     pub fn vcenters(&self) -> Vec<VcenterRef> {
         self.api.vcenters()
+    }
+
+    /// See [`VmwareApi::is_admin`].
+    pub fn is_admin(&self) -> bool {
+        self.api.is_admin()
     }
 
     /// `GET /api/<path>` on vCenter `vc`; refused (403) outside the extension's paths.

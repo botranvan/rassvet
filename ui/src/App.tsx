@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Navigate, Route, Routes, useParams } from "react-router";
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 import { ErrorNotice } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { loadExtensionRoutes, useExtensionRouteElements } from "@/extensions";
@@ -96,6 +96,26 @@ import { ClusterImages as VcfClusterImages, HealthChecks as VcfHealth, Licenses 
 import { Backups as VcfBackups, Certificates as VcfCertificates, Passwords as VcfPasswords } from "@/platforms/vcf/Security";
 import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
 
+/** VMware screens that are admin screens (served under /admin). */
+const VMWARE_ADMIN_PATHS = [
+  "vsphere/clusters",
+  "vsphere/hosts",
+  "vsphere/resource-pools",
+  "vsphere/datastore-clusters",
+  "vsphere/alarm-definitions",
+  "vsphere/roles",
+  "vsphere/key-providers",
+  "vsphere/certificates",
+  "vsphere/appliance",
+  "vcf",
+];
+
+/** The same path under /admin (keeps the query). */
+function ToAdmin() {
+  const loc = useLocation();
+  return <Navigate to={`/admin${loc.pathname}${loc.search}`} replace />;
+}
+
 export default function App() {
   const session = useSession();
 
@@ -123,7 +143,8 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
   });
   const extRoutes = useExtensionRouteElements(exts.data ?? [], session.is_admin);
 
-  // vCenter, ESXi, VCF: their own pages, none of OpenStack's.
+  // vCenter, ESXi, VCF: their own pages, none of OpenStack's. As there, the user screens at
+  // the top and the infrastructure under /admin, for the platform's admins only.
   if (session.platform !== "openstack")
     return (
       <Routes>
@@ -135,51 +156,58 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/templates" element={<VsTemplates />} />
           <Route path="vsphere/datastores" element={<VsDatastores />} />
           <Route path="vsphere/networks" element={<VsNetworks />} />
-          <Route path="vsphere/clusters" element={<VsClusters />} />
-          <Route path="vsphere/clusters/:vc/:cluster" element={<VsClusterDetail />} />
-          <Route path="vsphere/certificates" element={<VsCertificates />} />
-          <Route path="vsphere/appliance" element={<VsAppliance />} />
-          <Route path="vsphere/key-providers" element={<VsKeyProviders />} />
-          <Route path="vsphere/hosts" element={<VsHosts />} />
-          <Route path="vsphere/hosts/:vc/:host" element={<VsHostDetail />} />
-          <Route path="vsphere/resource-pools" element={<VsResourcePools />} />
           <Route path="vsphere/tags" element={<VsTags />} />
           <Route path="vsphere/alarms" element={<VsAlarms />} />
-          <Route path="vsphere/alarm-definitions" element={<VsAlarmDefinitions />} />
-          <Route path="vsphere/datastore-clusters" element={<VsDatastoreClusters />} />
           <Route path="vsphere/tasks" element={<VsRecentTasks />} />
           <Route path="vsphere/folders" element={<VsFolders />} />
-          <Route path="vsphere/roles" element={<VsRoles />} />
           <Route path="vsphere/snapshots" element={<VsSnapshotReport />} />
           <Route path="vsphere/storage-policies" element={<VsStoragePolicies />} />
           <Route path="vsphere/customization-specs" element={<VsCustomizationSpecs />} />
           {/* Extensions that serve VMware clouds (e.g. vks). */}
           {extRoutes}
-          {session.platform === "vcf" && (
-            <>
-              <Route path="vcf/domains" element={<VcfDomains />} />
-              <Route path="vcf/clusters" element={<VcfClusters />} />
-              <Route path="vcf/hosts" element={<VcfHosts />} />
-              <Route path="vcf/network-pools" element={<VcfNetworkPools />} />
-              <Route path="vcf/edge-clusters" element={<VcfEdgeClusters />} />
-              <Route path="vcf/nsx/segments" element={<NsxSegments />} />
-              <Route path="vcf/nsx/gateways" element={<NsxGateways />} />
-              <Route path="vcf/nsx/firewall" element={<NsxFirewall />} />
-              <Route path="vcf/vcenters" element={<VcfVcenters />} />
-              <Route path="vcf/nsx-managers" element={<VcfNsx />} />
-              <Route path="vcf/certificates" element={<VcfCertificates />} />
-              <Route path="vcf/passwords" element={<VcfPasswords />} />
-              <Route path="vcf/backups" element={<VcfBackups />} />
-              <Route path="vcf/bundles" element={<VcfBundles />} />
-              <Route path="vcf/upgrades" element={<VcfUpgrades />} />
-              <Route path="vcf/cluster-images" element={<VcfClusterImages />} />
-              <Route path="vcf/health" element={<VcfHealth />} />
-              <Route path="vcf/licenses" element={<VcfLicenses />} />
-              <Route path="vcf/users" element={<VcfUsers />} />
-              <Route path="vcf/settings" element={<VcfSettings />} />
-              <Route path="vcf/tasks" element={<VcfTasks />} />
-            </>
-          )}
+          <Route path="admin" element={session.is_admin ? <Outlet /> : <Navigate to="/" replace />}>
+            <Route index element={<PlatformOverview session={session} admin />} />
+            <Route path="vsphere/clusters" element={<VsClusters />} />
+            <Route path="vsphere/clusters/:vc/:cluster" element={<VsClusterDetail />} />
+            <Route path="vsphere/hosts" element={<VsHosts />} />
+            <Route path="vsphere/hosts/:vc/:host" element={<VsHostDetail />} />
+            <Route path="vsphere/resource-pools" element={<VsResourcePools />} />
+            <Route path="vsphere/datastore-clusters" element={<VsDatastoreClusters />} />
+            <Route path="vsphere/alarm-definitions" element={<VsAlarmDefinitions />} />
+            <Route path="vsphere/roles" element={<VsRoles />} />
+            <Route path="vsphere/key-providers" element={<VsKeyProviders />} />
+            <Route path="vsphere/certificates" element={<VsCertificates />} />
+            <Route path="vsphere/appliance" element={<VsAppliance />} />
+            {session.platform === "vcf" && (
+              <>
+                <Route path="vcf/domains" element={<VcfDomains />} />
+                <Route path="vcf/clusters" element={<VcfClusters />} />
+                <Route path="vcf/hosts" element={<VcfHosts />} />
+                <Route path="vcf/network-pools" element={<VcfNetworkPools />} />
+                <Route path="vcf/edge-clusters" element={<VcfEdgeClusters />} />
+                <Route path="vcf/nsx/segments" element={<NsxSegments />} />
+                <Route path="vcf/nsx/gateways" element={<NsxGateways />} />
+                <Route path="vcf/nsx/firewall" element={<NsxFirewall />} />
+                <Route path="vcf/vcenters" element={<VcfVcenters />} />
+                <Route path="vcf/nsx-managers" element={<VcfNsx />} />
+                <Route path="vcf/certificates" element={<VcfCertificates />} />
+                <Route path="vcf/passwords" element={<VcfPasswords />} />
+                <Route path="vcf/backups" element={<VcfBackups />} />
+                <Route path="vcf/bundles" element={<VcfBundles />} />
+                <Route path="vcf/upgrades" element={<VcfUpgrades />} />
+                <Route path="vcf/cluster-images" element={<VcfClusterImages />} />
+                <Route path="vcf/health" element={<VcfHealth />} />
+                <Route path="vcf/licenses" element={<VcfLicenses />} />
+                <Route path="vcf/users" element={<VcfUsers />} />
+                <Route path="vcf/settings" element={<VcfSettings />} />
+                <Route path="vcf/tasks" element={<VcfTasks />} />
+              </>
+            )}
+          </Route>
+          {/* Admin screens linked by their old paths (and from other pages): under /admin now. */}
+          {VMWARE_ADMIN_PATHS.map((p) => (
+            <Route key={p} path={`${p}/*`} element={<ToAdmin />} />
+          ))}
           {/* Unknown paths go home, but only once extension routes are known (an /ext/ link must not be lost). */}
           <Route path="*" element={nav.isSuccess && exts.isSuccess ? <Navigate to="/" replace /> : <p className="text-sm text-muted">{tr("Loading…")}</p>} />
         </Route>

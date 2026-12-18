@@ -74,6 +74,9 @@ pub struct OsLogin {
 pub struct VsphereLogin {
     pub session: rassvet_vsphere_client::Session,
     pub expires_at: DateTime<Utc>,
+    /// The platform's own role for this account, read at sign-in (`platform::roles`).
+    #[serde(default)]
+    pub role: crate::platform::roles::PlatformRole,
     /// VMware extensions' state from their sign-in (`Extension::vmware_sign_in`), by id.
     #[serde(default)]
     pub ext: BTreeMap<String, serde_json::Value>,
@@ -90,6 +93,9 @@ pub struct VcfLogin {
     pub user_verified: bool,
     pub tokens: rassvet_vcf_client::Tokens,
     pub expires_at: DateTime<Utc>,
+    /// The platform's own role for this account, read at sign-in (`platform::roles`).
+    #[serde(default)]
+    pub role: crate::platform::roles::PlatformRole,
     /// The workload domains' vCenter Servers, signed in to with the same account at login
     /// (virtual machines, networks and datastores live there).
     #[serde(default)]
@@ -185,13 +191,13 @@ impl CloudLogin {
         }
     }
 
-    /// Whether [`Self::user_name`] is the platform's own spelling (roles are only trusted on
-    /// such a name, see `platform::roles::role_of`).
-    pub fn user_verified(&self) -> bool {
+    /// vCenter / ESXi / VCF: the role the platform gives this account (OpenStack: none,
+    /// Keystone's roles are on the token).
+    pub fn platform_role(&self) -> Option<&crate::platform::roles::PlatformRole> {
         match self {
-            CloudLogin::Openstack(_) => true,
-            CloudLogin::Vsphere(l) => l.session.user_verified,
-            CloudLogin::Vcf(l) => l.user_verified,
+            CloudLogin::Openstack(_) => None,
+            CloudLogin::Vsphere(l) => Some(&l.role),
+            CloudLogin::Vcf(l) => Some(&l.role),
         }
     }
 
@@ -957,6 +963,7 @@ mod tests {
                     vim: None,
                 },
                 expires_at: Utc::now() + chrono::Duration::hours(1),
+                role: Default::default(),
                 ext: BTreeMap::new(),
             }),
         );
@@ -971,6 +978,7 @@ mod tests {
                     access_expires_at: Utc::now(),
                 },
                 expires_at: Utc::now() + chrono::Duration::hours(1),
+                role: Default::default(),
                 vcenters: vec![],
                 nsx: vec![],
                 ext: BTreeMap::new(),

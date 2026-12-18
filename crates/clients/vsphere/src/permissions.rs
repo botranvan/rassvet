@@ -161,6 +161,27 @@ fn permission(e: &Element, entity: &str) -> Option<Permission> {
     })
 }
 
+/// Whether a `HasPrivilegeOnEntitiesResponse` grants every one of `privs` (on its entity).
+fn granted(root: &Element, privs: &[&str]) -> bool {
+    let Some(resp) = root.find("HasPrivilegeOnEntitiesResponse") else {
+        return false;
+    };
+    let avail: Vec<(String, bool)> = resp
+        .all("returnval")
+        .flat_map(|r| r.all("privAvailability"))
+        .map(|a| {
+            (
+                a.child_text("privId").unwrap_or_default(),
+                a.child_text("isGranted").as_deref() == Some("true"),
+            )
+        })
+        .collect();
+    !privs.is_empty()
+        && privs
+            .iter()
+            .all(|p| avail.iter().any(|(id, ok)| id == p && *ok))
+}
+
 impl Vsphere {
     fn authorization_manager(&self, s: &Session) -> Result<String> {
         Ok(self
@@ -168,6 +189,42 @@ impl Vsphere {
             .authorization_manager
             .clone()
             .unwrap_or_else(|| "AuthorizationManager".into()))
+    }
+
+    /// Whether this session holds every privilege in `privs` on the inventory root:
+    /// `AuthorizationManager.HasPrivilegeOnEntities` with the session's own key
+    /// (`SessionManager.currentSession.key`), so permissions given through SSO groups and on
+    /// the root count as vCenter grants them. vCenter only (not ESXi).
+    pub async fn has_root_privileges(&self, s: &Session, privs: &[&str]) -> Result<bool> {
+        let v = self.vim(s)?;
+        let root = v
+            .root_folder
+            .clone()
+            .ok_or_else(|| Error::InvalidResponse("no inventory root".into()))?;
+        let sm = v.session_manager.clone();
+        let am = self.authorization_manager(s)?;
+        let key = self
+            .property(s, "SessionManager", &sm, "currentSession")
+            .await?
+            .and_then(|e| e.child_text("key"))
+            .filter(|k| !k.is_empty())
+            .ok_or_else(|| Error::InvalidResponse("no current session".into()))?;
+        let ids: String = privs
+            .iter()
+            .map(|p| format!("<urn:privId>{}</urn:privId>", escape(p)))
+            .collect();
+        let root_el = self
+            .vim_call(
+                s,
+                &format!(
+                    r#"<urn:HasPrivilegeOnEntities><urn:_this type="AuthorizationManager">{}</urn:_this><urn:entity type="Folder">{}</urn:entity><urn:sessionId>{}</urn:sessionId>{ids}</urn:HasPrivilegeOnEntities>"#,
+                    escape(&am),
+                    escape(&root),
+                    escape(&key)
+                ),
+            )
+            .await?;
+        Ok(granted(&root_el, privs))
     }
 
     /// vCenter's roles, built-in first.
@@ -456,6 +513,22 @@ impl Vsphere {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_granted_privileges() {
+        let xml = |granted: &str| {
+            crate::xml::parse(&format!(
+                r#"<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><HasPrivilegeOnEntitiesResponse xmlns="urn:vim25"><returnval><entity type="Folder">group-d1</entity><privAvailability><privId>Authorization.ModifyPermissions</privId><isGranted>{granted}</isGranted></privAvailability><privAvailability><privId>System.Read</privId><isGranted>true</isGranted></privAvailability></returnval></HasPrivilegeOnEntitiesResponse></soapenv:Body></soapenv:Envelope>"#
+            ))
+            .unwrap()
+        };
+        let admin = ["Authorization.ModifyPermissions"];
+        assert!(granted(&xml("true"), &admin));
+        assert!(!granted(&xml("false"), &admin));
+        assert!(granted(&xml("false"), &["System.Read"]));
+        assert!(!granted(&xml("true"), &["Host.Config.Settings"]));
+        assert!(!granted(&xml("true"), &[]));
+    }
 
     #[test]
     fn checks_principals() {

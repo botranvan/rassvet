@@ -102,7 +102,7 @@ export default function AppShell({ session }: { session: SessionInfo }) {
             <Icon name="panel-left-open" className="size-4" />
           </button>
         )}
-        {session.is_admin && <ModeSwitch mode={mode} rail={rail} onTip={onTip} />}
+        {session.is_admin && <ModeSwitch mode={mode} rail={rail} onTip={onTip} openstack={openstack} />}
         <nav className={cn("flex-1 overflow-y-auto px-3 pb-6", rail && "lg:px-2")} onClick={() => setMobileOpen(false)} onScroll={() => setTip(null)}>
           <SideLink to={admin ? "/admin" : "/"} icon="layout-dashboard" label={tr("Overview")} end admin={admin} rail={rail} onTip={onTip} />
           <Groups items={items} admin={admin} rail={rail} onTip={onTip} />
@@ -180,13 +180,6 @@ export default function AppShell({ session }: { session: SessionInfo }) {
         {openstack && <CommandPalette session={session} open={palette} onClose={() => setPalette(false)} />}
         <main className="flex-1 overflow-y-auto">
           <div className={cn("mx-auto px-4 py-8 lg:px-8", rail ? "lg:max-w-none" : "max-w-7xl")}>
-            {(session.access_role === "viewer" || session.access_role === "operator") && (
-              <p className="mb-4 rounded-md border border-line bg-surface px-3 py-2 text-xs text-muted" role="status">
-                {session.access_role === "viewer"
-                  ? tr("Your Rassvet role on this cloud is viewer: you can look at everything, changes are refused.")
-                  : tr("Your Rassvet role on this cloud is operator: VM power, console, CD/DVD, snapshots, VM questions and alarm acknowledgement are allowed; other changes are refused.")}
-              </p>
-            )}
             <Outlet />
           </div>
         </main>
@@ -199,10 +192,11 @@ type Tip = { label: string; top: number } | null;
 type OnTip = (label: string | null, el?: HTMLElement | null) => void;
 
 /** Project / Admin switch. Admin mode is marked in amber across the shell. */
-function ModeSwitch({ mode, rail, onTip }: { mode: NavSection; rail: boolean; onTip: OnTip }) {
+function ModeSwitch({ mode, rail, onTip, openstack }: { mode: NavSection; rail: boolean; onTip: OnTip; openstack: boolean }) {
   const navigate = useNavigate();
   const opts: { id: NavSection; label: string; to: string }[] = [
-    { id: "project", label: tr("Project"), to: "/" },
+    // vCenter / VCF have no projects: the user screens.
+    { id: "project", label: openstack ? tr("Project") : tr("User"), to: "/" },
     { id: "admin", label: tr("Admin"), to: "/admin" },
   ];
   const icon = { project: "folder", admin: "shield-check" } as const;
@@ -565,8 +559,8 @@ function UserMenu({ session }: { session: SessionInfo }) {
             ) : (
               <>
                 <p className="text-xs text-muted">{platformInfo(session.platform).label}</p>
-                {session.access_role && (
-                  <p className="text-xs text-muted">{trx("Rassvet role: {role}", { role: session.access_role })}</p>
+                {session.platform_role && (
+                  <p className="text-xs text-muted">{trx("Role: {role}", { role: session.platform_role })}</p>
                 )}
               </>
             )}

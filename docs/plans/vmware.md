@@ -1105,6 +1105,8 @@ servers}`), `appliance/ntp` (array of servers; PUT `{servers}`), `appliance/time
 
 ## Phase 34: roles inside Rassvet
 
+Replaced by Phase 39: `[cloud.access]` is now ignored (with a start-up warning).
+
 Rassvet already passes every call as the signed-in user, so vCenter and SDDC Manager permissions
 always apply. `[cloud.access]` (vCenter and VCF clouds only; rejected on OpenStack clouds, which
 keep Keystone roles) narrows what Rassvet itself lets a user do:
@@ -1276,3 +1278,31 @@ paging) and the SDDC Manager API (`NsxTCluster`: `vipFqdn`, `domains`, `version`
 - Later: tier-0 uplinks and BGP, NAT, load balancer, gateway firewall, DHCP profiles, VPN,
   tag-based groups, NSX projects / VPCs (VCF 9), VCF 9 identity broker token sign-in.
 
+## Phase 39: roles from the platform, user and admin screens
+
+`[cloud.access]` and the Rassvet viewer / operator roles are removed; like OpenStack (Keystone
+roles), the role comes from the platform at sign-in and splits the UI into a User and an Admin mode.
+
+- vCenter: admin when the user holds `Authorization.ModifyPermissions` on the root folder, read
+  with vim25 `AuthorizationManager.HasPrivilegeOnEntities` for the user's own session key
+  (`SessionManager.currentSession`). There is no REST call that returns the caller's privileges.
+  If the check fails the user is not admin ("privileges unknown"). ESXi host accounts are admin.
+- VCF: admin when SDDC Manager lists the vCenter-verified user name (`GET /v1/users`, type USER)
+  with role ADMIN or OPERATOR (`GET /v1/roles`); otherwise admin on any linked vCenter. Group
+  entries are not resolved by SDDC Manager, so group-based admins are found through vCenter.
+- The platform still enforces its own RBAC on every call (Rassvet calls as the user). Rassvet adds:
+  NSX (`/platform/nsx/*`) is refused for non-admins, and so is an extension that calls its product
+  with a service account (VCF Operations in service mode). `VmwareContext::is_admin()` is the
+  extension API for this; `Extension::operator_routes` is removed.
+- `/session` returns `is_admin` and `platform_role` (a label shown in the user menu). The nav is
+  split: User (VMs, templates, customization specs, folders, tags, snapshot report, datastores,
+  storage policies, networks, alarms, tasks) and Admin under `/admin` (clusters, hosts, resource
+  pools, datastore clusters, alarm definitions, roles, key providers, certificates, appliance, VCF
+  and NSX). Non-admins get no Admin section and `/admin/*` sends them to `/`; old admin paths
+  redirect to `/admin/...`.
+- Config warnings (ignored `[cloud.access]`, plain `http://` URLs) are now logged after logging is
+  set up; before, they were lost.
+- Tests: `reads_granted_privileges` (vim25 answer), `platform::roles` (SDDC role by confirmed name,
+  NSX gate), `old_access_tables_still_parse`; checked live against the mocks (VCF admin, VCF
+  user, vCenter admin, vCenter user: roles, nav, NSX 403) and in the browser (mode switch,
+  redirects).

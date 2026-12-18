@@ -97,13 +97,15 @@ pub async fn login(
         };
     let nsx = super::nsx::sign_in(cloud, c, &tokens, username, password).await;
     // The account as vCenter spells it (the same SSO account signed in to every vCenter):
-    // `[cloud.access]` matches that, not an alias that was typed.
+    // the SDDC Manager's user list is matched on that, not on an alias that was typed.
     let verified = vcenters
         .iter()
         .filter_map(|v| v.session.as_ref())
         .find(|s| s.user_verified)
         .map(|s| s.user.clone());
+    let role = role(cloud, c, &tokens, verified.as_deref(), &vcenters).await;
     Ok(CloudLogin::Vcf(VcfLogin {
+        role,
         user_verified: verified.is_some(),
         user: verified.unwrap_or_else(|| username.to_owned()),
         tokens,
@@ -112,6 +114,58 @@ pub async fn login(
         nsx,
         ext: Default::default(),
     }))
+}
+
+/// The account's role: its SDDC Manager role (when the user list names it), else whether it
+/// is an admin of one of the instance's vCenter Servers (roles given through SSO groups).
+async fn role(
+    cloud: &Cloud,
+    c: &Vcf,
+    tokens: &Tokens,
+    verified: Option<&str>,
+    vcenters: &[LinkedVcenter],
+) -> super::roles::PlatformRole {
+    use super::roles::{PlatformRole, sddc_admin, sddc_role};
+    let sddc = match verified {
+        Some(user) => {
+            let (users, roles) = tokio::join!(
+                c.get::<serde_json::Value>(tokens, "/v1/users"),
+                c.get::<serde_json::Value>(tokens, "/v1/roles")
+            );
+            match (users, roles) {
+                (Ok(u), Ok(r)) => sddc_role(&u, &r, user),
+                (Err(e), _) | (_, Err(e)) => {
+                    tracing::debug!(error = %e, "the SDDC Manager's users or roles could not be read");
+                    None
+                }
+            }
+        }
+        None => None,
+    };
+    if let Some(r) = sddc.as_deref().filter(|r| sddc_admin(r)) {
+        return PlatformRole {
+            admin: true,
+            label: Some(format!("SDDC Manager {r}")),
+        };
+    }
+    for v in vcenters {
+        let Some(s) = &v.session else { continue };
+        let vs = rassvet_vsphere_client::Vsphere::new(cloud.http.clone(), &v.url);
+        let r = super::roles::of_vcenter(&vs, s).await;
+        if r.admin {
+            return PlatformRole {
+                admin: true,
+                label: Some(format!("vCenter administrator ({})", v.fqdn)),
+            };
+        }
+    }
+    PlatformRole {
+        admin: false,
+        label: Some(match sddc {
+            Some(r) => format!("SDDC Manager {r}"),
+            None => "VCF user".into(),
+        }),
+    }
 }
 
 /// Where Rassvet reaches the vCenter known to the SDDC Manager as `fqdn`.

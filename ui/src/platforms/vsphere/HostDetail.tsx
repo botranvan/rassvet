@@ -47,7 +47,7 @@ type Details = {
   services: Service[];
 };
 
-export const hostPath = (vc: string, host: string) => `/vsphere/hosts/${enc(vc)}/${enc(host)}`;
+export const hostPath = (vc: string, host: string) => `/admin/vsphere/hosts/${enc(vc)}/${enc(host)}`;
 
 const POLICIES = [
   { value: "on", label: "Start and stop with host" },
@@ -90,7 +90,7 @@ export function HostDetail() {
   ];
   return (
     <>
-      <Link to="/vsphere/hosts" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+      <Link to="/admin/vsphere/hosts" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
         <Icon name="arrow-left" />
         {tr("ESXi hosts")}
       </Link>

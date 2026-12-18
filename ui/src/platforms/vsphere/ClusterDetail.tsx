@@ -19,7 +19,7 @@ import { hostPath } from "./HostDetail";
 
 const enc = encodeURIComponent;
 
-export const clusterPath = (vc: string, cluster: string) => `/vsphere/clusters/${enc(vc)}/${enc(cluster)}`;
+export const clusterPath = (vc: string, cluster: string) => `/admin/vsphere/clusters/${enc(vc)}/${enc(cluster)}`;
 
 type HealthTest = { id: string; name: string; health: string; description: string };
 type HealthGroup = { id: string; name: string; health: string; tests: HealthTest[] };
@@ -68,7 +68,7 @@ export function ClusterDetail() {
   const hostName = (id: string) => hosts.data?.find((h) => h.host === id)?.name ?? id;
   return (
     <>
-      <Link to="/vsphere/clusters" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+      <Link to="/admin/vsphere/clusters" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
         <Icon name="arrow-left" />
         {tr("Clusters")}
       </Link>

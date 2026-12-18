@@ -280,6 +280,14 @@ async fn call(
         )
     })?;
     let set = ext.settings(&ctx.cloud_id);
+    // A service account sees and changes everything, and VCF Operations can't check the
+    // user then: only the cloud's admins (vCenter / SDDC Manager role) use it.
+    if set.auth == Auth::Service && !ctx.is_admin() {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "VCF Operations is used through a service account here: only admins of this cloud can use it",
+        ));
+    }
     let client = Ops::new(ctx.http(), &state.url);
     let target = format!("/suite-api/api/{path}");
     let verb = reqwest::Method::from_bytes(method.as_str().as_bytes())
@@ -783,14 +791,6 @@ impl Extension for VcfOperations {
                 Ops::new(http, &url).logout(&s).await;
             }
         })
-    }
-
-    fn operator_routes(&self) -> &'static [(&'static str, &'static str)] {
-        &[
-            ("POST", "alerts/*/actions"),
-            ("POST", "alerts/*/notes"),
-            ("DELETE", "alerts/*/notes/*"),
-        ]
     }
 }
 

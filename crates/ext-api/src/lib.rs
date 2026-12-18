@@ -142,13 +142,6 @@ pub trait Extension: Send + Sync + 'static {
         Box::pin(async {})
     }
 
-    /// VMware extensions: routes (method, path under `/api/ext/<id>/`, `*` for one segment,
-    /// e.g. `("POST", "alerts/*/notes")`) the operator role of `[cloud.access]` may call. Other
-    /// changes need the admin role; every role may read (GET).
-    fn operator_routes(&self) -> &'static [(&'static str, &'static str)] {
-        &[]
-    }
-
     /// VMware extensions: whether to show in cloud `cloud_id` of `platform` (`vcenter` | `vcf`).
     fn is_available_on_vmware(&self, cloud_id: &str, platform: &str) -> bool {
         let _ = (cloud_id, platform);
