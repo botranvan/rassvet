@@ -203,7 +203,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await rowMenu(page, "Virtual machine memory usage · db-01", "Acknowledge");
     await shot(page, "workloads/11-acknowledge", { locator: dialog });
     await esc(page);
-    await go(page, "/vsphere/alarm-definitions");
+    await go(page, "/admin/vsphere/alarm-definitions");
     await page.getByPlaceholder("Filter", { exact: true }).first().fill("w01");
     await settle(page, 500);
     await shot(page, "workloads/11-alarm-definitions");
@@ -218,7 +218,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await esc(page);
     await go(page, "/vsphere/tasks");
     await shot(page, "workloads/11-vcenter-tasks");
-    await go(page, "/vcf/tasks");
+    await go(page, "/admin/vcf/tasks");
     await shot(page, "workloads/11-sddc-tasks");
   }
 

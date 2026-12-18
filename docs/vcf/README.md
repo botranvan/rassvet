@@ -15,16 +15,18 @@ Most pages work the same on a `vcenter` cloud and a `vcf` cloud. Pages that come
 only exist on a `vcf` cloud. An `esxi` cloud only shows its overview: a host that belongs to a vCenter is managed
 through that vCenter.
 
-What you may change also depends on your **Rassvet role** on the cloud (`admin`, `operator`, `viewer`), set by the
-operator in `[cloud.access]` (see [Configuration and access](admin/01-configuration-and-access.md)), and on your
-own vCenter permissions. The Kubernetes (VKS) and VCF Operations pages are extensions and only appear when they
+Which screens you see depends on your **role on the platform**, read at sign-in as OpenStack reads Keystone roles:
+vCenter administrators and SDDC Manager ADMIN / OPERATOR accounts get a **User / Admin** switch and the admin
+screens (under `/admin`); everyone else gets the user screens (see
+[Configuration and access](admin/01-configuration-and-access.md#7-user-and-admin-screens-roles-from-the-platform)).
+What you may change is then decided by your own vCenter, SDDC Manager and NSX permissions. The Kubernetes (VKS) and VCF Operations pages are extensions and only appear when they
 are built in and enabled.
 
 ## Workload guides
 
 | # | Guide | You will learn to |
 |---|-------|-------------------|
-| 1 | [Getting started](workloads/01-getting-started.md) | sign in to a VCF, vCenter or ESXi cloud, read the overview dashboard and its component states, find pages in the menu groups, switch clouds, understand Rassvet roles |
+| 1 | [Getting started](workloads/01-getting-started.md) | sign in to a VCF, vCenter or ESXi cloud, read the overview dashboard and its component states, find pages in the menu groups, switch clouds, see whether you have the user or the admin screens |
 | 2 | [Create a virtual machine](workloads/02-create-vm.md) | create a VM with the wizard: empty with an ISO, or from a content library VM / OVF template with guest customization; choose workload domain, size, placement, disks and networks |
 | 3 | [Manage virtual machines](workloads/03-manage-vms.md) | power, answer VM questions, open the remote console, snapshot, clone, migrate, save as template, rename and move, resize, upgrade VMware Tools and compatibility, unregister / register, delete, bulk actions, events and performance |
 | 4 | [VM hardware and settings](workloads/04-vm-hardware-and-settings.md) | change disks, network adapters, CD/DVD, CPU / memory hot add, reservations and shares, boot options, storage policy, encryption and vTPM, Fault Tolerance, serial ports, USB, vGPU, DirectPath I/O and SR-IOV |
@@ -40,13 +42,13 @@ are built in and enabled.
 
 | # | Guide | You will learn to |
 |---|-------|-------------------|
-| 1 | [Configuration and access](admin/01-configuration-and-access.md) | add VCF, vCenter and ESXi clouds to `rassvet.toml`, limit where passwords are sent, set NSX and VCF Operations sign-in, give users Rassvet roles |
+| 1 | [Configuration and access](admin/01-configuration-and-access.md) | add VCF, vCenter and ESXi clouds to `rassvet.toml`, limit where passwords are sent, set NSX and VCF Operations sign-in, understand how the platform role picks the user or admin screens |
 | 2 | [Workload domains](admin/02-workload-domains.md) | commission and decommission hosts, create and delete workload domains, create, grow, shrink and delete clusters, create NSX edge clusters through the SDDC Manager |
 | 3 | [vCenter clusters](admin/03-vcenter-clusters.md) | set HA and DRS, build DRS rules and VM / host groups, check and tune vSAN, update hosts with a vLCM image, manage datacenters and clusters |
 | 4 | [ESXi hosts](admin/04-esxi-hosts.md) | enter maintenance mode with the impact preview, reboot or shut down, connect / disconnect, manage services, networking, storage, PCI passthrough and SR-IOV |
 | 5 | [Resource pools and datastore clusters](admin/05-resource-pools-and-datastore-clusters.md) | create and nest resource pools with CPU / memory allocation, build datastore clusters with Storage DRS |
 | 6 | [Networking with NSX](admin/06-networking-nsx.md) | manage network pools and edge clusters, NSX segments, tier-1 gateways and the distributed firewall |
-| 7 | [Roles and permissions](admin/07-roles-and-permissions.md) | create custom vCenter roles, give users and groups permissions on inventory objects, combine them with Rassvet roles |
+| 7 | [Roles and permissions](admin/07-roles-and-permissions.md) | create custom vCenter roles, give users and groups permissions on inventory objects, understand which vCenter permissions make an admin in Rassvet |
 | 8 | [Key providers and encryption](admin/08-key-providers-and-encryption.md) | add, back up and restore a native key provider, add a KMIP provider and its trust, set the default provider for VM encryption and vTPM |
 | 9 | [Certificates, passwords and backups](admin/09-certificates-passwords-backups.md) | replace SDDC Manager and vCenter certificates, rotate managed passwords, configure SDDC Manager backups |
 | 10 | [vCenter and NSX management](admin/10-vcenter-and-nsx-management.md) | review the vCenter Servers and NSX Managers of each domain, set a vCenter appliance's DNS and NTP |
@@ -79,7 +81,8 @@ are built in and enabled.
   SR-IOV), resource pools, datacenters, alarms and alarm definitions, vCenter tasks.
 - Management: vCenter roles and permissions on inventory objects, key providers (native and KMIP), vCenter
   certificates, vCenter appliance DNS / NTP.
-- Rassvet roles per cloud (`admin`, `operator`, `viewer`, `none`), changes logged on the `rassvet::audit` target.
+- User and admin screens from the platform role (vCenter privileges, SDDC Manager roles), changes logged on the
+  `rassvet::audit` target.
 
 **VCF clouds only** (SDDC Manager and NSX)
 - Workload domains, clusters and hosts: commission / decommission hosts, create and delete domains, create, expand,

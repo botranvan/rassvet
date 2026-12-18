@@ -78,8 +78,7 @@ url = "https://vcenter.example.com"
 insecure_tls = false
 ```
 
-Only `id`, `name`, `platform`, `url`, `ca_file`, `insecure_tls`, `[cloud.access]` and
-`[cloud.extensions.*]` apply here. The `vcenter_*` keys are for `vcf` clouds, and `nsx_*` keys on any other
+Only `id`, `name`, `platform`, `url`, `ca_file`, `insecure_tls` and `[cloud.extensions.*]` apply here. The `vcenter_*` keys are for `vcf` clouds, and `nsx_*` keys on any other
 platform stop Rassvet at startup.
 
 ## 3. TLS
@@ -120,7 +119,7 @@ Manager. `nsx_auth` chooses whose:
   in to the NSX API with a password.
 - `service`: one NSX account for everyone, `nsx_user` with the password in `nsx_password_file`. Both are
   required; the file must exist at startup and is read at each sign-in, so make it readable by Rassvet only.
-  Since everyone acts as the same NSX user, use `[cloud.access]` below to decide who may change what.
+  NSX pages are for admins of the cloud only (see section 7), so only they act as that NSX user.
 
 ## 6. Extension settings
 
@@ -139,43 +138,37 @@ resource health, see [VCF Operations](14-vcf-operations.md)):
 
 With `auth = "user"` the user's password is only sent within `vcenter_domains` or to an explicit `url`.
 
-## 7. Rassvet roles: `[cloud.access]`
+## 7. User and admin screens: roles from the platform
 
-vCenter and the SDDC Manager always decide with their own permissions what a user may do. `[cloud.access]`
-adds a second gate inside Rassvet, per cloud. Without the table, everyone who can sign in is `admin`.
+Rassvet has no role setting of its own. As on OpenStack, where Keystone roles decide, the role comes from the
+platform when the user signs in:
 
-```toml
-[cloud.access]
-default_role = "viewer"                      # for users listed nowhere
-admins = ["administrator@vsphere.local"]
-operators = ["*@ops.example.com", "CORP\\alice"]
-viewers = []
-```
-
-| Role | What Rassvet lets through |
+| Cloud | Admin when |
 |---|---|
-| `admin` | everything Rassvet offers for the cloud |
-| `operator` | every read, plus VM power (start, stop, suspend, reset), guest shutdown / reboot / standby, the remote console, CD/DVD connect and disconnect, creating, reverting and deleting snapshots, answering VM questions, acknowledging alarms, and actions and notes on VCF Operations alerts |
-| `viewer` | reads only (including the few POST calls that only read) |
-| `none` | can't sign in to the cloud at all (*"… is not open to this account in Rassvet"*) |
+| `vcenter` | the account holds **Authorization.ModifyPermissions** (*Permissions → Modify permission*) on the vCenter inventory root, as the built-in *Administrator* role does. Rassvet asks vCenter for the account's own privileges (vim25 `HasPrivilegeOnEntities`). |
+| `vcf` | the SDDC Manager lists the account with the role **ADMIN** or **OPERATOR**, or the account is an admin (as above) of one of the instance's vCenter Servers. SDDC Manager roles given to a group are found through that vCenter check. |
+| `esxi` | always: the host's own account. |
 
-![Sign-in refused for a user with the role none](../images/admin/01-sign-in-refused.png)
+- **Admins** get a **User / Admin** switch next to the cloud name. The Admin screens (under `/admin`) hold the
+  infrastructure: clusters, hosts, resource pools, datastore clusters, alarm definitions, vCenter roles, key
+  providers, certificates, the vCenter appliance and, on VCF, workload domains, the SDDC Manager pages and NSX.
+- **Everyone else** gets the user screens: virtual machines, templates, customization specs, folders, tags,
+  the snapshot report, datastores, storage policies, VM networks, alarms and tasks, and the extensions (VKS,
+  VCF Operations with `auth = "user"`). Opening an `/admin/...` address sends them to the overview.
+- The user menu shows the role Rassvet found (**Role: SDDC Manager ADMIN**, **Role: vCenter user**, …). If
+  vCenter can't be asked, the account is treated as a user (*vCenter user (privileges unknown)*).
+- Besides the screens, Rassvet itself refuses (403) the NSX pages and extensions that use a service account
+  (`nsx_auth = "service"`, VCF Operations `auth = "service"`) to non-admins, since those don't act as the user.
 
-- Entries are user names (`user@domain` or `DOMAIN\user`, both spellings match, any case), `*@domain` for a
-  whole domain, or `*` for everyone. Rassvet refuses to start with an entry that can never match.
-- A user in several lists gets the highest role.
-- Users see their role in the user menu (**Rassvet role: …**). Viewers and operators also get a note at the
-  top of each page, and a refused change says *"your Rassvet role on this cloud is viewer: this change needs
-  the operator or admin role"* (for an operator: *"… is operator: this change needs the admin role"*).
+![A user's screens and role](../images/admin/01-user-screens.png)
 
-  ![The viewer note and the role in the user menu](../images/admin/01-viewer-role.png)
+![An admin's screens with the User / Admin switch](../images/admin/01-admin-screens.png)
 
-  ![A change refused for an operator](../images/admin/01-operator-refused.png)
-- `[cloud.access]` is only for vCenter and VCF clouds. OpenStack clouds use Keystone roles, and Rassvet
-  refuses to start if an OpenStack cloud has one.
+> The role only picks the screens. Every call is still made with the user's own account, so vCenter, the
+> SDDC Manager and NSX check their own permissions: an admin without rights on an object gets the platform's
+> refusal, and a user with rights can still make those changes in the vSphere Client.
 
-> Roles only narrow what vCenter already allows. A `viewer` with full vCenter rights can still make changes in
-> the vSphere Client; an `admin` in Rassvet without vCenter rights gets vCenter's refusal.
+An old `[cloud.access]` table is ignored; Rassvet logs a warning at startup until it is removed.
 
 ## 8. What Rassvet forwards, and what it logs
 

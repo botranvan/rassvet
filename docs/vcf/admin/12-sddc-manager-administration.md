@@ -53,8 +53,8 @@ Manager (**Administration → Users**).
 
 **⋮ → Remove** takes away the user's access to SDDC Manager. Their vCenter Single Sign-On account stays.
 
-> SDDC Manager roles decide what a user may do in SDDC Manager itself. Rassvet's own roles (`admin`,
-> `operator`, `viewer`) narrow that further inside Rassvet: see
+> SDDC Manager roles decide what a user may do in SDDC Manager itself. ADMIN and OPERATOR also give the
+> account the Admin screens in Rassvet; VIEWER gets the user screens: see
 > [Roles and permissions](07-roles-and-permissions.md).
 
 ## Settings: DNS, NTP and the depot
@@ -118,7 +118,7 @@ The list shows **Started**, **Description**, **Status**, **Finished** and a **Re
 
 6. When the check is done, download the report with the **tar.gz** link in the **Report** column.
 
-A health check only reads, so every Rassvet role may run it.
+A health check only reads; SDDC Manager decides who may start one.
 
 ## SDDC Manager tasks
 

@@ -75,9 +75,8 @@ To delete a namespace:
 
 ## Who can do what
 
-Everyone with access to the cloud can read both pages. Creating and deleting namespaces needs the `admin` role
-inside Rassvet (see [Roles and permissions](07-roles-and-permissions.md)), and vCenter must allow your account
-to manage namespaces. The extension can reach only the Supervisor and namespace paths of the vCenter API, and
+Everyone with access to the cloud can open both pages. Creating and deleting namespaces is decided by vCenter:
+your account must be allowed to manage namespaces (see [Roles and permissions](07-roles-and-permissions.md)). The extension can reach only the Supervisor and namespace paths of the vCenter API, and
 every change is written to Rassvet's audit log.
 
 ## Not available yet

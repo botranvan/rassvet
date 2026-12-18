@@ -50,7 +50,7 @@ export async function shot(page, name, { full = false, clip, locator } = {}) {
 async function crawl() {
   const { browser, page } = await open();
   const nav = await (await page.request.get(`${BASE}/api/nav`)).json();
-  const paths = ["/", ...nav.items.map((i) => i.path), "/vsphere/vms/w01-vc01/vm-201", "/vsphere/vms/new", "/vsphere/hosts/w01-vc01/host-21", "/vsphere/clusters/w01-vc01/domain-c20"];
+  const paths = ["/", ...nav.items.map((i) => i.path), "/vsphere/vms/w01-vc01/vm-201", "/vsphere/vms/new", "/admin/vsphere/hosts/w01-vc01/host-21", "/admin/vsphere/clusters/w01-vc01/domain-c20"];
   for (const p of paths) {
     await page.goto(BASE + p);
     await settle(page, 800);

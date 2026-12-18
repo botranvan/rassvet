@@ -20,11 +20,11 @@ export default async ({ open, settle, shot, BASE }) => {
   const button = (name) => page.getByRole("button", { name, exact: true });
 
   // ------------------------------------------------------------ 10 vCenter Servers, NSX Managers, appliance
-  await go("/vcf/vcenters");
+  await go("/admin/vcf/vcenters");
   await shot(page, "admin/10-vcenter-servers");
-  await go("/vcf/nsx-managers");
+  await go("/admin/vcf/nsx-managers");
   await shot(page, "admin/10-nsx-managers");
-  await go("/vsphere/appliance");
+  await go("/admin/vsphere/appliance");
   await shot(page, "admin/10-vcenter-appliance");
   await button("Edit").first().click();
   await settle(page, 400);
@@ -37,7 +37,7 @@ export default async ({ open, settle, shot, BASE }) => {
   await close();
 
   // ------------------------------------------------------------ 11 Lifecycle
-  await go("/vcf/bundles");
+  await go("/admin/vcf/bundles");
   await shot(page, "admin/11-bundles");
   await page.getByRole("button", { name: "NSX 9.0.2.0 upgrade bundle", exact: true }).click();
   await settle(page, 400);
@@ -47,7 +47,7 @@ export default async ({ open, settle, shot, BASE }) => {
   await shot(page, "admin/11-bundle-download", { locator: dialog });
   await close();
 
-  await go("/vcf/upgrades");
+  await go("/admin/vcf/upgrades");
   await shot(page, "admin/11-upgrades");
   await menu("w01", "Run precheck");
   await settle(page, 800);
@@ -69,7 +69,7 @@ export default async ({ open, settle, shot, BASE }) => {
   await shot(page, "admin/11-upgrade-dialog", { locator: dialog });
   await close();
 
-  await go("/vcf/cluster-images");
+  await go("/admin/vcf/cluster-images");
   await shot(page, "admin/11-cluster-images");
   await page.getByRole("button", { name: "Import from cluster" }).click();
   await settle(page, 500);
@@ -82,7 +82,7 @@ export default async ({ open, settle, shot, BASE }) => {
   await close();
 
   // ------------------------------------------------------------ 12 SDDC Manager administration
-  await go("/vcf/licenses");
+  await go("/admin/vcf/licenses");
   await shot(page, "admin/12-license-keys");
   await page.getByRole("button", { name: "Add license key" }).click();
   await settle(page, 400);
@@ -91,7 +91,7 @@ export default async ({ open, settle, shot, BASE }) => {
   await shot(page, "admin/12-add-license-key", { locator: dialog });
   await close();
 
-  await go("/vcf/users");
+  await go("/admin/vcf/users");
   await shot(page, "admin/12-users");
   await page.getByRole("button", { name: "Add user or group" }).click();
   await settle(page, 500);
@@ -100,7 +100,7 @@ export default async ({ open, settle, shot, BASE }) => {
   await shot(page, "admin/12-add-user", { locator: dialog });
   await close();
 
-  await go("/vcf/settings");
+  await go("/admin/vcf/settings");
   await shot(page, "admin/12-settings");
   await button("Edit").first().click();
   await settle(page, 400);
@@ -112,14 +112,14 @@ export default async ({ open, settle, shot, BASE }) => {
   await shot(page, "admin/12-depot-account", { locator: dialog });
   await close();
 
-  await go("/vcf/health");
+  await go("/admin/vcf/health");
   await shot(page, "admin/12-health-checks");
   await page.getByRole("button", { name: "Run health check" }).click();
   await settle(page, 400);
   await shot(page, "admin/12-run-health-check", { locator: dialog });
   await close();
 
-  await go("/vcf/tasks");
+  await go("/admin/vcf/tasks");
   await shot(page, "admin/12-sddc-tasks");
   await page.getByRole("button", { name: "Rotate passwords", exact: true }).click();
   await settle(page, 400);

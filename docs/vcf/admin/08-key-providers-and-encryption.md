@@ -129,5 +129,6 @@ The dialog warns when a native key provider has no backup. Details are in
 - **Standard**: vCenter forgets its KMIP servers. The keys stay on the servers, but encrypted VMs can't be
   powered on until the provider is added again with the same name.
 
-Key provider changes need the **admin** Rassvet role (see [Roles and permissions](07-roles-and-permissions.md)).
+Key providers are on the Admin screens, and vCenter checks each change with your account's *Cryptographic
+operations* privileges (see [Roles and permissions](07-roles-and-permissions.md)).
 Passwords and private keys go only to the Rassvet server, which passes them to vCenter.

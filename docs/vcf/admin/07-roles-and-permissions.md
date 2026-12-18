@@ -85,24 +85,17 @@ Click the trash icon on a row set on this object. Permissions inherited from par
 remove an *Administrator* permission, make sure someone keeps administrator access, or you may lock yourself
 out of the object.
 
-## vCenter permissions and Rassvet roles
+## vCenter permissions and the Rassvet screens
 
-Two layers decide what a user can do in Rassvet:
+Rassvet signs in with the user's own account, so vCenter (and SDDC Manager / NSX) roles and permissions apply
+as in the vSphere Client: what vCenter refuses, Rassvet can't do.
 
-1. **vCenter (and SDDC Manager / NSX)** — Rassvet signs in with the user's own account, so vCenter roles and
-   permissions apply as in the vSphere Client. What vCenter refuses, Rassvet can't do.
-2. **Rassvet roles** — set per cloud in `[cloud.access]` of the configuration. They can only narrow what the
-   account may do through Rassvet:
-   - **admin**: everything Rassvet offers for the cloud (the default when `[cloud.access]` is not set);
-   - **operator**: reads, plus VM power and guest power, console, CD/DVD connect, snapshots, answering VM
-     questions and acknowledging alarms;
-   - **viewer**: reads only;
-   - **none**: can't sign in to the cloud.
-
-Creating roles, changing permissions, NSX objects and every other change on the admin pages need the
-**admin** Rassvet role; a lower role gets *your Rassvet role on this cloud is … : this change needs the admin
-role*. Setting up `[cloud.access]` is described in
-[Configuration and access](01-configuration-and-access.md).
+The same permissions also decide which screens the user gets. An account with **Permissions → Modify
+permission** (`Authorization.ModifyPermissions`) on the vCenter root — the *Administrator* role given at the
+root, directly or through a group — is an admin: it gets the **User / Admin** switch and the admin pages,
+this one included. On a VCF cloud the SDDC Manager roles ADMIN and OPERATOR also make an admin. Everyone
+else gets the user screens. The role is read at sign-in, so a user sees a change of permissions after
+signing in again. See [Configuration and access](01-configuration-and-access.md#7-user-and-admin-screens-roles-from-the-platform).
 
 SDDC Manager users and their roles are a separate list: see
 [SDDC Manager administration](12-sddc-manager-administration.md).

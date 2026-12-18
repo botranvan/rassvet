@@ -108,11 +108,11 @@ The filter defaults to *Needs attention* (critical, immediate and warning); choo
 
 ## Who can do what
 
-Every role inside Rassvet can read alerts, details, notes and resource health. The `operator` and `admin`
-roles may also take and release ownership, suspend and cancel alerts and add or delete notes (see
-[Roles and permissions](07-roles-and-permissions.md)). VCF Operations applies its own permissions to the
-account used — with `auth = "service"`, those of the service account for everyone, so give it only the rights
-you want every Rassvet user to have. Every change is written to Rassvet's audit log.
+With `auth = "user"` every user of the cloud can open these pages, and VCF Operations applies the user's own
+permissions to reading alerts, taking and releasing ownership, suspending and cancelling alerts and notes. With
+`auth = "service"` everyone would act as the service account, so Rassvet opens the pages to admins of the
+cloud only (see [Roles and permissions](07-roles-and-permissions.md)); give that account only the rights you
+want those admins to have. Every change is written to Rassvet's audit log.
 
 ## Not available yet
 

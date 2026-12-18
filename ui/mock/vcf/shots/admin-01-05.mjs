@@ -1,4 +1,4 @@
-// Screenshots of docs/vcf/admin/01–05: configuration and access (Rassvet roles), workload
+// Screenshots of docs/vcf/admin/01–05: configuration and access (platform roles), workload
 // domains / clusters / hosts in SDDC Manager, vCenter clusters, ESXi hosts, resource pools and
 // datastore clusters. Needs fixtures/12-admin-inventory.mjs.
 //   BASE=http://127.0.0.1:8093 node mock/vcf/shoot.mjs shots mock/vcf/shots/admin-01-05.mjs [only-prefix]
@@ -34,54 +34,29 @@ export default async ({ open, settle, shot, BASE }) => {
   try {
     // ------------------------------------------------------------------ 01 configuration and access
     if (want("01")) {
-      // Sign-in refused by [cloud.access] (role "none"): answered like the server does.
-      const ctx2 = await open({ signedIn: false });
-      const p2 = ctx2.page;
-      await p2.route("**/api/auth/login", (route) =>
-        route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { message: "VCF Lab is not open to this account in Rassvet" } }) }),
-      );
-      await p2.goto(BASE + "/login");
-      await settle(p2, 800);
-      await p2.getByText("VMware Cloud Foundation", { exact: true }).click();
-      await settle(p2, 500);
-      await p2.getByLabel("Username").fill("contractor01@vsphere.local");
-      await p2.getByLabel("Password").fill("example-password");
-      await p2.getByRole("button", { name: "Sign in", exact: true }).click();
-      await settle(p2, 800);
-      await shot(p2, "admin/01-sign-in-refused");
-      await ctx2.browser.close();
-
-      await role("viewer");
-      await go("/vcf/clusters");
+      // Roles come from the platform: an account without an admin role gets the user screens only.
+      await role("user");
+      await go("/");
       await page.getByRole("button", { name: "Account", exact: true }).click();
       await settle(page, 400);
-      await shot(page, "admin/01-viewer-role");
+      await shot(page, "admin/01-user-screens");
       await close();
 
-      // A change refused for an operator (answered like the server's role check does).
-      await role("operator");
-      await page.route("**/api/platform/vim/*/clusters/*/settings", (route) =>
-        route.request().method() === "POST"
-          ? route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { message: "your Rassvet role on this cloud is operator: this change needs the admin role" } }) })
-          : route.fallback(),
-      );
-      await go("/vsphere/clusters");
-      await rowMenu("w01-cl01", "Edit HA and DRS");
-      await choose(dlg().getByLabel("DRS automation level"), "Partially automated");
-      await button("Save").click();
-      await settle(page, 800);
-      await shot(page, "admin/01-operator-refused");
-      await close();
-      await page.unroute("**/api/platform/vim/*/clusters/*/settings");
+      // An admin (SDDC Manager ADMIN here) gets the User / Admin switch and the admin screens.
       await role("admin");
+      await go("/admin");
+      await page.getByRole("button", { name: "Account", exact: true }).click();
+      await settle(page, 400);
+      await shot(page, "admin/01-admin-screens");
+      await close();
     }
 
     // ------------------------------------------------------------------ 02 workload domains
     if (want("02")) {
-      await go("/vcf/domains");
+      await go("/admin/vcf/domains");
       await shot(page, "admin/02-workload-domains");
 
-      await go("/vcf/hosts");
+      await go("/admin/vcf/hosts");
       await shot(page, "admin/02-hosts");
       await button("Commission hosts").click();
       await settle(page, 600);
@@ -95,7 +70,7 @@ export default async ({ open, settle, shot, BASE }) => {
       await shot(page, "admin/02-commission-hosts", { locator: DIALOG });
       await close();
 
-      await go("/vcf/domains");
+      await go("/admin/vcf/domains");
       await button("Create workload domain").click();
       await settle(page, 600);
       const d = dlg();
@@ -121,7 +96,7 @@ export default async ({ open, settle, shot, BASE }) => {
       await shot(page, "admin/02-create-workload-domain", { locator: DIALOG });
       await close();
 
-      await go("/vcf/clusters");
+      await go("/admin/vcf/clusters");
       await shot(page, "admin/02-clusters");
       await rowMenu("w01-cl01", "Add hosts");
       await dlg().getByText("w01-esx08.vcf.lab").click();
@@ -135,7 +110,7 @@ export default async ({ open, settle, shot, BASE }) => {
 
     // ------------------------------------------------------------------ 03 vCenter clusters
     if (want("03")) {
-      await go("/vsphere/clusters");
+      await go("/admin/vsphere/clusters");
       await shot(page, "admin/03-clusters");
       await rowMenu("w01-cl01", "Edit HA and DRS");
       await shot(page, "admin/03-ha-drs", { locator: DIALOG });
@@ -145,7 +120,7 @@ export default async ({ open, settle, shot, BASE }) => {
       await shot(page, "admin/03-drs-rules", { locator: DIALOG });
       await close();
 
-      await go("/vsphere/clusters/w01-vc01/domain-c20");
+      await go("/admin/vsphere/clusters/w01-vc01/domain-c20");
       await page.getByRole("tab", { name: "vSAN" }).click();
       await settle(page, 800);
       await shot(page, "admin/03-cluster-vsan");
@@ -156,14 +131,14 @@ export default async ({ open, settle, shot, BASE }) => {
 
     // ------------------------------------------------------------------ 04 ESXi hosts
     if (want("04")) {
-      await go("/vsphere/hosts");
+      await go("/admin/vsphere/hosts");
       await shot(page, "admin/04-hosts");
       await rowMenu("w01-esx01.vcf.lab", "Enter maintenance mode");
       await settle(page, 1200);
       await shot(page, "admin/04-enter-maintenance", { locator: DIALOG });
       await close();
 
-      await go("/vsphere/hosts/w01-vc01/host-21");
+      await go("/admin/vsphere/hosts/w01-vc01/host-21");
       await shot(page, "admin/04-host-overview");
       await page.getByRole("tab", { name: /^Services/ }).click();
       await settle(page, 400);
@@ -183,14 +158,14 @@ export default async ({ open, settle, shot, BASE }) => {
 
     // ------------------------------------------------------------------ 05 resource pools, datastore clusters
     if (want("05")) {
-      await go("/vsphere/resource-pools");
+      await go("/admin/vsphere/resource-pools");
       await shot(page, "admin/05-resource-pools");
       await rowMenu("rp-test", "Edit resource allocation");
       await settle(page, 600);
       await shot(page, "admin/05-resource-allocation", { locator: DIALOG });
       await close();
 
-      await go("/vsphere/datastore-clusters");
+      await go("/admin/vsphere/datastore-clusters");
       await shot(page, "admin/05-datastore-clusters");
       await button("New datastore cluster").click();
       await settle(page, 600);

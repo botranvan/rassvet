@@ -149,6 +149,7 @@ Click **Edit schedule**:
 The **Location** and **Schedule** cards show the current settings. **Back up now** starts a backup at once;
 follow it in **Tasks (SDDC Manager)**.
 
-All of these changes need the **admin** Rassvet role (see [Roles and permissions](07-roles-and-permissions.md));
+These pages are on the Admin screens and the SDDC Manager or vCenter checks each change with your account (see
+[Roles and permissions](07-roles-and-permissions.md));
 for SDDC Manager users and other settings see
 [SDDC Manager administration](12-sddc-manager-administration.md).

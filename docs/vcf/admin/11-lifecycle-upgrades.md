@@ -79,7 +79,7 @@ upgrade of the management domain until SDDC Manager itself is upgraded.
 
    ![Precheck result with an error and a warning](../images/admin/11-precheck-result.png)
 
-A precheck changes nothing, so you can run it as often as you like — also with the `viewer` role.
+A precheck changes nothing, so you can run it as often as you like.
 
 ## Upgrade a domain or cluster
 
@@ -126,7 +126,7 @@ clusters any more. A cluster's own desired image, compliance and remediation are
 
 ## Who can do what
 
-Reading these pages and running prechecks is open to every role. Downloading bundles, planning or rescheduling
-upgrades and importing or deleting images need the `admin` role inside Rassvet (see
-[Roles and permissions](07-roles-and-permissions.md)) on top of SDDC Manager's own permissions. Every change
+These pages are on the Admin screens (see [Roles and permissions](07-roles-and-permissions.md)). What each
+admin may change — downloading bundles, planning or rescheduling upgrades, importing or deleting images — is
+decided by SDDC Manager's own permissions. Every change
 is written to Rassvet's audit log.

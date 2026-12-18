@@ -156,5 +156,6 @@ a service account from the configuration. A manager that refuses never fails the
 shown as not signed in. If your NSX session ended after idling, sign out and in again. See
 [Configuration and access](01-configuration-and-access.md).
 
-All NSX changes are audited and need the **admin** Rassvet role (see
-[Roles and permissions](07-roles-and-permissions.md#vcenter-permissions-and-rassvet-roles)).
+All NSX changes are audited. The NSX pages are for admins of the cloud only: Rassvet refuses them to other
+users, also when NSX is reached with a service account (see
+[Roles and permissions](07-roles-and-permissions.md#vcenter-permissions-and-the-rassvet-screens)).

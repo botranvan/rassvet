@@ -35,7 +35,7 @@ export default async ({ open, settle, shot, BASE }) => {
 
   // ------------------------------------------------------------------ 06 networking
   if (want("06")) {
-    await go("/vcf/network-pools");
+    await go("/admin/vcf/network-pools");
     await shot(page, "admin/06-network-pools");
     await button("Create network pool").click();
     await settle(page, 400);
@@ -57,7 +57,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/06-create-network-pool", { locator: DIALOG });
     await close();
 
-    await go("/vcf/edge-clusters");
+    await go("/admin/vcf/edge-clusters");
     await shot(page, "admin/06-edge-clusters");
     await button("Create edge cluster").click();
     await settle(page, 500);
@@ -77,7 +77,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/06-create-edge-cluster");
     await close();
 
-    await go("/vcf/nsx/segments");
+    await go("/admin/vcf/nsx/segments");
     await choose(page.locator("#nsx-manager"), "w01-nsx.vcf.lab");
     await shot(page, "admin/06-nsx-segments");
     await button("New segment").click();
@@ -89,7 +89,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/06-new-segment", { locator: DIALOG });
     await close();
 
-    await go("/vcf/nsx/gateways");
+    await go("/admin/vcf/nsx/gateways");
     await choose(page.locator("#nsx-manager"), "w01-nsx.vcf.lab");
     await shot(page, "admin/06-nsx-gateways");
     await button("New tier-1 gateway").click();
@@ -99,7 +99,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/06-new-tier1-gateway", { locator: DIALOG });
     await close();
 
-    await go("/vcf/nsx/firewall");
+    await go("/admin/vcf/nsx/firewall");
     await choose(page.locator("#nsx-manager"), "w01-nsx.vcf.lab");
     await rowMenu("Three-tier app", "Show rules");
     await page.setViewportSize({ width: 1440, height: 1240 });
@@ -125,7 +125,7 @@ export default async ({ open, settle, shot, BASE }) => {
 
   // ------------------------------------------------------------------ 07 roles and permissions
   if (want("07")) {
-    await go("/vsphere/roles");
+    await go("/admin/vsphere/roles");
     await page.getByPlaceholder("Filter").fill("w01");
     await page.getByRole("columnheader", { name: "ID" }).getByRole("button").click();
     await page.getByRole("columnheader", { name: "ID" }).getByRole("button").click();
@@ -137,7 +137,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/07-edit-role", { locator: DIALOG });
     await close();
 
-    await go("/vsphere/clusters");
+    await go("/admin/vsphere/clusters");
     await rowMenu("w01-cl01", "Permissions");
     await settle(page, 500);
     await shot(page, "admin/07-permissions");
@@ -152,7 +152,7 @@ export default async ({ open, settle, shot, BASE }) => {
 
   // ------------------------------------------------------------------ 08 key providers
   if (want("08")) {
-    await go("/vsphere/key-providers");
+    await go("/admin/vsphere/key-providers");
     await choose(page.locator("#vc-kms-vc"), "w01");
     await shot(page, "admin/08-key-providers");
     await rowMenu("kmip-hsm01", "Servers and trust…");
@@ -163,7 +163,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/08-trust-kmip-certificate", { locator: DIALOG });
     await close();
     await close();
-    await go("/vsphere/key-providers");
+    await go("/admin/vsphere/key-providers");
     await choose(page.locator("#vc-kms-vc"), "w01");
     await rowMenu("w01-nkp-tpm", "Back up…");
     await fill("Password", "Backup-Pass-2026!");
@@ -175,7 +175,7 @@ export default async ({ open, settle, shot, BASE }) => {
 
   // ------------------------------------------------------------------ 09 certificates, passwords, backups
   if (want("09")) {
-    await go("/vcf/certificates");
+    await go("/admin/vcf/certificates");
     await choose(page.getByLabel("Workload domain", { exact: true }), "w01");
     await shot(page, "admin/09-sddc-certificates");
     await button("Certificate authority").click();
@@ -188,7 +188,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/09-generate-csrs", { locator: DIALOG });
     await close();
 
-    await go("/vsphere/certificates");
+    await go("/admin/vsphere/certificates");
     await choose(page.locator("#vc-cert-vc"), "w01");
     await shot(page, "admin/09-vcenter-certificates");
     await button("Renew").click();
@@ -196,7 +196,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/09-renew-machine-ssl", { locator: DIALOG });
     await close();
 
-    await go("/vcf/passwords");
+    await go("/admin/vcf/passwords");
     await choose(page.getByLabel("Component type", { exact: true }), "ESXi");
     for (const n of [1, 2, 3, 4]) await page.getByRole("checkbox", { name: `Select root @ w01-esx0${n}.vcf.lab` }).check();
     await settle(page, 300);
@@ -206,7 +206,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/09-auto-rotate", { locator: DIALOG });
     await close();
 
-    await go("/vcf/backups");
+    await go("/admin/vcf/backups");
     await shot(page, "admin/09-backups");
     await button("Edit schedule").click();
     await settle(page, 400);

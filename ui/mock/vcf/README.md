@@ -34,6 +34,7 @@ python3 mock/vcf/quantize.py ../docs/vcf/images
 ```
 
 Open http://127.0.0.1:8090 in a browser and sign in to **VCF Lab** with any user name and password
-to click around. `MOCK_ROLE=operator` (or `viewer`) starts the mock with another Rassvet role.
+to click around. `MOCK_ROLE=user` starts the mock with an account that has no admin role on the platform (user screens
+only); the default is an SDDC Manager ADMIN with the User / Admin switch.
 When a page changes the API calls it makes, `crawl` lists the new misses: add them to the fixture
 file of that area.

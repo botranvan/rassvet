@@ -108,6 +108,6 @@ For an empty VM with an ISO, open the remote console to install the guest OS
 
 ## Tips
 
-- Creating a VM needs the **admin** Rassvet role on the cloud, and the vCenter privileges to create VMs.
+- Creating a VM needs the vCenter privileges to create VMs on the chosen folder, resource pool and datastore.
 - If the source list is empty, the vCenter has no content library templates yet: save a VM as a template first
   ([Manage virtual machines](03-manage-vms.md#clone-migrate-and-templates)).

@@ -7,7 +7,7 @@ boot from, a serial console, a GPU or a passed-through NIC, a guaranteed share o
 order, or encryption and a vTPM for Windows 11. Everything here is on the VM's page
 (**Compute → Virtual machines** → the VM) and works the same on **vCenter** and **VCF** clouds.
 
-Changes to hardware need the **admin** Rassvet role; operators can only connect and disconnect CD/DVD drives.
+Changes to hardware need the matching vCenter privileges (*Virtual machine → Change configuration*).
 Many changes need the VM powered off: the button is then greyed out with *Power off the virtual machine first*.
 
 ## Disks

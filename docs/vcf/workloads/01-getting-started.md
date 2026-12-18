@@ -48,6 +48,8 @@ period of inactivity or when you click **Sign out** in the account menu.
 ## The overview
 
 **Overview** at the top of the left menu is the home page of the cloud. Click **Refresh** to read it again.
+Everyone sees the counters, the endpoint and the session. Admins (see [User and admin screens](#user-and-admin-screens))
+find the full overview below, with health, alarms, topology, tasks and components, under **Admin → Overview**.
 
 ![Overview of a VCF cloud: counters, capacity and health](../images/workloads/01-overview.png)
 
@@ -90,22 +92,35 @@ the full inventory.
 
 ## Find your way around
 
-The left menu of a VCF cloud has these groups:
+The left menu of a VMware cloud has two modes, as on OpenStack: **User** for the virtual machines and what they
+use, and **Admin** for the infrastructure. Only admins have the **User / Admin** switch next to the cloud name.
+
+**User** (everyone):
 
 | Group | Pages |
 |-------|-------|
 | **Compute** | Virtual machines, Templates, Customization specs, VM folders, Tags, Snapshot report |
-| **Storage** | Datastores, Storage policies, Datastore clusters |
-| **Network** | VM networks, Network pools, Edge clusters, Segments (NSX), Gateways (NSX), Distributed firewall (NSX) |
-| **Inventory** | Workload domains, Clusters (SDDC Manager), Hosts (SDDC Manager), Clusters (vCenter), Hosts (vCenter), Resource pools, Alarms, Alarm definitions, vCenter tasks |
+| **Storage** | Datastores, Storage policies |
+| **Network** | VM networks |
+| **Monitoring** | Alarms, vCenter tasks |
+| **Kubernetes** | Supervisors, vSphere Namespaces (when the vSphere Kubernetes Service extension is enabled) |
+| **Operations** | VCF Operations (when that extension is enabled) |
+
+**Admin** (VCF cloud):
+
+| Group | Pages |
+|-------|-------|
+| **Inventory** | Workload domains, Clusters (SDDC Manager), Hosts (SDDC Manager), Clusters (vCenter), Hosts (vCenter), Resource pools |
+| **Storage** | Datastore clusters |
+| **Network** | Network pools, Edge clusters, Segments (NSX), Gateways (NSX), Distributed firewall (NSX) |
+| **Monitoring** | Alarm definitions |
 | **Management** | vCenter Servers, NSX Managers, vCenter roles, Key providers, Certificates (SDDC Manager), vCenter certificates, vCenter appliance, Passwords, Backups, License keys, SDDC Manager users, Settings |
 | **Lifecycle** | Bundles, Upgrades, Cluster images |
-| **Operations** | Tasks (SDDC Manager), Health checks, and VCF Operations when that extension is enabled |
+| **Operations** | Tasks (SDDC Manager), Health checks |
 
-A **Kubernetes** group (Supervisors, vSphere Namespaces) appears when the vSphere Kubernetes Service extension
-is enabled. A vCenter cloud has the same Compute, Storage and Network pages (without the NSX and SDDC Manager
-ones) and an Inventory group with clusters, hosts, resource pools, alarms, tasks, roles, certificates, the
-appliance and key providers. An ESXi cloud has only the overview.
+A vCenter cloud has the same User pages and an Admin menu with clusters, hosts, resource pools, datastore
+clusters, alarm definitions, vCenter roles, key providers, certificates and the appliance (without the NSX and
+SDDC Manager pages). An ESXi cloud has only the overview. Admin pages have addresses under `/admin`.
 
 On a VCF cloud, lists such as virtual machines merge every workload domain and add a **Workload domain**
 column and filter. The top bar shows where you are, the cloud switcher and your account menu. VMware clouds
@@ -124,22 +139,23 @@ Each browser tab remembers its own cloud, so you can keep a VCF cloud and an Ope
 
 ![The cloud menu](../images/workloads/01-cloud-menu.png)
 
-## Rassvet roles
+## User and admin screens
 
-Everything you do goes to vCenter, the SDDC Manager or NSX as your own account, so their permissions always
-apply. On top of that, your operator can give you a Rassvet role per cloud (`[cloud.access]`, see
-[Configuration and access](../admin/01-configuration-and-access.md)):
+Rassvet reads your role from the platform when you sign in, as it reads Keystone roles on OpenStack:
 
-| Role | What Rassvet lets you do |
-|------|--------------------------|
-| **admin** | everything (the default when no roles are configured) |
-| **operator** | look at everything, plus VM power and guest power, the remote console, connecting CD/DVD drives, snapshots, answering VM questions and acknowledging alarms |
-| **viewer** | look at everything; changes are refused |
-| **none** | can't sign in to the cloud (*... is not open to this account in Rassvet*) |
+| Cloud | You are an admin when |
+|-------|-----------------------|
+| **VMware Cloud Foundation** | SDDC Manager gives your account the role ADMIN or OPERATOR, or you are an administrator of one of its vCenter Servers |
+| **VMware vCenter** | you hold *Permissions → Modify permission* on the vCenter root (as the *Administrator* role does) |
+| **VMware ESXi** | always (the host's own account) |
 
-Your role is shown in the account menu (**Rassvet role: operator**). Viewers and operators also see a banner on
-every page, e.g. *Your Rassvet role on this cloud is viewer: you can look at everything, changes are refused.*
-A refused change says which role it needs.
+Admins get the **User / Admin** switch and the admin pages; everyone else gets the user pages only. Your role
+is shown in the account menu (**Role: SDDC Manager ADMIN**, **Role: vCenter user**, …). It is read at sign-in:
+after your permissions change, sign out and in again.
+
+Everything you do still goes to vCenter, the SDDC Manager or NSX as your own account, so their permissions
+always apply: a change they refuse shows their error. For the details see
+[Configuration and access](../admin/01-configuration-and-access.md#7-user-and-admin-screens-roles-from-the-platform).
 
 ## Collapse the menu and personal settings
 

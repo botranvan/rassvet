@@ -47,7 +47,7 @@ export default async ({ open, settle, shot, BASE }) => {
       await browser.close();
     }
     const { browser, page } = await open();
-    await page.goto(BASE + "/");
+    await page.goto(BASE + "/admin");   // the admin overview (an admin account)
     await settle(page, 2000);
     await shot(page, "workloads/01-overview");
     await page.getByRole("heading", { name: "Alarms" }).first().evaluate((el) => el.scrollIntoView({ block: "start" }));
