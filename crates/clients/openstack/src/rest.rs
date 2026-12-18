@@ -12,6 +12,29 @@ use crate::{Error, Result};
 /// client's default timeout.
 pub const TRANSFER_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
 
+/// Largest API (JSON) answer read into memory.
+pub const MAX_JSON: usize = 64 * 1024 * 1024;
+
+/// Read a response body, refusing one larger than `max` bytes (checked as it arrives, so a
+/// huge or endless answer is cut off instead of filling memory).
+pub async fn read_limited(mut resp: Response, max: usize) -> Result<Vec<u8>> {
+    if resp.content_length().is_some_and(|n| n > max as u64) {
+        return Err(Error::InvalidResponse(format!(
+            "the answer is larger than {max} bytes"
+        )));
+    }
+    let mut out = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if out.len() + chunk.len() > max {
+            return Err(Error::InvalidResponse(format!(
+                "the answer is larger than {max} bytes"
+            )));
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
 #[derive(Debug, Clone)]
 pub struct Rest {
     http: reqwest::Client,
@@ -63,7 +86,7 @@ impl Rest {
         if resp.status() == reqwest::StatusCode::NO_CONTENT {
             return Ok(Value::Null);
         }
-        let bytes = resp.bytes().await?;
+        let bytes = read_limited(resp, MAX_JSON).await?;
         if bytes.is_empty() {
             return Ok(Value::Null);
         }

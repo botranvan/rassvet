@@ -132,10 +132,12 @@ pub async fn handle(
         ));
     }
     let tls = !template["tls_disabled"].as_bool().unwrap_or(false);
-    if !tls && auth == Auth::Cert {
+    if !tls {
+        // No CA to sign a client certificate, and the keystone exec plugin would send the
+        // user's OpenStack token over plain HTTP.
         return Err(bad(
             StatusCode::BAD_REQUEST,
-            "TLS is disabled on this cluster, so it has no CA to sign a client certificate",
+            "TLS is disabled on this cluster: a kubeconfig would send your OpenStack token unencrypted",
         ));
     }
     let ca = if tls {

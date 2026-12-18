@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     config::Platform,
     nav,
-    session::{COOKIE, CloudLogin, OsLogin, Session},
+    session::{CloudLogin, OsLogin, Session, cookie_name},
     state::AppState,
 };
 
@@ -115,7 +115,9 @@ async fn session_layer_inner(
         }
     }
     let requested = requested_cloud(&mut req);
-    if let Some(sid) = jar.get(COOKIE).map(|c| c.value().to_owned())
+    if let Some(sid) = jar
+        .get(cookie_name(st.config.server.secure_cookies))
+        .map(|c| c.value().to_owned())
         && let Some(s) = st.sessions.get(&sid).await
     {
         // A request for a cloud this session isn't signed in to gets no context (401),
@@ -424,8 +426,16 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
     }
 }
 
+/// The cookie that removes the session cookie (same name and attributes as when set).
+pub fn clear_cookie(st: &AppState) -> Cookie<'static> {
+    Cookie::build(cookie_name(st.config.server.secure_cookies))
+        .path("/")
+        .secure(st.config.server.secure_cookies)
+        .build()
+}
+
 fn session_cookie(st: &AppState, value: String) -> Cookie<'static> {
-    Cookie::build((COOKIE, value))
+    Cookie::build((cookie_name(st.config.server.secure_cookies), value))
         .path("/")
         .http_only(true)
         .same_site(SameSite::Strict)
@@ -479,7 +489,9 @@ async fn login(
         Ok(ok) => ok,
         Err(res) => return *res,
     };
-    if let Some(old) = jar.get(COOKIE).map(|c| c.value().to_owned())
+    if let Some(old) = jar
+        .get(cookie_name(st.config.server.secure_cookies))
+        .map(|c| c.value().to_owned())
         && let Some(prev) = st.sessions.remove(&old).await
     {
         for (id, l) in &prev.logins {
@@ -496,6 +508,7 @@ async fn login(
 /// or again to one it has (e.g. as another user), which becomes the active cloud.
 async fn add_cloud(
     State(st): State<AppState>,
+    jar: CookieJar,
     sid_ext: Option<axum::Extension<SessionId>>,
     Json(req): Json<LoginRequest>,
 ) -> Response {
@@ -508,14 +521,16 @@ async fn add_cloud(
         Err(res) => return *res,
     };
     let mut replaced = None;
+    // New credentials in the session: move it to a new id, so an id planted in the browser
+    // beforehand (session fixation) doesn't end up holding them.
     let updated = st
         .sessions
-        .update(&id, |s| {
+        .update_and_rotate(&id, |s| {
             replaced = s.logins.insert(cloud_id.clone(), login.clone());
             s.active = cloud_id.clone();
         })
         .await;
-    let Some(s) = updated else {
+    let Some((new_id, s)) = updated else {
         // The session ended meanwhile: don't leave the new tokens behind.
         revoke(&st, &cloud_id, &login).await;
         return ApiError::new(StatusCode::UNAUTHORIZED, "session expired").into_response();
@@ -523,7 +538,11 @@ async fn add_cloud(
     if let Some(old) = &replaced {
         revoke(&st, &cloud_id, old).await;
     }
-    Json(info(&st, &s, &cloud_id)).into_response()
+    (
+        jar.add(session_cookie(&st, new_id)),
+        Json(info(&st, &s, &cloud_id)),
+    )
+        .into_response()
 }
 
 /// Authenticate to one cloud, with per-account throttling of failed attempts.
@@ -547,19 +566,22 @@ async fn sign_in(st: &AppState, req: LoginRequest) -> Result<(String, CloudLogin
             crate::throttle::app_cred_key(cloud, id)
         }
     };
-    if let Some(wait) = st.login_throttle.retry_after(&key) {
-        let mut res = ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "too many failed sign-ins for this account; try again later",
-        )
-        .into_response();
-        res.headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from(wait));
-        return Err(Box::new(res));
-    }
+    let attempt = match st.login_throttle.begin(&key) {
+        Ok(a) => a,
+        Err(wait) => {
+            let mut res = ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many failed sign-ins for this account; try again later",
+            )
+            .into_response();
+            res.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(wait));
+            return Err(Box::new(res));
+        }
+    };
     match authenticate(st, req).await {
         Ok(ok) => {
-            st.login_throttle.success(&key);
+            st.login_throttle.success(&attempt);
             tracing::info!(cloud = %ok.0, user = %ok.1.user_name(), "login");
             Ok(ok)
         }
@@ -567,7 +589,7 @@ async fn sign_in(st: &AppState, req: LoginRequest) -> Result<(String, CloudLogin
             // A right password that only lacks the TOTP code isn't a failed attempt; a wrong
             // code is (the lockout also limits guessing codes).
             if e.status == StatusCode::UNAUTHORIZED && e.code != Some(TOTP_REQUIRED) {
-                st.login_throttle.failure(&key);
+                st.login_throttle.failure(&attempt);
                 tracing::info!(account = %key, "sign-in failed");
             }
             Err(Box::new(e.into_response()))
@@ -791,10 +813,7 @@ async fn logout(
             revoke(&st, cloud_id, l).await;
         }
     }
-    (
-        jar.remove(Cookie::build(COOKIE).path("/")),
-        StatusCode::NO_CONTENT,
-    )
+    (jar.remove(clear_cookie(&st)), StatusCode::NO_CONTENT)
 }
 
 /// Sign the session out of one cloud, revoking its tokens unless Keystone already did (e.g.
@@ -835,11 +854,7 @@ async fn sign_out_cloud(
     tracing::info!(cloud = %cloud, "signed out of one cloud");
     Ok(match drop_cloud(&st, &id, &cloud, true).await {
         Some(s) => Json(info(&st, &s, &s.active)).into_response(),
-        None => (
-            jar.remove(Cookie::build(COOKIE).path("/")),
-            StatusCode::NO_CONTENT,
-        )
-            .into_response(),
+        None => (jar.remove(clear_cookie(&st)), StatusCode::NO_CONTENT).into_response(),
     })
 }
 
@@ -950,15 +965,21 @@ async fn switch_project(
         )
         .await?;
     let old = l.token.value.clone();
+    let new_value = token.value.clone();
     let regions = token.catalog.regions();
+    let mut applied = false;
     let s = st
         .sessions
         .update(&id, |s| {
+            // Only over the token we started from: a concurrent switch or a new sign-in to
+            // this cloud (maybe as another user) wins, and our token is revoked below.
             if let Some(l) = s
                 .logins
                 .get_mut(&cloud_id)
                 .and_then(CloudLogin::openstack_mut)
+                .filter(|l| l.token.value == old)
             {
+                applied = true;
                 if !l.region.as_ref().is_some_and(|r| regions.contains(r)) {
                     l.region = pick_region(cloud.cfg.default_region.as_deref(), &token.catalog);
                 }
@@ -967,7 +988,16 @@ async fn switch_project(
         })
         .await
         .filter(|s| s.logins.contains_key(&cloud_id))
-        .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "session expired"))?;
+        .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "session expired"));
+    if !applied {
+        let _ = ks.revoke(&new_value).await;
+        s?;
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "the session changed meanwhile; try again",
+        ));
+    }
+    let s = s?;
     let _ = ks.revoke(&old).await;
     Ok(Json(info(&st, &s, &cloud_id)))
 }

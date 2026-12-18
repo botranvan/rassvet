@@ -31,6 +31,17 @@ use crate::{
 };
 
 pub const COOKIE: &str = "rassvet_sid";
+/// The cookie name with `secure_cookies`: the `__Host-` prefix makes browsers refuse it unless
+/// it was set over HTTPS by this host for `/`, so a sibling subdomain can't plant one.
+pub const SECURE_COOKIE: &str = "__Host-rassvet_sid";
+
+/// The session cookie's name for this configuration.
+pub fn cookie_name(secure: bool) -> &'static str {
+    if secure { SECURE_COOKIE } else { COOKIE }
+}
+
+/// Session updates are serialized per session id through one of these locks (striped by id).
+const LOCK_STRIPES: usize = 64;
 
 /// Don't rewrite a session in memcached on every request: only when `last_seen` is older than
 /// this, or a quarter of the idle timeout when that is shorter (so short timeouts still work).
@@ -274,6 +285,9 @@ pub struct SessionStore {
     inner: Arc<RwLock<HashMap<String, Session>>>,
     remote: Option<Arc<Remote>>,
     limits: SessionLimits,
+    /// Read-modify-write of one session (and its removal) happen under its stripe's lock, so
+    /// concurrent changes can't overwrite each other or bring back a session just ended.
+    locks: Arc<Vec<tokio::sync::Mutex<()>>>,
 }
 
 impl SessionStore {
@@ -286,6 +300,7 @@ impl SessionStore {
             inner: Default::default(),
             remote,
             limits,
+            locks: Arc::new((0..LOCK_STRIPES).map(|_| Default::default()).collect()),
         })
     }
 
@@ -389,23 +404,61 @@ impl SessionStore {
         Some(s.clone())
     }
 
+    fn lock(&self, id: &str) -> &tokio::sync::Mutex<()> {
+        let h = Sha256::digest(id.as_bytes());
+        &self.locks[h[0] as usize % self.locks.len()]
+    }
+
     pub async fn update(&self, id: &str, f: impl FnOnce(&mut Session)) -> Option<Session> {
+        let _g = self.lock(id).lock().await;
         let mut s = self.get(id).await?;
         f(&mut s);
-        self.push(id, &s).await;
         self.inner.write().await.insert(id.into(), s.clone());
+        self.push(id, &s).await;
+        // Ended on another instance while we were writing: don't bring it back.
+        if let Some(r) = &self.remote
+            && r.logged_out(id).await
+        {
+            self.drop_everywhere(id).await;
+            return None;
+        }
         Some(s)
     }
 
+    /// [`update`](Self::update), then move the session to a new id (the old one stops
+    /// working): used when the session gains credentials, so an id planted in the browser
+    /// beforehand can't be used to ride on them. Returns the new id.
+    pub async fn update_and_rotate(
+        &self,
+        id: &str,
+        f: impl FnOnce(&mut Session),
+    ) -> Option<(String, Session)> {
+        let s = {
+            let _g = self.lock(id).lock().await;
+            let mut s = self.get(id).await?;
+            f(&mut s);
+            self.end(id).await;
+            s
+        };
+        let new = self.create(s.clone()).await;
+        Some((new, s))
+    }
+
     pub async fn remove(&self, id: &str) -> Option<Session> {
+        let _g = self.lock(id).lock().await;
         let s = self.get(id).await;
+        self.end(id).await;
+        s
+    }
+
+    /// Delete a session everywhere and leave a logout tombstone for other instances.
+    async fn end(&self, id: &str) {
         if let Some(r) = &self.remote
             && let Err(e) = r.tombstone(id, self.tombstone_ttl()).await
         {
             tracing::debug!(error = %e, "memcached logout tombstone failed");
         }
         self.drop_everywhere(id).await;
-        s
     }
 
     async fn drop_everywhere(&self, id: &str) {

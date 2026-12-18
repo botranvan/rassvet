@@ -711,6 +711,7 @@ pub async fn call(
     query: &[(String, String)],
     body: Option<&Value>,
 ) -> Result<(StatusCode, Value), ApiError> {
+    rassvet_ext_api::gateway::check_dot_segments(path)?;
     let endpoint = match svc {
         // Regions without their own identity endpoint use the configured auth URL.
         Identity => ctx
@@ -754,13 +755,20 @@ pub async fn call(
     }
     let resp = rassvet_os_client::trace::send(svc.name(), req).await?;
     let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::OK);
-    let bytes = resp.bytes().await?;
+    let bytes =
+        rassvet_os_client::rest::read_limited(resp, rassvet_os_client::rest::MAX_JSON).await?;
     let value = if bytes.is_empty() {
         Value::Null
     } else {
         serde_json::from_slice(&bytes).unwrap_or(Value::Null)
     };
     Ok((status, value))
+}
+
+/// Cinder's QoS associate / disassociate change state with a GET.
+fn changes_on_get(path: &str) -> bool {
+    path.starts_with("qos-specs/")
+        && (path.ends_with("/associate") || path.ends_with("/disassociate"))
 }
 
 /// GET a list and follow `<key>_links` "next" pages with markers, up to [`PAGE_CAP`] items.
@@ -811,6 +819,7 @@ pub async fn call_all(
         }
         return Ok(first);
     }
+    let mut pages = 0;
     loop {
         let has_next = page[format!("{key}_links")]
             .as_array()
@@ -824,16 +833,12 @@ pub async fn call_all(
         let (true, Some(marker)) = (has_next, marker) else {
             break;
         };
-        if items.len() >= PAGE_CAP {
+        if items.len() >= PAGE_CAP || pages >= rassvet_ext_api::gateway::MAX_PAGES {
             truncated = true;
             break;
         }
-        let mut q: Vec<(String, String)> = query
-            .iter()
-            .filter(|(k, _)| k != "marker")
-            .cloned()
-            .collect();
-        q.push(("marker".into(), marker));
+        pages += 1;
+        let q = rassvet_ext_api::gateway::next_page_query(query, marker);
         let (_, next) = call(st, ctx, svc, Method::GET, path, &q, None).await?;
         let got = next[&key].as_array().cloned().unwrap_or_default();
         if got.is_empty() {
@@ -932,6 +937,12 @@ pub async fn handle(
         tracing::info!(user = %ctx.token.user.name, service = svc.name(), %path, %action, "action");
     } else if method != Method::GET {
         tracing::info!(user = %ctx.token.user.name, service = svc.name(), %method, %path, "change");
+    } else if changes_on_get(&path) {
+        let vol_type = query
+            .iter()
+            .find(|(k, _)| k == "vol_type_id")
+            .map(|(_, v)| v.as_str());
+        tracing::info!(user = %ctx.token.user.name, service = svc.name(), %method, %path, vol_type, "change");
     }
 
     let (stv, pathv, queryv, bodyv, methodv) = (&st, &path, &query, body.as_ref(), &method);

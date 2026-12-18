@@ -226,7 +226,10 @@ async fn update(
     if ops.is_empty() {
         return Ok(Json(current));
     }
-    Ok(Json(g.patch(&id, &ops).await?))
+    let out = g.patch(&id, &ops).await?;
+    let paths: Vec<&str> = ops.iter().filter_map(|o| o["path"].as_str()).collect();
+    tracing::info!(user = %ctx.token.user.name, image = %id, fields = ?paths, "image updated");
+    Ok(Json(out))
 }
 
 async fn remove(ctx: RequestContext, Path(id): Path<String>) -> ApiResult<StatusCode> {
@@ -237,11 +240,13 @@ async fn remove(ctx: RequestContext, Path(id): Path<String>) -> ApiResult<Status
 
 async fn deactivate(ctx: RequestContext, Path(id): Path<String>) -> ApiResult<StatusCode> {
     ctx.glance()?.action(&id, "deactivate").await?;
+    tracing::info!(user = %ctx.token.user.name, image = %id, "image deactivated");
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn reactivate(ctx: RequestContext, Path(id): Path<String>) -> ApiResult<StatusCode> {
     ctx.glance()?.action(&id, "reactivate").await?;
+    tracing::info!(user = %ctx.token.user.name, image = %id, "image reactivated");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -293,15 +298,10 @@ async fn import_url(
     Path(id): Path<String>,
     Json(req): Json<ImportUrl>,
 ) -> ApiResult<StatusCode> {
-    if !(req.uri.starts_with("http://") || req.uri.starts_with("https://")) {
-        return Err(ApiError::new(
-            StatusCode::BAD_REQUEST,
-            "the URL must start with http:// or https://",
-        ));
-    }
     for s in &req.stores {
         seg(s)?;
     }
+    check_import_url(&req.uri, ctx.is_admin()).await?;
     ctx.glance()?
         .import(
             &id,
@@ -309,7 +309,165 @@ async fn import_url(
             &req.stores,
         )
         .await?;
+    tracing::info!(user = %ctx.token.user.name, image = %id, uri = %redact_uri(&req.uri), "image import from URL started");
     Ok(StatusCode::ACCEPTED)
+}
+
+fn bad_url(msg: &str) -> ApiError {
+    ApiError::new(StatusCode::BAD_REQUEST, msg.to_owned())
+}
+
+/// The URL without any user:password, for the log.
+fn redact_uri(uri: &str) -> String {
+    match url::Url::parse(uri) {
+        Ok(mut u) => {
+            let _ = u.set_password(None);
+            let _ = u.set_username("");
+            u.to_string()
+        }
+        Err(_) => "<invalid>".into(),
+    }
+}
+
+/// Glance (not Rassvet) fetches a `web-download` URL, from inside the cloud, and the image
+/// can then be downloaded: a URL pointing at the metadata service, loopback or a private
+/// network would read internal services. Only http(s) on the default port to a name that
+/// resolves to public addresses is accepted, except for admins (internal mirrors). Glance's
+/// own `[import_filtering_opts]` should still be set: it resolves the name again.
+async fn check_import_url(uri: &str, admin: bool) -> Result<(), ApiError> {
+    let u = url::Url::parse(uri).map_err(|_| bad_url("invalid URL"))?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err(bad_url("the URL must start with http:// or https://"));
+    }
+    if admin {
+        return Ok(());
+    }
+    if u.port().is_some() {
+        return Err(bad_url("the URL must use the default port (80 or 443)"));
+    }
+    let host = u.host().ok_or_else(|| bad_url("the URL has no host"))?;
+    let addrs: Vec<std::net::IpAddr> = match host {
+        url::Host::Ipv4(a) => vec![a.into()],
+        url::Host::Ipv6(a) => vec![a.into()],
+        url::Host::Domain(d) => {
+            let port = u.port_or_known_default().unwrap_or(443);
+            tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                tokio::net::lookup_host((d, port)),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .map(|it| it.map(|a| a.ip()).collect())
+            .unwrap_or_default()
+        }
+    };
+    if addrs.is_empty() {
+        return Err(bad_url("the URL's host name could not be resolved"));
+    }
+    if !addrs.iter().all(is_public) {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "the URL points to an internal address; only an admin can import from it",
+        ));
+    }
+    Ok(())
+}
+
+fn is_public(ip: &std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(a) => {
+            let o = a.octets();
+            !(a.is_private()
+                || a.is_loopback()
+                || a.is_link_local()
+                || a.is_unspecified()
+                || a.is_broadcast()
+                || a.is_documentation()
+                || a.is_multicast()
+                || o[0] == 0
+                || o[0] >= 240
+                || (o[0] == 100 && (o[1] & 0xc0) == 64)
+                || (o[0] == 198 && (o[1] & 0xfe) == 18)
+                || (o[0] == 192 && o[1] == 0 && o[2] == 0))
+        }
+        IpAddr::V6(a) => {
+            if let Some(v4) = a.to_ipv4_mapped() {
+                return is_public(&IpAddr::V4(v4));
+            }
+            let s = a.segments();
+            if s[0] == 0x64 && s[1] == 0xff9b {
+                let o = a.octets();
+                return is_public(&IpAddr::V4([o[12], o[13], o[14], o[15]].into()));
+            }
+            !(a.is_loopback()
+                || a.is_unspecified()
+                || a.is_multicast()
+                || (s[0] & 0xfe00) == 0xfc00
+                || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xffc0) == 0xfec0
+                || (s[0] == 0x2001 && s[1] == 0x0db8)
+                || s[..6].iter().all(|x| *x == 0))
+        }
+    }
+}
+
+#[cfg(test)]
+mod import_url_tests {
+    use super::*;
+
+    #[test]
+    fn internal_addresses_are_not_public() {
+        for a in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:169.254.169.254",
+            "64:ff9b::a9fe:a9fe",
+            "::7f00:1",
+        ] {
+            assert!(!is_public(&a.parse().unwrap()), "{a}");
+        }
+        for a in ["8.8.8.8", "2606:4700:4700::1111"] {
+            assert!(is_public(&a.parse().unwrap()), "{a}");
+        }
+    }
+
+    #[tokio::test]
+    async fn import_urls_are_checked() {
+        let blocked = [
+            "http://169.254.169.254/openstack/latest/meta_data.json",
+            "http://127.0.0.1/x",
+            "http://localhost/x",
+            "http://[::1]/x",
+            "http://8.8.8.8:8080/x",
+            "file:///etc/passwd",
+            "ftp://8.8.8.8/x",
+        ];
+        for u in blocked {
+            assert!(check_import_url(u, false).await.is_err(), "{u}");
+        }
+        assert!(
+            check_import_url("https://8.8.8.8/image.qcow2", false)
+                .await
+                .is_ok()
+        );
+        // Admins may use internal mirrors, but never another scheme.
+        assert!(
+            check_import_url("http://10.0.0.5:8080/img", true)
+                .await
+                .is_ok()
+        );
+        assert!(check_import_url("file:///etc/passwd", true).await.is_err());
+    }
 }
 
 /// Stream the image data to the browser as a file download.
@@ -375,13 +533,14 @@ async fn add_member(
 ) -> ApiResult {
     seg(&req.member)?;
     let g = ctx.glance()?;
-    Ok(Json(
+    let out =
         g.0.post(
             &Glance::members_path(&id)?,
             &json!({ "member": req.member }),
         )
-        .await?,
-    ))
+        .await?;
+    tracing::info!(user = %ctx.token.user.name, image = %id, member = %req.member, "image shared with a project");
+    Ok(Json(out))
 }
 
 #[derive(Deserialize)]
@@ -403,9 +562,9 @@ async fn set_member_status(
     }
     let g = ctx.glance()?;
     let path = format!("{}/{}", Glance::members_path(&id)?, seg(&member)?);
-    Ok(Json(
-        g.0.put(&path, &json!({ "status": req.status })).await?,
-    ))
+    let out = g.0.put(&path, &json!({ "status": req.status })).await?;
+    tracing::info!(user = %ctx.token.user.name, image = %id, member = %member, status = %req.status, "image member status set");
+    Ok(Json(out))
 }
 
 async fn remove_member(
@@ -415,5 +574,6 @@ async fn remove_member(
     let g = ctx.glance()?;
     g.0.delete(&format!("{}/{}", Glance::members_path(&id)?, seg(&member)?))
         .await?;
+    tracing::info!(user = %ctx.token.user.name, image = %id, member = %member, "image unshared from a project");
     Ok(StatusCode::NO_CONTENT)
 }

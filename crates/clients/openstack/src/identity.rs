@@ -68,7 +68,7 @@ impl Identity {
         if resp.status() == reqwest::StatusCode::NO_CONTENT {
             return Ok(Value::Null);
         }
-        let bytes = resp.bytes().await?;
+        let bytes = crate::rest::read_limited(resp, crate::rest::MAX_JSON).await?;
         if bytes.is_empty() {
             return Ok(Value::Null);
         }

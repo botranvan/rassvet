@@ -132,6 +132,8 @@ const SECRET_KEYS: &[&str] = &[
     "authtoken",
     "token",
     "key",
+    "authkey",
+    "psk",
     "credential",
 ];
 
@@ -184,10 +186,12 @@ fn describe(content_type: &str, bytes: &[u8]) -> String {
     if bytes.is_empty() {
         return "-".into();
     }
-    let parsed =
-        (is_json(content_type) || bytes.first() == Some(&b'{') || bytes.first() == Some(&b'['))
-            .then(|| serde_json::from_slice::<Value>(bytes).ok())
-            .flatten();
+    // Only bodies that say they are JSON (or say nothing): a `text/plain` body that happens to
+    // be JSON (a Barbican secret payload) is someone's data, not an API document to redact.
+    let guess = content_type.is_empty() && matches!(bytes.first(), Some(b'{' | b'['));
+    let parsed = (is_json(content_type) || guess)
+        .then(|| serde_json::from_slice::<Value>(bytes).ok())
+        .flatten();
     let Some(mut v) = parsed else {
         let ct = if content_type.is_empty() {
             "unknown type"
@@ -309,6 +313,13 @@ mod tests {
         );
         assert_eq!(describe("", b""), "-");
         assert_eq!(describe("text/plain", b"hello"), "<5 bytes, text/plain>");
+        // A secret payload that happens to be JSON is never logged, whatever its keys.
+        assert_eq!(
+            describe("text/plain", br#"{"db_pass":"hunter2"}"#),
+            "<21 bytes, text/plain>"
+        );
+        let out = describe("", br#"{"transfer":{"auth_key":"abc123"},"psk":"s3cret"}"#);
+        assert!(!out.contains("abc123") && !out.contains("s3cret"), "{out}");
         let big = format!("{{\"x\":\"{}\"}}", "é".repeat(BODY_LOG_MAX));
         let out = describe("application/json", big.as_bytes());
         assert!(out.len() < BODY_LOG_MAX + 40, "{}", out.len());

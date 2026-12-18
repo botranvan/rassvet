@@ -627,6 +627,7 @@ async fn upload(
         });
     let mut rb = ctx
         .request(Method::PUT, &url)
+        .timeout(rassvet_os_client::rest::TRANSFER_TIMEOUT)
         .header(header::CONTENT_TYPE.as_str(), ct)
         .body(reqwest::Body::wrap_stream(body.into_data_stream()));
     if let Some(len) = headers
@@ -662,6 +663,7 @@ async fn create_folder(
             .header(header::CONTENT_LENGTH.as_str(), "0"),
     )
     .await?;
+    tracing::info!(user = %ctx.token.user.name, container = %c, folder = %p, "folder created");
     Ok(StatusCode::CREATED)
 }
 
@@ -670,7 +672,11 @@ async fn download(
     ctx: RequestContext,
     Path((c, o)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    let resp = send(ctx.request(Method::GET, &object_url(&ctx, &c, &o)?)).await?;
+    let resp = send(
+        ctx.request(Method::GET, &object_url(&ctx, &c, &o)?)
+            .timeout(rassvet_os_client::rest::TRANSFER_TIMEOUT),
+    )
+    .await?;
     let file = o.rsplit('/').find(|s| !s.is_empty()).unwrap_or("download");
     let ascii: String = file
         .chars()
@@ -763,6 +769,7 @@ async fn update_object(
     }
     rb = set_or_remove(rb, "X-Delete-At", "X-Remove-Delete-At", &b.delete_at)?;
     send(rb).await?;
+    tracing::info!(user = %ctx.token.user.name, container = %c, object = %o, delete_at = ?b.delete_at, "object metadata updated");
     Ok(StatusCode::NO_CONTENT)
 }
 

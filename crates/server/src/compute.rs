@@ -762,6 +762,7 @@ pub async fn delete_server(
         None,
     )
     .await?;
+    tracing::info!(user = %ctx.token.user.name, server = %id, "server deleted");
     delete_ports(&st, &ctx, &ours).await;
     Ok(status)
 }

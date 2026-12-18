@@ -72,8 +72,7 @@ async fn payload(
             .header("Accept", &ct),
     )
     .await?;
-    let bytes = resp
-        .bytes()
+    let bytes = rassvet_os_client::rest::read_limited(resp, MAX_PAYLOAD)
         .await
         .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, e.to_string()))?;
     tracing::info!(user = %ctx.token.user.name, secret = %id, "secret payload read");

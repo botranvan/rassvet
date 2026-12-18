@@ -683,7 +683,7 @@ function ConsoleTab({ server }: { server: Server }) {
       {consoleUrl.error ? (
         <ErrorNotice error={consoleUrl.error} className="m-3" />
       ) : url ? (
-        <iframe ref={frame} key={url} src={url} title={tr("Console of {name}", { name: server.name })} className="block h-[min(75vh,52rem)] min-h-[28rem] w-full bg-black" allow="fullscreen; clipboard-read; clipboard-write" />
+        <iframe ref={frame} key={url} src={url} title={tr("Console of {name}", { name: server.name })} className="block h-[min(75vh,52rem)] min-h-[28rem] w-full bg-black" allow="fullscreen; clipboard-read; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-modals" />
       ) : (
         <div className="grid h-[28rem] place-items-center text-sm text-rack-dim">{tr("Connecting…")}</div>
       )}

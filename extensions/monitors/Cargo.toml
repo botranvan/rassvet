@@ -14,8 +14,8 @@ serde_json.workspace = true
 serde_yaml = "0.9"
 toml.workspace = true
 tracing.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
-tokio.workspace = true
 wiremock.workspace = true

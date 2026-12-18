@@ -15,7 +15,13 @@ pub struct Prometheus {
     http: reqwest::Client,
     auth: Auth,
     timeout: std::time::Duration,
+    /// Bound on queries running at once against this Prometheus, whoever sends them, so a
+    /// flood of dashboard requests queues in Rassvet instead of loading Prometheus.
+    slots: std::sync::Arc<tokio::sync::Semaphore>,
 }
+
+/// Queries one cloud's dashboards may run against Prometheus at the same time.
+const MAX_CONCURRENT: usize = 16;
 
 /// One series of a range query; values that aren't finite numbers are left out.
 pub struct Series {
@@ -97,6 +103,7 @@ impl Prometheus {
             http: rassvet_ext_api::os::http_client(s.insecure_tls, ca.as_deref())?,
             auth: s.auth()?,
             timeout: s.timeout(),
+            slots: std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT)),
         })
     }
 
@@ -106,6 +113,16 @@ impl Prometheus {
         params: &[(&str, String)],
     ) -> Result<T, ApiError> {
         let url = self.base.join(path).map_err(|e| upstream(e.to_string()))?;
+        let _slot = tokio::time::timeout(self.timeout, self.slots.acquire())
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or_else(|| {
+                ApiError::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Prometheus is busy with other queries; try again shortly",
+                )
+            })?;
         let mut req = self.http.get(url).query(params).timeout(self.timeout);
         req = match &self.auth {
             Auth::None => req,

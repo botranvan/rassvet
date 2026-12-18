@@ -13,13 +13,13 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, put},
 };
-use axum_extra::extract::{CookieJar, cookie::Cookie};
+use axum_extra::extract::CookieJar;
 use rassvet_ext_api::{ApiError, RequestContext};
 use rassvet_os_client::{Interface, identity::seg, identity::v3_url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{api::SessionId, session::COOKIE, state::AppState};
+use crate::{api::SessionId, state::AppState};
 
 type ApiResult<T = Json<Value>> = Result<T, ApiError>;
 
@@ -232,7 +232,7 @@ async fn change_password(
     }
     tracing::info!(cloud = %ctx.cloud_id, user = %ctx.token.user.name, "password changed");
     let jar = match ended {
-        true => jar.remove(Cookie::build(COOKIE).path("/")),
+        true => jar.remove(crate::api::clear_cookie(&st)),
         false => jar,
     };
     Ok((jar, StatusCode::NO_CONTENT))
@@ -289,6 +289,7 @@ async fn delete_my_app_cred(ctx: RequestContext, Path(id): Path<String>) -> ApiR
             seg(&id)?
         ))
         .await?;
+    tracing::info!(user = %ctx.token.user.name, credential = %id, "application credential deleted");
     no_content()
 }
 
@@ -436,6 +437,15 @@ async fn update_user(
     if req.password.is_some() {
         tracing::info!(admin = %ctx.token.user.name, user = %id, "password reset by admin");
     }
+    let fields: Vec<&String> = body
+        .as_object()
+        .into_iter()
+        .flat_map(|o| o.keys())
+        .filter(|k| *k != "password")
+        .collect();
+    if !fields.is_empty() {
+        tracing::info!(admin = %ctx.token.user.name, user = %id, ?fields, "user updated");
+    }
     Ok(Json(updated))
 }
 
@@ -486,6 +496,7 @@ async fn delete_user_app_cred(
             seg(&cid)?
         ))
         .await?;
+    tracing::info!(admin = %ctx.token.user.name, user = %id, credential = %cid, "application credential deleted by admin");
     no_content()
 }
 
@@ -546,11 +557,12 @@ async fn update_project(
     Path(id): Path<String>,
     Json(req): Json<UpdateProject>,
 ) -> ApiResult {
-    Ok(Json(
-        ctx.identity()
-            .patch(&format!("/projects/{}", seg(&id)?), &wrap("project", &req))
-            .await?,
-    ))
+    let out = ctx
+        .identity()
+        .patch(&format!("/projects/{}", seg(&id)?), &wrap("project", &req))
+        .await?;
+    tracing::info!(admin = %ctx.token.user.name, project = %id, "project updated");
+    Ok(Json(out))
 }
 
 /// The project the session's own token is scoped to, set by [`require_admin`] before it may
@@ -643,9 +655,9 @@ async fn create_role(ctx: RequestContext, Json(req): Json<RoleBody>) -> ApiResul
             "a role needs a name",
         ));
     }
-    Ok(Json(
-        ctx.identity().post("/roles", &wrap("role", &req)).await?,
-    ))
+    let out = ctx.identity().post("/roles", &wrap("role", &req)).await?;
+    tracing::info!(admin = %ctx.token.user.name, role = ?req.name, "role created");
+    Ok(Json(out))
 }
 
 async fn update_role(
@@ -653,11 +665,12 @@ async fn update_role(
     Path(id): Path<String>,
     Json(req): Json<RoleBody>,
 ) -> ApiResult {
-    Ok(Json(
-        ctx.identity()
-            .patch(&format!("/roles/{}", seg(&id)?), &wrap("role", &req))
-            .await?,
-    ))
+    let out = ctx
+        .identity()
+        .patch(&format!("/roles/{}", seg(&id)?), &wrap("role", &req))
+        .await?;
+    tracing::info!(admin = %ctx.token.user.name, role = %id, "role updated");
+    Ok(Json(out))
 }
 
 async fn delete_role(ctx: RequestContext, Path(id): Path<String>) -> ApiResult<StatusCode> {

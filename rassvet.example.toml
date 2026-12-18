@@ -10,8 +10,9 @@ session_idle_minutes = 60
 session_max_minutes = 720
 session_cleanup_seconds = 60
 # Enable when served over HTTPS (directly or behind a TLS proxy): marks the session
-# cookie Secure and sends Strict-Transport-Security. Rassvet warns at startup when it is
-# off and listening on a non-loopback address.
+# cookie Secure (named __Host-rassvet_sid, which browsers only accept from this host over
+# HTTPS) and sends Strict-Transport-Security. Rassvet warns at startup when it is off and
+# listening on a non-loopback address. Changing it signs everyone out once.
 secure_cookies = false
 
 # Logging. RUST_LOG, when set, overrides `level`.

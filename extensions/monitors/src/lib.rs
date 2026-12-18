@@ -195,7 +195,7 @@ impl Access {
             )
         })?;
         let admin = ctx.is_admin();
-        let own_project = ctx.project_id().map(str::to_owned);
+        let own_project = ctx.project_id().map(project_param).transpose()?;
         if !admin && own_project.is_none() {
             return Err(err(
                 StatusCode::FORBIDDEN,
@@ -243,7 +243,7 @@ impl Access {
         }
         requested
             .filter(|p| !p.is_empty())
-            .map(id_param)
+            .map(project_param)
             .transpose()
     }
 
@@ -263,6 +263,23 @@ impl Access {
             ));
         }
         Ok(d)
+    }
+}
+
+/// A project id as put into queries: `$project_id` may sit in a regex matcher, so only
+/// characters without a regex meaning (Keystone ids are hex).
+fn project_param(v: &str) -> Result<String, ApiError> {
+    if !v.is_empty()
+        && v.len() <= 255
+        && v.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        Ok(v.to_owned())
+    } else {
+        Err(err(
+            StatusCode::BAD_REQUEST,
+            format!("invalid project id {v:?}"),
+        ))
     }
 }
 

@@ -367,20 +367,55 @@ const DISCOVER_VARS: &[&str] = &["project_id", "region"];
 /// Names of the `$name` / `${name}` variables in `expr`, in order.
 pub fn vars_in(expr: &str) -> Vec<String> {
     let mut out = Vec::new();
-    scan(expr, |name| {
+    scan(expr, |name, _| {
         out.push(name.to_owned());
         None
     });
     out
 }
 
-/// Replace known variables; values are escaped for a double-quoted PromQL string.
+/// Variables whose value is deliberately a regex in `=~` matchers: `$project_id` is the
+/// project's id (checked to have no regex characters) or `.+` for admins.
+const RAW_REGEX_VARS: &[&str] = &["project_id"];
+
+/// Replace known variables; values are escaped for a double-quoted PromQL string, and
+/// inside a regex matcher (`=~"…"`, `!~"…"`) first for the regex, so a value picked in the
+/// page (e.g. `.+`) only ever matches itself.
 pub fn render(expr: &str, vars: &HashMap<&str, String>) -> String {
-    scan(expr, |name| vars.get(name).map(|v| escape(v)))
+    scan(expr, |name, before| {
+        vars.get(name).map(|v| {
+            if in_regex_string(before) && !RAW_REGEX_VARS.contains(&name) {
+                escape(&regex_quote(v))
+            } else {
+                escape(v)
+            }
+        })
+    })
+}
+
+/// Whether the text so far ends inside a string opened right after `=~` or `!~`.
+fn in_regex_string(before: &str) -> bool {
+    let Some(q) = before.rfind('"') else {
+        return false;
+    };
+    let op = before[..q].trim_end();
+    op.ends_with("=~") || op.ends_with("!~")
+}
+
+/// Escape regex metacharacters (RE2 syntax, as Prometheus uses).
+pub fn regex_quote(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    for c in v.chars() {
+        if "\\.+*?()|[]{}^$".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Walk `expr`, calling `f` for each variable; `Some(text)` replaces it, `None` keeps it.
-fn scan(expr: &str, mut f: impl FnMut(&str) -> Option<String>) -> String {
+fn scan(expr: &str, mut f: impl FnMut(&str, &str) -> Option<String>) -> String {
     let b = expr.as_bytes();
     let mut out = String::with_capacity(expr.len());
     let mut i = 0;
@@ -400,7 +435,7 @@ fn scan(expr: &str, mut f: impl FnMut(&str) -> Option<String>) -> String {
                 (&expr[i + 1..j], j)
             };
             if !name.is_empty() && name.bytes().all(ident) {
-                match f(name) {
+                match f(name, &out) {
                     Some(v) => out.push_str(&v),
                     None => out.push_str(&expr[i..end]),
                 }
@@ -1468,6 +1503,16 @@ mod tests {
             r#"rate(x{p="p\"1",q="p\"1"}[300s]) $unknown "a$""#
         );
         assert_eq!(vars_in(r#"x{a=~"^b$|c"} $guest_id"#), ["guest_id"]);
+        // A value picked in the page can't widen a regex matcher; $project_id stays raw.
+        let vars: HashMap<&str, String> =
+            [("db", ".+".to_string()), ("project_id", ".+".to_string())].into();
+        assert_eq!(
+            render(
+                r#"x{db=~"$db",d="$db",e!~ "x$db",project_id=~"$project_id"}"#,
+                &vars
+            ),
+            r#"x{db=~"\\.\\+",d=".+",e!~ "x\\.\\+",project_id=~".+"}"#
+        );
     }
 
     #[test]

@@ -24,6 +24,29 @@ use crate::{ApiError, RequestContext};
 
 /// Upper bound of items gathered when following pages.
 pub const PAGE_CAP: usize = 5000;
+/// Most follow-up pages one `all_pages` request makes.
+pub const MAX_PAGES: usize = 100;
+/// Smallest page size used to follow pages: a `limit=1` from the browser must not turn one
+/// request into thousands of upstream calls (services clamp it to their own maximum).
+pub const MIN_PAGE: u64 = 1000;
+
+/// The query for the next page: the caller's, with the marker replaced and a small `limit`
+/// raised to [`MIN_PAGE`].
+pub fn next_page_query(query: &[(String, String)], marker: String) -> Vec<(String, String)> {
+    let mut q: Vec<(String, String)> = query
+        .iter()
+        .filter(|(k, _)| k != "marker")
+        .map(|(k, v)| match k.as_str() {
+            "limit" => {
+                let n = v.parse::<u64>().unwrap_or(0).max(MIN_PAGE);
+                (k.clone(), n.to_string())
+            }
+            _ => (k.clone(), v.clone()),
+        })
+        .collect();
+    q.push(("marker".into(), marker));
+    q
+}
 
 /// The OpenStack service behind an extension gateway.
 #[derive(Debug, Clone, Copy)]
@@ -114,6 +137,15 @@ pub fn find_rule<'a>(rules: &'a [Rule], method: &Method, path: &str) -> Option<&
 }
 
 /// Percent-encode every path segment.
+/// Refuse `.` and `..` path segments: URL parsing would collapse them (even percent-encoded)
+/// and the request would reach another API than the one checked.
+pub fn check_dot_segments(path: &str) -> Result<(), ApiError> {
+    if path.split('/').any(|s| s == "." || s == "..") {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "invalid path"));
+    }
+    Ok(())
+}
+
 pub fn encode(path: &str) -> String {
     path.trim_matches('/')
         .split('/')
@@ -192,6 +224,7 @@ pub async fn call_with(
     body: Option<&Value>,
     headers: Headers<'_>,
 ) -> Result<(StatusCode, Value), ApiError> {
+    check_dot_segments(path)?;
     let endpoint = ctx.endpoint(svc.service_type)?;
     let url = format!("{}/{}", svc.base_url(&endpoint), encode(path));
     let mut req = ctx
@@ -210,7 +243,8 @@ pub async fn call_with(
     }
     let resp = rassvet_os_client::trace::send(svc.service_type, req).await?;
     let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::OK);
-    let bytes = resp.bytes().await?;
+    let bytes =
+        rassvet_os_client::rest::read_limited(resp, rassvet_os_client::rest::MAX_JSON).await?;
     let value = if bytes.is_empty() {
         Value::Null
     } else {
@@ -270,17 +304,14 @@ pub async fn call_all_with(
     let mut items = first[&key].as_array().cloned().unwrap_or_default();
     let mut page = first.clone();
     let mut truncated = false;
+    let mut pages = 0;
     while let (true, Some(marker)) = (has_next(&page, &key), marker(&page, &key)) {
-        if items.len() >= PAGE_CAP {
+        if items.len() >= PAGE_CAP || pages >= MAX_PAGES {
             truncated = true;
             break;
         }
-        let mut q: Vec<(String, String)> = query
-            .iter()
-            .filter(|(k, _)| k != "marker")
-            .cloned()
-            .collect();
-        q.push(("marker".into(), marker));
+        pages += 1;
+        let q = next_page_query(query, marker);
         let (_, next) = call_with(ctx, svc, Method::GET, path, &q, None, headers).await?;
         let got = next[&key].as_array().cloned().unwrap_or_default();
         if got.is_empty() {
@@ -365,6 +396,13 @@ pub async fn proxy_with(
     for (k, v) in raw_query {
         if k == "all_pages" {
             all_pages = v == "1" || v == "true";
+        } else if matches!(k.as_str(), "all_tenants" | "all_projects") && !ctx.is_admin() {
+            // As in the core gateway: other projects' resources are for admins only, even
+            // where the service's own policy would allow more.
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "the admin role is required to list other projects' resources",
+            ));
         } else {
             query.push((k, v));
         }
@@ -396,6 +434,26 @@ pub async fn proxy_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn next_page_raises_small_limits() {
+        let q = vec![
+            ("limit".to_owned(), "1".to_owned()),
+            ("marker".to_owned(), "a".to_owned()),
+            ("name".to_owned(), "x".to_owned()),
+        ];
+        let n = next_page_query(&q, "b".into());
+        assert_eq!(
+            n,
+            vec![
+                ("limit".to_owned(), MIN_PAGE.to_string()),
+                ("name".to_owned(), "x".to_owned()),
+                ("marker".to_owned(), "b".to_owned()),
+            ]
+        );
+        let n = next_page_query(&[("limit".into(), "2000".into())], "c".into());
+        assert_eq!(n[0].1, "2000");
+    }
 
     const SVC: Service = Service {
         service_type: "load-balancer",
