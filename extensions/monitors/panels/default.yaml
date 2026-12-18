@@ -2,7 +2,7 @@
 #
 # Copy this file into your monitor_panels_paths directory (e.g. /etc/rassvet/monitor-panels/)
 # and change it, or add files next to it: entries with the same `dashboard` key are merged into
-# one page. The format is documented in docs/admin/11-monitoring.md.
+# one page. The format is documented in docs/openstack/admin/11-monitoring.md.
 #
 # Metric names follow Telegraf's outputs.prometheus_client (<measurement>_<field>):
 #   instances: the libvirt exec script (libvirt_*, libvirt_disk_*, libvirt_net_*)

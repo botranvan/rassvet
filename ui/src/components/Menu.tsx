@@ -18,7 +18,7 @@ export interface MenuAction {
 /** A menu entry: an action, "-" for a separator, `{ heading }`, or falsy to skip. */
 export type MenuEntry = MenuAction | "-" | { heading: string } | null | false | undefined | "" | 0;
 
-const isAction = (e: MenuEntry): e is MenuAction => !!e && typeof e === "object" && "onSelect" in e;
+export const isAction = (e: MenuEntry): e is MenuAction => !!e && typeof e === "object" && "onSelect" in e;
 
 /** Drop falsy entries, leading/trailing/double separators and headings with nothing under them. */
 export function tidy(entries: MenuEntry[]): Exclude<MenuEntry, null | false | undefined | "" | 0>[] {

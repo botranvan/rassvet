@@ -5,7 +5,7 @@ import { useFindParam } from "@/lib/useTab";
 import { cn } from "@/lib/utils";
 import { type BulkAction, BulkActionDialog } from "./BulkActions";
 import { downloadText } from "./CodeBlock";
-import { ActionMenu, type MenuEntry } from "./Menu";
+import { ActionMenu, type MenuEntry, isAction } from "./Menu";
 import { Picker } from "./Picker";
 import { Button, Checkbox, Icon, Input, Popover } from "./ui";
 import { tr, trx } from "@/lib/i18n";
@@ -678,7 +678,8 @@ export function DataTable<T>({
                 })}
                 {rowActions && (
                   <td className="py-1.5 pr-3 text-right">
-                    <ActionMenu items={() => rowActions(r)} label={tr("Actions for {v}", { v: rowLabel?.(r) ?? k })} />
+                    {/* No ⋮ button on rows that have no action (e.g. a finished task). */}
+                    {rowActions(r).some(isAction) && <ActionMenu items={() => rowActions(r)} label={tr("Actions for {v}", { v: rowLabel?.(r) ?? k })} />}
                   </td>
                 )}
               </tr>

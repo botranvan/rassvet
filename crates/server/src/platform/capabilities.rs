@@ -100,9 +100,10 @@ fn version_of(s: &Session) -> Option<String> {
     (!s.about.version.is_empty()).then(|| s.about.version.clone())
 }
 
-/// Not built into Rassvet yet: VCF Operations and VCF Automation need their own endpoint and
-/// sign-in, which `rassvet.toml` has no settings for.
-fn not_connected() -> [Module; 2] {
+/// Modules Rassvet has no connection for: VCF Automation, and VCF Operations unless the
+/// `vcf-operations` extension serves this cloud (it then reports its own state).
+fn not_connected(extensions: &[Module]) -> Vec<Module> {
+    let ops_extension = extensions.iter().any(|m| m.id == "vcf-operations");
     [
         Module::new(
             "operations",
@@ -117,6 +118,34 @@ fn not_connected() -> [Module; 2] {
             "Rassvet has no VCF Automation connection for this cloud.",
         ),
     ]
+    .into_iter()
+    .filter(|m| !(ops_extension && m.id == "operations"))
+    .collect()
+}
+
+/// State of an extension that has no vCenter probe, from what its sign-in kept in the
+/// session: `{"session": …, "error": "…", "fqdn": "…"}` (`None`: it kept nothing).
+fn signed_in_state(state: Option<&serde_json::Value>) -> (State, String) {
+    let Some(v) = state else {
+        return (State::Ok, String::new());
+    };
+    let fqdn = v
+        .get("fqdn")
+        .and_then(|f| f.as_str())
+        .unwrap_or_default()
+        .to_owned();
+    let signed_in = v.get("session").is_some_and(|s| !s.is_null());
+    match v.get("error").and_then(|e| e.as_str()) {
+        Some(e) if !signed_in => (
+            State::ConnectionFailed,
+            if fqdn.is_empty() {
+                e.to_owned()
+            } else {
+                format!("{fqdn}: {e}")
+            },
+        ),
+        _ => (State::Ok, fqdn),
+    }
 }
 
 /// vSAN from the datastores of the reachable vCenters: deployed when one is of type VSAN.
@@ -173,6 +202,7 @@ async fn extension_modules(
     cloud_id: &str,
     kind: &str,
     targets: &[(String, Vsphere, Session)],
+    ext_state: &std::collections::BTreeMap<String, serde_json::Value>,
 ) -> Vec<Module> {
     use rassvet_ext_api::vmware::Target;
     let mut out = Vec::new();
@@ -183,7 +213,8 @@ async fn extension_modules(
     {
         let m = e.manifest();
         let Some(probe) = e.vcenter_probe() else {
-            out.push(Module::new(m.id, m.name, State::Ok, ""));
+            let (state, detail) = signed_in_state(ext_state.get(m.id));
+            out.push(Module::new(m.id, m.name, state, detail));
             continue;
         };
         let (mut found, mut empty, mut failed) = (0, 0, None);
@@ -222,7 +253,13 @@ async fn extension_modules(
     out
 }
 
-async fn vcenter_cloud(st: &AppState, cloud_id: &str, c: &Vsphere, s: &Session) -> Vec<Module> {
+async fn vcenter_cloud(
+    st: &AppState,
+    cloud_id: &str,
+    c: &Vsphere,
+    s: &Session,
+    ext_state: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> Vec<Module> {
     if s.product == Product::Esxi {
         let mut esxi = Module::new("esxi", "ESXi host", State::Ok, "");
         esxi.version = version_of(s);
@@ -252,8 +289,8 @@ async fn vcenter_cloud(st: &AppState, cloud_id: &str, c: &Vsphere, s: &Session) 
         Module::new(
             "nsx",
             "NSX",
-            State::NotConfigured,
-            "Rassvet doesn't connect to NSX Manager yet.",
+            State::Unsupported,
+            "Rassvet reaches NSX through the SDDC Manager: only VCF clouds have the NSX pages.",
         ),
         Module::new(
             "sddc_manager",
@@ -262,8 +299,9 @@ async fn vcenter_cloud(st: &AppState, cloud_id: &str, c: &Vsphere, s: &Session) 
             "Only VMware Cloud Foundation clouds have an SDDC Manager.",
         ),
     ];
-    out.extend(not_connected());
-    out.extend(extension_modules(st, cloud_id, "vcenter", &targets).await);
+    let ext = extension_modules(st, cloud_id, "vcenter", &targets, ext_state).await;
+    out.extend(not_connected(&ext));
+    out.extend(ext);
     out
 }
 
@@ -349,31 +387,43 @@ async fn vcf_cloud(
             "The SDDC Manager lists no NSX Manager cluster.",
         ),
         Ok(list) => {
+            // The NSX Managers signed in to at login (`nsx_auth`), by SDDC Manager id.
+            let instances: Vec<Instance> = list
+                .into_iter()
+                .map(|n| {
+                    let linked = l.nsx.iter().find(|x| x.id == n.id);
+                    Instance {
+                        name: n.vip_fqdn.unwrap_or(n.id),
+                        state: match linked {
+                            Some(x) if x.session.is_some() => State::Ok,
+                            Some(x) => x.error_kind.unwrap_or(State::ConnectionFailed),
+                            None => State::NotConfigured,
+                        },
+                        version: linked.and_then(|x| x.version.clone()).or(n.version),
+                        detail: linked.and_then(|x| x.error.clone()),
+                    }
+                })
+                .collect();
+            let ok = instances.iter().filter(|i| i.state == State::Ok).count();
             let mut m = Module::new(
                 "nsx",
                 "NSX",
-                State::NotConfigured,
-                format!(
-                    "{} NSX Manager clusters found; Rassvet doesn't connect to NSX Manager yet.",
-                    list.len()
-                ),
+                match (ok, instances.iter().find(|i| i.state != State::Ok)) {
+                    (0, Some(first)) => first.state,
+                    _ => State::Ok,
+                },
+                format!("{ok} of {} signed in", instances.len()),
             );
-            m.instances = list
-                .into_iter()
-                .map(|n| Instance {
-                    name: n.vip_fqdn.unwrap_or(n.id),
-                    state: State::NotConfigured,
-                    version: n.version,
-                    detail: None,
-                })
-                .collect();
+            m.version = instances.iter().find_map(|i| i.version.clone());
+            m.instances = instances;
             m
         }
         Err(e) => Module::new("nsx", "NSX", State::from_status(e.status()), e.to_string()),
     };
     let mut out = vec![sddc, vc, vsan, nsx];
-    out.extend(not_connected());
-    out.extend(extension_modules(st, cloud_id, "vcf", &targets).await);
+    let ext = extension_modules(st, cloud_id, "vcf", &targets, &l.ext).await;
+    out.extend(not_connected(&ext));
+    out.extend(ext);
     Ok(out)
 }
 
@@ -386,7 +436,7 @@ pub async fn capabilities(
     let (sid, cloud_id, cloud, login) = resolve(&st, sid_ext, selected).await?;
     let result = match (&cloud.client, &login) {
         (Client::Vsphere(c), CloudLogin::Vsphere(l)) => {
-            Ok(vcenter_cloud(&st, &cloud_id, c, &l.session).await)
+            Ok(vcenter_cloud(&st, &cloud_id, c, &l.session, &l.ext).await)
         }
         (Client::Vcf(c), CloudLogin::Vcf(l)) => {
             vcf_cloud(&cloud.http, &st, &sid, &cloud_id, c, l).await
@@ -415,6 +465,40 @@ mod tests {
         assert!(!supported_release("5.1.1.0-23480823"));
         assert!(!supported_release("4.5.2.0"));
         assert!(!supported_release(""));
+    }
+
+    #[test]
+    fn extension_state_from_sign_in() {
+        use serde_json::json;
+        assert_eq!(signed_in_state(None), (State::Ok, String::new()));
+        assert_eq!(
+            signed_in_state(Some(
+                &json!({"fqdn": "ops.vcf.lab", "session": {"token": "t"}, "error": null})
+            )),
+            (State::Ok, "ops.vcf.lab".into())
+        );
+        assert_eq!(
+            signed_in_state(Some(
+                &json!({"fqdn": "ops.vcf.lab", "session": null, "error": "401 Unauthorized"})
+            )),
+            (
+                State::ConnectionFailed,
+                "ops.vcf.lab: 401 Unauthorized".into()
+            )
+        );
+    }
+
+    #[test]
+    fn operations_extension_replaces_placeholder() {
+        let ids = |v: Vec<Module>| v.into_iter().map(|m| m.id).collect::<Vec<_>>();
+        assert_eq!(ids(not_connected(&[])), ["operations", "automation"]);
+        let ext = [Module::new(
+            "vcf-operations",
+            "VCF Operations",
+            State::Ok,
+            "",
+        )];
+        assert_eq!(ids(not_connected(&ext)), ["automation"]);
     }
 
     #[test]

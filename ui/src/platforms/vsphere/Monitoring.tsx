@@ -16,6 +16,7 @@ import {
   StatusDot,
 } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
+import { age } from "@/lib/os";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import {
@@ -360,13 +361,9 @@ export function SnapshotReport() {
     {
       key: "age",
       header: tr("Age"),
-      width: "8rem",
-      cell: (r) =>
-        old(r) ? (
-          <Badge tone="warn">{tr("{n} days", { n: ageDays(r.oldest) })}</Badge>
-        ) : (
-          tr("{n} days", { n: ageDays(r.oldest) })
-        ),
+      width: "10rem",
+      // Under a day: "5 hours", not "0 days".
+      cell: (r) => (old(r) ? <Badge tone="warn">{age(r.oldest)}</Badge> : age(r.oldest)),
       value: (r) => r.oldest,
     },
     {
