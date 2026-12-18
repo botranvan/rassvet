@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Design · Rassvet</title>
-  <meta name="description" content="The UI/UX model of Rassvet: a strict, datacenter-console design language.">
+  <meta name="description" content="The UI/UX model of Rassvet: one strict, datacenter-console design language for OpenStack and VMware.">
   <meta name="theme-color" content="#f6f8fb">
   <meta property="og:title" content="Design · Rassvet">
   <meta property="og:description" content="Single binary. Rust + React. Monitors, command palette and compile-time extensions for OpenStack.">
@@ -67,13 +67,13 @@
         <header class="section__head reveal">
           <span class="eyebrow">UI / UX model</span>
           <h1 class="page-title">Designed like a<br><span class="grad">datacenter console.</span></h1>
-          <p>A small, strict design language so every page behaves the same — learn one list, know them all.</p>
+          <p>A small, strict design language so every page behaves the same, on OpenStack and on VMware: learn one list, know them all.</p>
         </header>
 
         <div class="principles">
           <div class="principle reveal">
             <div class="swatches"><i style="--c:#1b2029"></i><i style="--c:#232a35"></i><i style="--c:#2e3644"></i></div>
-            <h4>Rack graphite</h4><p>Neutral surfaces that stay out of the way of your data.</p>
+            <h4>Rack graphite</h4><p>Neutral surfaces that stay out of the way of your data: code, terminals and the dark theme.</p>
           </div>
           <div class="principle reveal">
             <div class="swatches"><i style="--c:#0f8b8d"></i><i style="--c:#22b5b0"></i><i style="--c:#e3f3f2"></i></div>
@@ -91,17 +91,23 @@
 
         <div class="ux-grid">
           <div class="ux reveal"><span>01</span><h4>Same list everywhere</h4><p>Filter, sort, server-side search, column chooser, CSV export and a ⋮ menu on every row.</p></div>
-          <div class="ux reveal"><span>02</span><h4>Actions where you look</h4><p>Row menus and the detail page share the same set of actions.</p></div>
-          <div class="ux reveal"><span>03</span><h4>Policy-aware menus</h4><p>Entries appear only when the cloud lets the user use them.</p></div>
-          <div class="ux reveal"><span>04</span><h4>Wizards with impact</h4><p>The launch wizard reviews quota impact before anything is created.</p></div>
-          <div class="ux reveal"><span>05</span><h4>Shareable URLs</h4><p>Filters, instance and time range live in the address bar.</p></div>
-          <div class="ux reveal"><span>06</span><h4>Light &amp; dark</h4><p>Both themes, a collapsible sidebar, and the choice is remembered.</p></div>
+          <div class="ux reveal"><span>02</span><h4>Bulk actions you can trust</h4><p>Multi-select with shift-click and “select all”; the confirmation lists what is skipped and reports each failure.</p></div>
+          <div class="ux reveal"><span>03</span><h4>Actions where you look</h4><p>Row menus and the detail page share the same set of actions.</p></div>
+          <div class="ux reveal"><span>04</span><h4>Policy- and role-aware menus</h4><p>Entries appear only when the cloud lets the user use them: Keystone policy on OpenStack, viewer, operator or admin on VMware.</p></div>
+          <div class="ux reveal"><span>05</span><h4>Impact before action</h4><p>Wizards review quota impact before anything is created; maintenance mode shows which VMs move and whether the other hosts have room.</p></div>
+          <div class="ux reveal"><span>06</span><h4>One design, every platform</h4><p>OpenStack, vCenter, ESXi and VCF pages share the same lists, wizards, menus and command palette.</p></div>
+          <div class="ux reveal"><span>07</span><h4>Shareable URLs</h4><p>Filters, instance and time range live in the address bar.</p></div>
+          <div class="ux reveal"><span>08</span><h4>Light &amp; dark</h4><p>Both themes, a collapsible sidebar, and the choice is remembered.</p></div>
+          <div class="ux reveal"><span>09</span><h4>English &amp; Tiếng Việt</h4><p>The whole UI in two languages; product and operation names stay as the cloud calls them.</p></div>
         </div>
 
         <div class="gallery">
           <figure class="reveal" data-lightbox="assets/img/launch-3-flavor.png"><img src="assets/img/launch-3-flavor.png" alt="Launch wizard flavor step" loading="lazy"><figcaption>Launch wizard</figcaption></figure>
           <figure class="reveal" data-lightbox="assets/img/terraform.png"><img src="assets/img/terraform.png" alt="Export to Terraform" loading="lazy"><figcaption>Export to Terraform</figcaption></figure>
           <figure class="reveal" data-lightbox="assets/img/topology.png"><img src="assets/img/topology.png" alt="Network topology" loading="lazy"><figcaption>Topology</figcaption></figure>
+          <figure class="reveal" data-lightbox="assets/img/vcf-overview.png"><img src="assets/img/vcf-overview.png" alt="VMware Cloud Foundation overview" loading="lazy"><figcaption>VCF overview</figcaption></figure>
+          <figure class="reveal" data-lightbox="assets/img/vcf-bulk-actions.png"><img src="assets/img/vcf-bulk-actions.png" alt="Virtual machines with bulk actions" loading="lazy"><figcaption>VM list · bulk actions</figcaption></figure>
+          <figure class="reveal" data-lightbox="assets/img/vcf-create-vm.png"><img src="assets/img/vcf-create-vm.png" alt="Create virtual machine wizard" loading="lazy"><figcaption>Create VM wizard</figcaption></figure>
         </div>
       </div>
     </section>

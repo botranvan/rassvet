@@ -790,6 +790,7 @@ mark { background: none; color: var(--sun-1); font-weight: 600; }
 .usecases b { display: block; }
 .usecases span { color: var(--ink-2); }
 .hood dl { margin: 0; display: grid; gap: 12px; }
+.hood dd a { color: var(--cable); text-decoration: underline; text-underline-offset: 3px; }
 .hood dt { font-weight: 600; font-size: 0.88rem; }
 .hood dd { margin: 2px 0 0; color: var(--ink-2); font-size: 0.85rem; }
 .clouds__grid .code pre { font-size: 0.78rem; }
