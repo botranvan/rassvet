@@ -1139,7 +1139,11 @@ Checked against the vSphere Web Services API (govmomi `types.go`): `VirtualSriov
   DirectPath.
 - UI: **SR-IOV network adapters** under the VM's Security and devices tab (add with physical
   function, port group and guest MTU change; remove); disabled while the VM is powered on.
-- Not covered: NSX (opaque network / N-VDS) backings and the DVX backing of VCF 9 (later list).
+- NSX segments (Phase 37): NSX segments on a distributed switch (`backingType` `nsx`, since
+  vSphere 7.0; `segmentId`) are offered as **NSX segments** and connect with the same
+  distributed port backing (`switchUuid`, `portgroupKey`). N-VDS (opaque) networks are not
+  offered: NSX 4.2 "Feature Support in a vSphere Distributed Switch Enabled to Support NSX"
+  lists SR-IOV as unsupported on N-VDS. The DVX backing (`dvxBackingInfo`) is not used.
 - Tests: `passthrough::sriov_options_and_nics`; checked against the mock vCenter (API and UI).
 
 ## Phase 35: NSX management

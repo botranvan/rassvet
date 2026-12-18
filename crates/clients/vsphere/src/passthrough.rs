@@ -12,7 +12,9 @@
 //!   both turn on `memoryReservationLockedToMax`, which passthrough needs.
 //! - SR-IOV network adapters (`VirtualSriovEthernetCard`): the physical functions come from the
 //!   same config target (`sriov`, entries that are not virtual functions), the port groups from
-//!   its `network` (standard) and `distributedVirtualPortgroup` lists. ESXi picks the virtual
+//!   its `network` (standard) and `distributedVirtualPortgroup` lists; NSX segments on a
+//!   distributed switch (`backingType` `nsx`) connect like any distributed port group. N-VDS
+//!   (opaque) networks are not offered: NSX doesn't support SR-IOV on them. ESXi picks the virtual
 //!   function when the VM powers on; the VM's memory is reserved as for passthrough.
 
 use reqwest::StatusCode;
@@ -125,10 +127,13 @@ pub struct NicNetwork {
     /// `Network` moref (standard) or distributed port group key.
     pub id: String,
     pub name: String,
-    /// `standard` or `distributed`.
+    /// `standard`, `distributed`, or `nsx` (an NSX segment on a distributed switch,
+    /// `backingType` `nsx`).
     pub kind: String,
-    /// Distributed: the switch name.
+    /// Distributed and NSX: the switch name.
     pub switch: String,
+    /// NSX: the segment id.
+    pub segment: String,
     #[serde(skip)]
     switch_uuid: String,
 }
@@ -415,6 +420,7 @@ fn sriov_options_of(target: &Element) -> SriovOptions {
                     name: n.child_text("name").unwrap_or_default(),
                     kind: "standard".into(),
                     switch: String::new(),
+                    segment: String::new(),
                     switch_uuid: String::new(),
                 });
             }
@@ -422,8 +428,13 @@ fn sriov_options_of(target: &Element) -> SriovOptions {
                 o.networks.push(NicNetwork {
                     id: e.child_text("portgroupKey").unwrap_or_default(),
                     name: e.child_text("portgroupName").unwrap_or_default(),
-                    kind: "distributed".into(),
+                    kind: if e.child_text("backingType").as_deref() == Some("nsx") {
+                        "nsx".into()
+                    } else {
+                        "distributed".into()
+                    },
                     switch: e.child_text("switchName").unwrap_or_default(),
+                    segment: e.child_text("segmentId").unwrap_or_default(),
                     switch_uuid: e.child_text("switchUuid").unwrap_or_default(),
                 });
             }
@@ -480,7 +491,7 @@ fn sriov_nic_device(target: &Element, pf: &str, net: &NicNetwork, mtu: bool) -> 
     let d = e.child("pciDevice")?;
     let vendor: i32 = d.child_text("vendorId")?.trim().parse().ok()?;
     let system = e.child_text("systemId").unwrap_or_default();
-    let backing = if net.kind == "distributed" {
+    let backing = if net.kind != "standard" {
         format!(
             r#"<urn:backing xsi:type="urn:VirtualEthernetCardDistributedVirtualPortBackingInfo"><urn:port><urn:switchUuid>{}</urn:switchUuid><urn:portgroupKey>{}</urn:portgroupKey></urn:port></urn:backing>"#,
             escape(&net.switch_uuid),
@@ -770,12 +781,16 @@ mod tests {
 
     #[test]
     fn sriov_options_and_nics() {
-        let t = parse(r#"<returnval><sriov><name>E810</name><pciDevice><id>0000:5e:00.0</id><vendorId>-32634</vendorId><vendorName>Intel</vendorName><deviceId>5515</deviceId><deviceName>E810</deviceName></pciDevice><systemId>sys-1</systemId><virtualFunction>false</virtualFunction><pnic>vmnic2</pnic></sriov><sriov><pciDevice><id>0000:5e:01.0</id><vendorId>1</vendorId><deviceId>1</deviceId></pciDevice><systemId>sys-1</systemId><virtualFunction>true</virtualFunction></sriov><network><name>VM Network</name><network><network type="Network">network-12</network><name>VM Network</name><accessible>true</accessible></network></network><network><network><network type="OpaqueNetwork">x</network><name>seg</name></network></network><distributedVirtualPortgroup><switchName>vds01</switchName><switchUuid>50 1a</switchUuid><portgroupName>app</portgroupName><portgroupKey>dvportgroup-43</portgroupKey><uplinkPortgroup>false</uplinkPortgroup></distributedVirtualPortgroup><distributedVirtualPortgroup><portgroupName>up</portgroupName><portgroupKey>dvportgroup-44</portgroupKey><uplinkPortgroup>true</uplinkPortgroup></distributedVirtualPortgroup></returnval>"#).unwrap();
+        let t = parse(r#"<returnval><sriov><name>E810</name><pciDevice><id>0000:5e:00.0</id><vendorId>-32634</vendorId><vendorName>Intel</vendorName><deviceId>5515</deviceId><deviceName>E810</deviceName></pciDevice><systemId>sys-1</systemId><virtualFunction>false</virtualFunction><pnic>vmnic2</pnic></sriov><sriov><pciDevice><id>0000:5e:01.0</id><vendorId>1</vendorId><deviceId>1</deviceId></pciDevice><systemId>sys-1</systemId><virtualFunction>true</virtualFunction></sriov><network><name>VM Network</name><network><network type="Network">network-12</network><name>VM Network</name><accessible>true</accessible></network></network><network><network><network type="OpaqueNetwork">x</network><name>seg</name></network></network><distributedVirtualPortgroup><switchName>vds01</switchName><switchUuid>50 1a</switchUuid><portgroupName>app</portgroupName><portgroupKey>dvportgroup-43</portgroupKey><uplinkPortgroup>false</uplinkPortgroup></distributedVirtualPortgroup><distributedVirtualPortgroup><switchName>vds02</switchName><switchUuid>50 2b</switchUuid><portgroupName>app-seg</portgroupName><portgroupKey>dvportgroup-77</portgroupKey><uplinkPortgroup>false</uplinkPortgroup><backingType>nsx</backingType><logicalSwitchUuid>ls-1</logicalSwitchUuid><segmentId>/infra/segments/app-seg</segmentId></distributedVirtualPortgroup><distributedVirtualPortgroup><portgroupName>up</portgroupName><portgroupKey>dvportgroup-44</portgroupKey><uplinkPortgroup>true</uplinkPortgroup></distributedVirtualPortgroup></returnval>"#).unwrap();
         let o = sriov_options_of(&t);
         assert_eq!(o.functions.len(), 1);
         assert_eq!(o.functions[0].pnic, "vmnic2");
         let ids: Vec<_> = o.networks.iter().map(|n| n.id.as_str()).collect();
-        assert_eq!(ids, ["network-12", "dvportgroup-43"]);
+        assert_eq!(ids, ["network-12", "dvportgroup-43", "dvportgroup-77"]);
+        assert_eq!(o.networks[2].kind, "nsx");
+        assert_eq!(o.networks[2].segment, "/infra/segments/app-seg");
+        let nsx = sriov_nic_device(&t, "0000:5e:00.0", &o.networks[2], false).unwrap();
+        assert!(nsx.contains("<urn:switchUuid>50 2b</urn:switchUuid><urn:portgroupKey>dvportgroup-77</urn:portgroupKey>"));
         let dev = sriov_nic_device(&t, "0000:5e:00.0", &o.networks[1], true).unwrap();
         assert!(dev.contains("<urn:switchUuid>50 1a</urn:switchUuid><urn:portgroupKey>dvportgroup-43</urn:portgroupKey>"));
         assert!(dev.contains("<urn:id>0000:5e:00.0</urn:id><urn:deviceId>158b</urn:deviceId><urn:systemId>sys-1</urn:systemId><urn:vendorId>-32634</urn:vendorId>"));

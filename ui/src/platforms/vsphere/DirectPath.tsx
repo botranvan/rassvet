@@ -3,7 +3,7 @@
  * - host: its PCI devices, turn passthrough on or off, SR-IOV virtual functions (active once the
  *   host reboots);
  * - VM: its DirectPath and Dynamic DirectPath devices, add one the VM's host offers, remove;
- *   SR-IOV network adapters on a physical function and port group of its host.
+ *   SR-IOV network adapters on a physical function and a port group or NSX segment of its host.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -272,7 +272,7 @@ interface VmSriovNic {
 }
 interface SriovOptions {
   functions: { id: string; name: string; vendor: string; pnic: string }[];
-  networks: { id: string; name: string; kind: "standard" | "distributed"; switch: string }[];
+  networks: { id: string; name: string; kind: "standard" | "distributed" | "nsx"; switch: string; segment: string }[];
 }
 
 /** SR-IOV network adapters of a VM (`/vms/<vm>/sriov-nics`). */
@@ -335,7 +335,7 @@ function AddSriovDialog({ vc, vm, name, onClose }: { vc: string; vm: string; nam
   const opts = useQuery({ queryKey: ["vsphere", vc, "vim:vm-sriov-options", vm], queryFn: () => vim.get<SriovOptions>(vc, `vms/${enc(vm)}/sriov-options`), retry: false, gcTime: 0 });
   const o = opts.data;
   const fns = (o?.functions ?? []).map((f) => ({ value: f.id, label: f.pnic ? `${f.pnic} · ${f.name || f.id}` : f.name || f.id, description: `${f.id} · ${f.vendor}` }));
-  const nets = (o?.networks ?? []).map((n) => ({ value: n.id, label: n.name || n.id, description: n.kind === "distributed" ? `${tr("Distributed port group")} · ${n.switch}` : tr("Standard port group") }));
+  const nets = (o?.networks ?? []).map((n) => ({ value: n.id, label: n.name || n.id, description: n.kind === "nsx" ? `${tr("NSX segment")} · ${n.switch}` : n.kind === "distributed" ? `${tr("Distributed port group")} · ${n.switch}` : tr("Standard port group"), group: n.kind === "nsx" ? tr("NSX segments") : tr("Port groups") }));
   const [pf, setPf] = useState("");
   const [net, setNet] = useState("");
   const [mtu, setMtu] = useState(false);
@@ -365,7 +365,7 @@ function AddSriovDialog({ vc, vm, name, onClose }: { vc: string; vm: string; nam
       ) : (
         <div className="space-y-4">
           <Field label={tr("Physical function")}>{(fid) => <Picker id={fid} value={pfv} onChange={setPf} options={fns} />}</Field>
-          <Field label={tr("Port group")}>{(fid) => <Picker id={fid} value={netv} onChange={setNet} options={nets} />}</Field>
+          <Field label={tr("Network")} hint={tr("Standard or distributed port groups, and NSX segments on a distributed switch (NSX doesn't support SR-IOV on N-VDS networks)")}>{(fid) => <Picker id={fid} value={netv} onChange={setNet} options={nets} />}</Field>
           <Switch checked={mtu} onChange={setMtu} label={tr("Let the guest change the MTU")} />
         </div>
       )}
