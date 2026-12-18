@@ -1,143 +1,149 @@
-# Kế hoạch tích hợp Magnum (Kubernetes clusters)
+# Magnum integration plan (Kubernetes clusters)
 
-Extension `magnum` cho Rassvet: quản lý cluster template, cluster, node group, chứng chỉ / kubeconfig,
-quota và service của OpenStack Magnum (catalog service type `container-infra`, API v1, microversion
+The `magnum` extension for Rassvet: manage the cluster templates, clusters, node groups, certificates /
+kubeconfig, quotas and services of OpenStack Magnum (catalog service type `container-infra`, API v1, microversion
 `OpenStack-API-Version: container-infra 1.x`).
 
-Trạng thái: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong
+Status: `[ ]` not started · `[~]` in progress · `[x]` done
 
-## Bối cảnh kiến trúc
+## Architecture context
 
-- Extension = crate `extensions/<id>/` implement `rassvet_ext_api::Extension` + UI `extensions/<id>/ui/index.tsx`.
-- Backend là gateway có allowlist ở `/api/ext/<id>/os/{*path}`, UI gọi qua SDK với service `ext:<id>`.
-- Đăng ký: workspace `Cargo.toml`, feature `ext-<id>` trong `crates/server/Cargo.toml`,
-  `crates/server/src/extensions.rs`, filter log trong `crates/server/src/logging.rs`.
-- Mẫu tham chiếu: `extensions/octavia`.
+- Extension = crate `extensions/<id>/` implementing `rassvet_ext_api::Extension` + UI `extensions/<id>/ui/index.tsx`.
+- The backend is an allowlisted gateway at `/api/ext/<id>/os/{*path}`; the UI calls it through the SDK with service `ext:<id>`.
+- Registration: workspace `Cargo.toml`, feature `ext-<id>` in `crates/server/Cargo.toml`,
+  `crates/server/src/extensions.rs`, log filter in `crates/server/src/logging.rs`.
+- Reference: `extensions/octavia`.
 
-## PR 1 — Hạ tầng dùng chung (Giai đoạn 0) ✅
+## PR 1 — Shared infrastructure (Phase 0) ✅
 
 - [x] Module `rassvet_ext_api::gateway`: `Rule`, `find_rule`, `valid_id`, `valid_name`, `encode`,
-      `call`, `call_all` (theo `<key>_links` hoặc `next`) dùng chung cho các extension.
-- [x] Negotiate + cache microversion cho extension (`gateway::microversion(ctx, service_type, target)`),
-      dựa trên `os_client::microversion::discover` / `Microversion::negotiate`.
-- [x] Octavia chuyển sang dùng module chung (không đổi hành vi, test cũ vẫn pass).
-- [x] SDK (`@rassvet/sdk`): export hook images, flavors, key pairs cho extension.
+      `call`, `call_all` (following `<key>_links` or `next`) shared by the extensions.
+- [x] Microversion negotiation + cache for extensions (`gateway::microversion(ctx, service_type, target)`),
+      based on `os_client::microversion::discover` / `Microversion::negotiate`.
+- [x] Octavia moved to the shared module (no behaviour change, the existing tests still pass).
+- [x] SDK (`@rassvet/sdk`): exports image, flavor and key pair hooks for extensions.
 
 ## PR 2 — Backend `extensions/magnum` ✅
 
 - [x] Crate `rassvet-ext-magnum`, manifest `id = "magnum"`, `service_types = ["container-infra"]`, nav
       (Project: Kubernetes clusters, Cluster templates; Admin: All clusters, Magnum settings).
-- [x] Đăng ký feature `ext-magnum` (mặc định bật), workspace, registry, log filter.
-- [x] Allowlist API v1:
+- [x] Feature `ext-magnum` registered (on by default), workspace, registry, log filter.
+- [x] API v1 allowlist:
   - `clustertemplates`, `clustertemplates/{id}` — GET/POST/PATCH/DELETE
   - `clusters`, `clusters/{id}` — GET/POST/PATCH/DELETE
   - `clusters/{id}/actions/resize`, `clusters/{id}/actions/upgrade` — POST
   - `clusters/{id}/nodegroups`, `clusters/{id}/nodegroups/{id}` — GET/POST/PATCH/DELETE
-  - `certificates/{id}` — GET (CA), PATCH (rotate CA); `certificates` — POST (ký CSR)
-  - `stats` — GET; `quotas` (admin) GET/POST, `quotas/{id}/{name}` GET (của mình) / PATCH, DELETE (admin)
+  - `certificates/{id}` — GET (CA), PATCH (rotate CA); `certificates` — POST (sign a CSR)
+  - `stats` — GET; `quotas` (admin) GET/POST, `quotas/{id}/{name}` GET (own) / PATCH, DELETE (admin)
   - `mservices` — GET (admin)
-- [x] Kiểm tra body JSON-Patch (mảng `{op, path, value}`, chỉ `add|replace|remove`).
-- [x] `POST certificates` không mở qua gateway; chỉ route kubeconfig được ký CSR.
-- [x] Endpoint `POST /api/ext/magnum/clusters/{id}/kubeconfig` (`auth: cert | keystone`): sinh khóa + CSR (`rcgen`),
-      ký qua `POST /certificates`, lấy CA, ghép kubeconfig; khóa không lưu trên server.
-- [x] Unit test: allowlist, base URL, JSON-Patch, kubeconfig; integration test (wiremock):
-      microversion, phân trang `next`, ký CSR, kubeconfig keystone.
+- [x] JSON-Patch body check (an array of `{op, path, value}`, only `add|replace|remove`).
+- [x] `POST certificates` is not opened through the gateway; only the kubeconfig route signs CSRs.
+- [x] Endpoint `POST /api/ext/magnum/clusters/{id}/kubeconfig` (`auth: cert | keystone`): generates a key + CSR
+      (`rcgen`), signs it through `POST /certificates`, fetches the CA, builds the kubeconfig; the key is not kept
+      on the server.
+- [x] Unit tests: allowlist, base URL, JSON-Patch, kubeconfig; integration tests (wiremock):
+      microversion, `next` paging, CSR signing, keystone kubeconfig.
 
-## PR 3 — UI cluster template & cluster cơ bản ✅
+## PR 3 — Basic cluster template & cluster UI ✅
 
-- [x] `ui/api.ts`: type `ClusterTemplate`, `Cluster`, `NodeGroup`, hằng, hook, nhãn trạng thái.
-- [x] Trang Cluster templates: danh sách, tạo / sửa (JSON-Patch) / clone (image, keypair, external network,
-      fixed network, flavors, network/volume driver, master LB, floating IP, public/hidden, labels), xóa.
-- [x] Trang Clusters: danh sách (status, health, auto-refresh khi `*_IN_PROGRESS`), tạo, xóa.
-- [x] Trang chi tiết cluster: overview, labels, status reason, tải kubeconfig.
+- [x] `ui/api.ts`: types `ClusterTemplate`, `Cluster`, `NodeGroup`, constants, hooks, status labels.
+- [x] Cluster templates page: list, create / edit (JSON-Patch) / clone (image, key pair, external network,
+      fixed network, flavors, network/volume driver, master LB, floating IP, public/hidden, labels), delete.
+- [x] Clusters page: list (status, health, auto-refresh while `*_IN_PROGRESS`), create, delete.
+- [x] Cluster detail page: overview, labels, status reason, kubeconfig download.
 
-## PR 4 — Node groups & thao tác nâng cao ✅
+## PR 4 — Node groups & advanced actions ✅
 
-- [x] Tab Node groups: tạo, resize (chọn server cần bỏ), sửa min/max (JSON-Patch), xóa.
-- [x] Resize cluster, upgrade (đổi template), rotate CA.
-- [x] Liên kết chéo (card "OpenStack resources"): server Nova (theo địa chỉ node), load balancer
-      Octavia của API (theo VIP / floating IP), network Neutron, id stack / Cluster API.
+- [x] Node groups tab: create, resize (pick the servers to remove), edit min/max (JSON-Patch), delete.
+- [x] Resize the cluster, upgrade (change template), rotate CA.
+- [x] Cross-links ("OpenStack resources" card): Nova servers (by node address), the API's Octavia load
+      balancer (by VIP / floating IP), Neutron network, stack / Cluster API id.
 
 ## PR 5 — Admin ✅
 
-- [x] Tất cả cluster / template (mọi project, cột Project), trang Settings (`/admin/ext/magnum/settings`):
-      quotas (đặt / sửa / reset), usage theo project + `stats`, Magnum services (`mservices`).
-- [x] Đánh dấu template public / hidden (admin) trong dialog template.
+- [x] All clusters / templates (every project, Project column), Settings page (`/admin/ext/magnum/settings`):
+      quotas (set / edit / reset), usage per project + `stats`, Magnum services (`mservices`).
+- [x] Mark templates public / hidden (admin) in the template dialog.
 
 ## PR 6 — Cleanup & Terraform ✅
 
-- [x] Cleanup: finder "Failed Kubernetes clusters" (`*_FAILED`) và "Unused cluster templates"; chỉ bật khi
-      `/nav` báo extension `magnum` có mặt.
-- [x] Terraform: export `openstack_containerinfra_clustertemplate_v1`, `openstack_containerinfra_cluster_v1`
-      (cluster kéo theo template + keypair; image / network tra cứu theo tên; import blocks).
+- [x] Cleanup: "Failed Kubernetes clusters" (`*_FAILED`) and "Unused cluster templates" finders; only enabled when
+      `/nav` reports the `magnum` extension.
+- [x] Terraform: exports `openstack_containerinfra_clustertemplate_v1`, `openstack_containerinfra_cluster_v1`
+      (a cluster brings its template + key pair; image / network looked up by name; import blocks).
 
-## PR 7 — Tài liệu ✅
+## PR 7 — Documentation ✅
 
-- [x] `docs/openstack/project/15-kubernetes-clusters.md`, `docs/openstack/admin/09-kubernetes-service.md`, cập nhật `docs/openstack/README.md`,
-      Cleanup / Terraform docs, README gốc, i18n `vi.ts` (221 chuỗi).
-- [ ] Ảnh chụp màn hình cho docs (cần một cloud có Magnum).
+- [x] `docs/openstack/project/15-kubernetes-clusters.md`, `docs/openstack/admin/09-kubernetes-service.md`, `docs/openstack/README.md` updated,
+      Cleanup / Terraform docs, root README, i18n `vi.ts` (221 strings).
+- [ ] Screenshots for the docs (needs a cloud with Magnum).
 
-## PR 8 — Chỉ hỗ trợ CAPI (magnum-capi-helm, driver `k8s_capi_helm_v1`) ✅
+## PR 8 — CAPI only (magnum-capi-helm, driver `k8s_capi_helm_v1`) ✅
 
-- [x] Backend: bỏ `PATCH certificates/{id}` (driver không rotate CA được), thêm `PATCH credentials/{id}`
-  (1.12, làm mới application credential); `check_body` bỏ qua `credentials/`.
-- [x] `api.ts`: hằng `CAPI_DRIVER`, flavor tối thiểu 2048 MB / 2 vCPU, kiểm tra image (`os_distro`
-  ubuntu|flatcar, `kube_version`), kiểm tra upgrade (không hạ phiên bản, không nhảy minor), labels CAPI,
+- [x] Backend: dropped `PATCH certificates/{id}` (the driver can't rotate the CA), added `PATCH credentials/{id}`
+  (1.12, renews the application credential); `check_body` skips `credentials/`.
+- [x] `api.ts`: constant `CAPI_DRIVER`, minimum flavor 2048 MB / 2 vCPUs, image checks (`os_distro`
+  ubuntu|flatcar, `kube_version`), upgrade checks (no downgrade, no minor-version skip), CAPI labels,
   CNI calico|cilium, `useTemplateVersion`, `rotateCredentials`.
-- [x] Templates: chỉ chọn image CAPI, hiện phiên bản Kubernetes theo image, bỏ switch master LB / floating IP,
-  volume driver, docker volume; thêm CNI, Octavia provider, "Public address for the API"; badge
+- [x] Templates: CAPI images only, Kubernetes version shown from the image, removed the master LB / floating IP
+  switches, volume driver and docker volume; added CNI, Octavia provider, "Public address for the API"; badge
   "Not Cluster API".
-- [x] Clusters: phiên bản từ `coe_version` / image; bỏ Rotate CA, thêm "Renew cloud credentials"; upgrade
-  cảnh báo theo `upgradeProblem`; tạo cluster chỉ với template CAPI, luôn `master_lb_enabled: true`; cảnh
-  báo kubeconfig chứng chỉ không thu hồi được.
-- [x] Node groups: bỏ chọn server cần xóa và image; kiểm tra min ≤ node_count; lọc flavor quá nhỏ.
-- [x] Chi tiết cluster: phiên bản, dòng Load balancer hiện public / nội bộ; bỏ "Container volume".
-- [x] Bản dịch tiếng Việt (61 chuỗi mới, xóa 42 chuỗi không còn dùng); tài liệu project/admin viết lại cho CAPI.
+- [x] Clusters: version from `coe_version` / image; removed Rotate CA, added "Renew cloud credentials"; upgrade
+  warns according to `upgradeProblem`; clusters are only created from CAPI templates, always with
+  `master_lb_enabled: true`; warning that certificate kubeconfigs can't be revoked.
+- [x] Node groups: removed choosing the servers to delete and the image; check min ≤ node_count; flavors that are
+  too small are filtered out.
+- [x] Cluster detail: version, the Load balancer row shows public / internal; removed "Container volume".
+- [x] Vietnamese translation (61 new strings, 42 unused ones removed); project/admin docs rewritten for CAPI.
 
-## Chưa kiểm chứng
+## Not verified yet
 
-- Chưa chạy với Magnum thật: backend đã test với mock (wiremock), UI đã qua `tsc` + `vite build` nhưng
-  chưa được thử trên trình duyệt với một cloud thật. Cần smoke test: tạo template → cluster → kubeconfig →
-  `kubectl get nodes`, resize, upgrade, renew credentials, node group, với driver `magnum-capi-helm`.
+- Not run against a real Magnum: the backend is tested with mocks (wiremock), the UI passes `tsc` + `vite build`
+  but hasn't been tried in a browser against a real cloud. Smoke test needed: create a template → cluster →
+  kubeconfig → `kubectl get nodes`, resize, upgrade, renew credentials, node group, with the `magnum-capi-helm`
+  driver.
 
-## Rủi ro / điểm cần chốt
+## Risks / open points
 
-- Chỉ hỗ trợ driver `magnum-capi-helm` (PR 8). Template Heat / `magnum-cluster-api` (Vexxhost) bị đánh dấu
-  "Not Cluster API" và không chọn được khi tạo cluster. Magnum cũ không trả `driver` → coi như CAPI.
-- Kubeconfig chứng chỉ không thu hồi được (CAPI không rotate CA) — khuyến nghị `keystone_auth_enabled`.
-- Microversion tối đa của cloud đích (node groups / resize cần ≥ 1.7–1.10).
-- Chứng chỉ trong kubeconfig có `O=system:masters` (cluster-admin) — ghi rõ trong UI.
+- Only the `magnum-capi-helm` driver is supported (PR 8). Heat / `magnum-cluster-api` (Vexxhost) templates are
+  marked "Not Cluster API" and can't be chosen when creating a cluster. Old Magnum versions don't return
+  `driver` → treated as CAPI.
+- Certificate kubeconfigs can't be revoked (CAPI doesn't rotate the CA) — `keystone_auth_enabled` is recommended.
+- The target cloud's maximum microversion (node groups / resize need ≥ 1.7–1.10).
+- The kubeconfig certificate has `O=system:masters` (cluster-admin) — stated clearly in the UI.
 
-## Nhật ký
+## Log
 
-- 2026-10-29: tạo plan, branch `feat/magnum`.
-- 2026-10-29: PR 1 xong — `crates/ext-api/src/gateway.rs` (Service, Rule, proxy, call_all hỗ trợ `next`
-  kiểu Magnum, cache microversion), Octavia dùng module chung, SDK export `useFlavors`, `useKeypairs`,
+- 2026-10-29: plan created, branch `feat/magnum`.
+- 2026-10-29: PR 1 done — `crates/ext-api/src/gateway.rs` (Service, Rule, proxy, call_all supporting Magnum-style
+  `next`, microversion cache), Octavia uses the shared module, SDK exports `useFlavors`, `useKeypairs`,
   `useBootImages`. `cargo test`, `clippy`, `tsc -b` pass.
-- 2026-10-29: PR 2 xong — `extensions/magnum` (gateway, kubeconfig với `rcgen`, ECDSA P-256),
-  feature `ext-magnum` bật mặc định. 11 test pass, clippy sạch.
-- 2026-10-29: PR 3 xong — `extensions/magnum/ui` (api.ts, Templates, Clusters, ClusterDetail, index), SDK
-  export `downloadText`. `pnpm build` (tsc + vite) pass.
-- 2026-10-29: PR 4 xong — `NodeGroups.tsx`, dialog Resize / Upgrade / Rotate CA. `tsc` pass.
-- 2026-10-29: PR 5 xong — `Settings.tsx` (Quotas, Usage, Services). `tsc` pass.
-- 2026-10-29: PR 6 xong — `Cleanup.tsx`, `Terraform.tsx`, `lib/terraform.ts`; đã chạy thử bộ sinh HCL với dữ liệu mẫu.
-- 2026-10-29: PR 7 xong — tài liệu và bản dịch tiếng Việt. `cargo test` / `clippy` / `--no-default-features`,
-  `pnpm build` đều pass.
-- 2026-10-29: PR 8 xong — chỉ hỗ trợ CAPI (`magnum-capi-helm`). `cargo test` / `clippy`, `tsc` + `vite build` pass.
-- 2026-10-29: sửa sau thử nghiệm trên STG — (1) ngay sau `POST clusters`, Magnum trả lỗi
-  `master_count ... '0'` cho mọi GET cluster tới khi conductor tạo xong node group: UI thử lại 10 lần,
-  mỗi lần 3 s (`useOsGet` / `useOsList` nhận `retry`); (2) driver CAPI không điền `node_addresses`:
-  server được tìm theo tiền tố tên `<stack_id>-`; "Driver resource" đổi thành "Cluster API name".
-- 2026-10-29: menu Kubernetes chuyển sang nhóm "Container"; Ctrl+K tìm cluster / template theo tên hoặc UUID
-  và có hành động "Create Kubernetes cluster" / "Create cluster template" (`?new=1`, template mở qua `?edit=<uuid>`).
-- 2026-10-29: server chuyển từ card "OpenStack resources" sang tab Node groups: cột "Servers" và dòng mở rộng
-  (`DataTable` có prop `expand`) liệt kê server của từng nhóm (tên theo `<release>-control-plane-…` /
-  `<release>-<nhóm>-…`, prefix dài nhất thắng); SDK export `serverStatus`, `serverLabel`.
-- 2026-10-29: STG1 / STG2 chạy Magnum max microversion 1.11 → `PATCH credentials/{id}` trả 405. Thêm
-  `GET /api/ext/magnum/info` (microversion đã thương lượng) và UI vô hiệu hoá "Renew cloud credentials" khi < 1.12.
-- 2026-10-29: driver CAPI bỏ qua label của node group → bỏ ô Labels trong dialog tạo node group; danh sách server
-  của nhóm hiện `fault.message` của server ERROR.
-- 2026-10-29: node group `test-group2` trên STG không có server: Rassvet gửi flavor bằng UUID, driver chuyển nguyên
-  thành `machineFlavor` và CAPO tìm flavor theo **tên** → không tạo được máy (Magnum vẫn nhận vì
-  `_validate_allowed_flavor` chấp nhận cả id). Mọi picker flavor (template, cluster, node group) giờ gửi tên;
-  template cũ lưu id vẫn hiển thị đúng và không bị patch khi không đổi; tab Node groups cảnh báo nhóm lưu id.
+- 2026-10-29: PR 2 done — `extensions/magnum` (gateway, kubeconfig with `rcgen`, ECDSA P-256),
+  feature `ext-magnum` on by default. 11 tests pass, clippy clean.
+- 2026-10-29: PR 3 done — `extensions/magnum/ui` (api.ts, Templates, Clusters, ClusterDetail, index), SDK
+  exports `downloadText`. `pnpm build` (tsc + vite) passes.
+- 2026-10-29: PR 4 done — `NodeGroups.tsx`, Resize / Upgrade / Rotate CA dialogs. `tsc` passes.
+- 2026-10-29: PR 5 done — `Settings.tsx` (Quotas, Usage, Services). `tsc` passes.
+- 2026-10-29: PR 6 done — `Cleanup.tsx`, `Terraform.tsx`, `lib/terraform.ts`; the HCL generator tried with sample data.
+- 2026-10-29: PR 7 done — documentation and Vietnamese translation. `cargo test` / `clippy` / `--no-default-features`,
+  `pnpm build` all pass.
+- 2026-10-29: PR 8 done — CAPI only (`magnum-capi-helm`). `cargo test` / `clippy`, `tsc` + `vite build` pass.
+- 2026-10-29: fixes after testing on STG — (1) right after `POST clusters`, Magnum answers every cluster GET with
+  the error `master_count ... '0'` until the conductor has created the node groups: the UI retries 10 times,
+  3 s apart (`useOsGet` / `useOsList` take `retry`); (2) the CAPI driver doesn't fill `node_addresses`:
+  servers are found by the name prefix `<stack_id>-`; "Driver resource" renamed "Cluster API name".
+- 2026-10-29: the Kubernetes menu moved to the "Container" group; Ctrl+K finds clusters / templates by name or UUID
+  and has the actions "Create Kubernetes cluster" / "Create cluster template" (`?new=1`, a template opens with
+  `?edit=<uuid>`).
+- 2026-10-29: servers moved from the "OpenStack resources" card to the Node groups tab: a "Servers" column and an
+  expanded row (`DataTable` gained an `expand` prop) list each group's servers (named `<release>-control-plane-…` /
+  `<release>-<group>-…`, longest prefix wins); SDK exports `serverStatus`, `serverLabel`.
+- 2026-10-29: STG1 / STG2 run Magnum with max microversion 1.11 → `PATCH credentials/{id}` answers 405. Added
+  `GET /api/ext/magnum/info` (the negotiated microversion); the UI disables "Renew cloud credentials" below 1.12.
+- 2026-10-29: the CAPI driver ignores node group labels → removed the Labels field from the create node group
+  dialog; the group's server list shows `fault.message` of servers in ERROR.
+- 2026-10-29: node group `test-group2` on STG had no servers: Rassvet sent the flavor as a UUID, the driver passed
+  it as-is into `machineFlavor`, and CAPO looks flavors up by **name** → no machine could be created (Magnum still
+  accepted it because `_validate_allowed_flavor` accepts ids too). Every flavor picker (template, cluster, node
+  group) now sends the name; old templates that stored an id still display correctly and aren't patched when
+  unchanged; the Node groups tab warns about groups that stored an id.

@@ -1,89 +1,93 @@
-# Kế hoạch tích hợp Designate (DNS as a Service)
+# Designate integration plan (DNS as a Service)
 
-Extension `designate` cho Rassvet: zone, record set, import / export zone file, chuyển zone giữa các dự án,
-chia sẻ zone, DNS ngược (PTR) của floating IP, và phần admin (TLD, blacklist, quota, khóa TSIG, pool, trạng
-thái service). Catalog service type `dns`, API v2, không có microversion.
+The `designate` extension for Rassvet: zones, record sets, zone file import / export, zone transfers between
+projects, zone shares, reverse DNS (PTR) of floating IPs, and the admin side (TLDs, blacklists, quotas, TSIG
+keys, pools, service status). Catalog service type `dns`, API v2, no microversions.
 
-Trạng thái: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong
+Status: `[ ]` not started · `[~]` in progress · `[x]` done
 
-## Bối cảnh kiến trúc
+## Architecture context
 
-- Cùng khuôn mẫu Octavia / Magnum: crate `extensions/designate/` implement `rassvet_ext_api::Extension`,
-  gateway allowlist ở `/api/ext/designate/os/{*path}`, UI `extensions/designate/ui/index.tsx` (service `ext:designate`).
-- Menu là một nhóm riêng "DNS" (sau "Container"): Project → DNS zones, Reverse DNS; Admin → All DNS zones, DNS service.
-- Khác biệt của Designate so với các service khác:
-  - Phân trang bằng `links.next` (object) + `marker`.
-  - Xem mọi dự án / thao tác thay dự án khác qua header `X-Auth-All-Projects`, `X-Auth-Sudo-Project-ID`.
-  - Import / export zone file dùng `text/dns`, không phải JSON.
+- Same pattern as Octavia / Magnum: the `extensions/designate/` crate implements `rassvet_ext_api::Extension`,
+  an allowlisted gateway at `/api/ext/designate/os/{*path}`, UI in `extensions/designate/ui/index.tsx` (service `ext:designate`).
+- The menu is its own "DNS" group (after "Container"): Project → DNS zones, Reverse DNS; Admin → All DNS zones, DNS service.
+- How Designate differs from the other services:
+  - Paging with `links.next` (an object) + `marker`.
+  - Seeing every project / acting on behalf of another project through the `X-Auth-All-Projects` and
+    `X-Auth-Sudo-Project-ID` headers.
+  - Zone file import / export use `text/dns`, not JSON.
 
-## PR 1 — Hạ tầng dùng chung ✅
+## PR 1 — Shared infrastructure ✅
 
-- [x] `gateway`: `call_with` / `call_all_with` / `proxy_with` nhận header bổ sung (`call`, `call_all`, `proxy`
-      giữ nguyên chữ ký, Octavia / Magnum không đổi).
-- [x] `has_next` hiểu `links: {next}` của Designate; `call_all` bỏ `links.next` khi đã gom hết trang.
+- [x] `gateway`: `call_with` / `call_all_with` / `proxy_with` take extra headers (`call`, `call_all`, `proxy`
+      keep their signatures, Octavia / Magnum unchanged).
+- [x] `has_next` understands Designate's `links: {next}`; `call_all` drops `links.next` once every page is gathered.
 
 ## PR 2 — Backend `extensions/designate` ✅
 
-- [x] Crate `rassvet-ext-designate`, feature `ext-designate` (mặc định bật), workspace, registry, log filter.
-- [x] Allowlist v2: zones (CRUD, nameservers, tasks xfr / export / transfer_requests, abandon + pool_move cho
-      admin), recordsets (theo zone: GET/POST/PUT/DELETE; toàn cục: GET), shares, imports, exports,
-      transfer_requests / transfer_accepts, reverse/floatingips (`{region}:{id}`), tlds (đọc cho mọi người,
-      ghi cho admin), tsigkeys / blacklists / pools / service_statuses (admin), quotas, limits.
+- [x] Crate `rassvet-ext-designate`, feature `ext-designate` (on by default), workspace, registry, log filter.
+- [x] v2 allowlist: zones (CRUD, nameservers, tasks xfr / export / transfer_requests, abandon + pool_move for
+      admins), recordsets (per zone: GET/POST/PUT/DELETE; global: GET), shares, imports, exports,
+      transfer_requests / transfer_accepts, reverse/floatingips (`{region}:{id}`), tlds (read for everyone,
+      write for admins), tsigkeys / blacklists / pools / service_statuses (admin), quotas, limits.
 - [x] Query `all_projects=1` → `X-Auth-All-Projects: true`, `sudo_project_id=<id>` → `X-Auth-Sudo-Project-ID`;
-      chỉ admin, người khác nhận 403.
-- [x] `POST /api/ext/designate/zones/import` (`{"zonefile"}` → `text/dns`, tối đa 1 MiB) và
-      `GET /api/ext/designate/exports/{id}/zonefile` (→ `{"zonefile"}`); không mở `POST zones/tasks/imports`
-      và `.../export` qua gateway.
-- [x] Unit test (allowlist, URL, header params) + integration test wiremock (phân trang + header admin,
-      từ chối khi không phải admin, import / export).
+      admins only, everyone else gets 403.
+- [x] `POST /api/ext/designate/zones/import` (`{"zonefile"}` → `text/dns`, at most 1 MiB) and
+      `GET /api/ext/designate/exports/{id}/zonefile` (→ `{"zonefile"}`); `POST zones/tasks/imports` and
+      `.../export` are not opened through the gateway.
+- [x] Unit tests (allowlist, URL, header params) + wiremock integration tests (paging + admin headers,
+      refusal for non-admins, import / export).
 
-## PR 3 — UI dự án ✅
+## PR 3 — Project UI ✅
 
-- [x] `ui/api.ts`: type, hook (thêm `all_projects=1` ở admin view), helper tên (FQDN, `@`), loại bản ghi
-      (gợi ý, ví dụ, kiểm tra A / AAAA / CNAME / MX / SRV / NS / PTR), tự đặt ngoặc kép và cắt TXT 255 ký tự,
-      tên PTR ngược (IPv4 / IPv6).
-- [x] Trang DNS zones (tab Zones / Imports / Exports / Transfer requests): tạo / sửa zone primary và secondary,
-      xóa (cả bulk), xfr ngay, export + tải file, import (dán hoặc chọn file), transfer (hiện ID + key), accept.
-- [x] Chi tiết zone: Record sets (tạo / sửa / nhân bản / xóa; SOA và NS gốc chỉ xem), Overview (thông tin,
-      name servers + nút copy bản ghi NS để khai báo ở nhà đăng ký), Shares.
-- [x] Reverse DNS: ghép floating IP của Neutron với `reverse/floatingips`, đặt / bỏ PTR (cả bulk).
+- [x] `ui/api.ts`: types, hooks (adds `all_projects=1` in the admin view), name helpers (FQDN, `@`), record types
+      (hints, examples, checks for A / AAAA / CNAME / MX / SRV / NS / PTR), automatic quoting and 255-character
+      splitting of TXT, reverse PTR names (IPv4 / IPv6).
+- [x] DNS zones page (tabs Zones / Imports / Exports / Transfer requests): create / edit primary and secondary
+      zones, delete (bulk too), xfr now, export + download the file, import (paste or choose a file), transfer
+      (shows ID + key), accept.
+- [x] Zone detail: Record sets (create / edit / duplicate / delete; SOA and apex NS read-only), Overview (details,
+      name servers + a button to copy the NS records to declare at the registrar), Shares.
+- [x] Reverse DNS: joins Neutron's floating IPs with `reverse/floatingips`, set / unset PTR (bulk too).
 
-## PR 4 — UI admin ✅
+## PR 4 — Admin UI ✅
 
-- [x] All DNS zones (cột Project), tạo / import zone cho dự án khác (sudo), abandon.
-- [x] DNS service (`/admin/ext/designate/settings`): TLDs, TSIG keys (sinh secret ngẫu nhiên), Blacklists (thử
-      regex với tên zone), Quotas (chọn dự án, sửa, reset), Pools, Services.
+- [x] All DNS zones (Project column), create / import a zone for another project (sudo), abandon.
+- [x] DNS service (`/admin/ext/designate/settings`): TLDs, TSIG keys (random secret generated), Blacklists (test
+      the regex against a zone name), Quotas (pick a project, edit, reset), Pools, Services.
 
-## PR 5 — Tích hợp & tài liệu ✅ (một phần)
+## PR 5 — Integration & documentation ✅ (partly)
 
-- [x] Overview: DNS / Designate trong danh sách service; Ctrl+K: hành động "Create DNS zone", từ khóa tìm trang.
-- [x] Tài liệu `docs/openstack/project/16-dns-zones.md`, `docs/openstack/admin/10-dns-service.md`, `docs/openstack/README.md`, README gốc.
-- [x] Bản dịch tiếng Việt (241 chuỗi).
-- [ ] Ctrl+K tìm zone theo tên / UUID.
-- [ ] Cleanup: zone ở trạng thái ERROR, export / import cũ.
+- [x] Overview: DNS / Designate in the service list; Ctrl+K: "Create DNS zone" action, page search keywords.
+- [x] Documentation `docs/openstack/project/16-dns-zones.md`, `docs/openstack/admin/10-dns-service.md`, `docs/openstack/README.md`, root README.
+- [x] Vietnamese translation (241 strings).
+- [ ] Ctrl+K search for zones by name / UUID.
+- [ ] Cleanup: zones in ERROR, old exports / imports.
 - [ ] Terraform: `openstack_dns_zone_v2`, `openstack_dns_recordset_v2`.
-- [ ] Liên kết chéo: gợi ý tạo bản ghi A cho floating IP / VIP load balancer; trang floating IP hiện PTR.
-- [x] Ảnh chụp màn hình cho docs (9 ảnh, cloud RAX-Labs, Playwright + Chromium headless).
-- [x] DNS thành nhóm menu riêng; tab Services đánh dấu host mất heartbeat > 2 phút (pod cũ vẫn báo UP).
+- [ ] Cross-links: suggest an A record for a floating IP / load balancer VIP; the floating IP page shows the PTR.
+- [x] Screenshots for the docs (9 images, RAX-Labs cloud, Playwright + headless Chromium).
+- [x] DNS as its own menu group; the Services tab flags hosts without a heartbeat for > 2 minutes (old pods still report UP).
 
-## Chưa kiểm chứng
+## Not verified yet
 
-- Đã chạy với Designate thật (RAX-Labs, Genestack) khi chụp ảnh: danh sách zone, record set, overview,
-  Reverse DNS, admin zone / TLD / services hiển thị đúng. Chưa thử hết các thao tác ghi. Cần smoke test: tạo zone → record set A / MX / TXT dài → `dig @<ns>`, import / export, transfer giữa hai dự
-  án, share (2023.1+), PTR của floating IP, admin xem mọi dự án.
+- Run against a real Designate (RAX-Labs, Genestack) while taking the screenshots: zone list, record sets,
+  overview, Reverse DNS, admin zones / TLDs / services display correctly. Not every write operation has been
+  tried. Smoke test needed: create a zone → A / MX / long TXT record sets → `dig @<ns>`, import / export, transfer
+  between two projects, share (2023.1+), PTR of a floating IP, admin seeing every project.
 
-## Rủi ro / điểm cần chốt
+## Risks / open points
 
-- Shares cần Designate 2023.1; cloud cũ trả 404 — tab Shares chỉ hiện lỗi, chưa ẩn theo phiên bản API.
-- Danh sách `reverse/floatingips` dùng id `<region>:<fip>`; với FIP chưa có PTR, region lấy từ session —
-  cần xác nhận tên region của Designate trùng với region Keystone.
-- Admin view luôn gửi `all_projects`; Designate policy (`all_tenants`) vẫn quyết định cuối cùng.
+- Shares need Designate 2023.1; older clouds answer 404 — the Shares tab only shows the error, it is not yet
+  hidden by API version.
+- The `reverse/floatingips` list uses the id `<region>:<fip>`; for a FIP without a PTR the region comes from the
+  session — to confirm that Designate's region name matches the Keystone region.
+- The admin view always sends `all_projects`; Designate's policy (`all_tenants`) still has the final say.
 
-## Nhật ký
+## Log
 
-- 2026-10-30: tạo plan, branch `feat/designate` (từ `feat/multi-cloud`). PR 1–4 và phần lớn PR 5 xong.
+- 2026-10-30: plan created, branch `feat/designate` (from `feat/multi-cloud`). PR 1–4 and most of PR 5 done.
   `cargo test --workspace`, `clippy -D warnings`, `cargo check --no-default-features`, `pnpm build` pass.
-- 2026-10-30: thử trên RAX-Labs — 504 ở Reverse DNS do Designate không xác thực được chứng chỉ khi gọi Neutron
-  qua endpoint public (cấu hình cloud: `[network_api:neutron] endpoint_type = internalURL`); POST export lỗi
-  transport một lần, không tới gateway, thử lại bằng curl thì thông.
-- 2026-10-31: DNS thành nhóm menu riêng, đánh dấu service mất heartbeat, ảnh chụp cho docs.
+- 2026-10-30: tried on RAX-Labs — 504 on Reverse DNS because Designate couldn't verify the certificate when
+  calling Neutron through the public endpoint (cloud setting: `[network_api:neutron] endpoint_type = internalURL`);
+  POST export failed once with a transport error before reaching the gateway, a retry with curl went through.
+- 2026-10-31: DNS as its own menu group, services without a heartbeat flagged, screenshots for the docs.
