@@ -72,6 +72,10 @@ pub struct Session {
     pub id: String,
     /// User name as the endpoint knows it, e.g. `VSPHERE.LOCAL\Administrator` or `root`.
     pub user: String,
+    /// Whether `user` is the endpoint's own spelling (from its session), not the name typed at
+    /// sign-in (an alias such as `CORP\bob` or a bare `bob` names the same account).
+    #[serde(default)]
+    pub user_verified: bool,
     pub about: About,
     /// ESXi: managed object id of the SessionManager (for logout).
     #[serde(default)]
@@ -192,6 +196,7 @@ impl Vsphere {
             product: Product::Vcenter,
             id,
             user: username.to_owned(),
+            user_verified: false,
             about: About::default(),
             session_manager: None,
             vim: None,
@@ -199,6 +204,7 @@ impl Vsphere {
         // Best effort: the user name as vCenter spells it, and the product details.
         if let Ok(info) = self.get::<SessionInfo>(&session, "/api/session").await {
             session.user = info.user;
+            session.user_verified = true;
         }
         match soap::service_content(&self.http, &self.base).await {
             Ok(sc) => {
@@ -271,6 +277,8 @@ impl Vsphere {
             product: Product::Esxi,
             id: cookie,
             user,
+            // From the SOAP UserSession, as ESXi spells it.
+            user_verified: true,
             about: sc.about,
             session_manager: Some(sc.session_manager),
             vim: None,

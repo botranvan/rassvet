@@ -72,7 +72,11 @@ pub struct VsphereLogin {
 /// `expires_at` (the refresh token's lifetime).
 #[derive(Clone, Serialize, Deserialize)]
 pub struct VcfLogin {
+    /// The user name: as a workload domain's vCenter spells it when one confirmed it
+    /// (`user_verified`), else as typed.
     pub user: String,
+    #[serde(default)]
+    pub user_verified: bool,
     pub tokens: rassvet_vcf_client::Tokens,
     pub expires_at: DateTime<Utc>,
     /// The workload domains' vCenter Servers, signed in to with the same account at login
@@ -98,6 +102,9 @@ pub struct LinkedNsx {
     pub domains: Vec<String>,
     pub url: String,
     pub session: Option<rassvet_nsx_client::Session>,
+    /// When `session` was opened (a service account signs in again at most once a minute).
+    #[serde(default)]
+    pub signed_in_at: Option<DateTime<Utc>>,
     pub error: Option<String>,
     pub error_kind: Option<crate::platform::capabilities::State>,
 }
@@ -164,6 +171,16 @@ impl CloudLogin {
             CloudLogin::Openstack(_) => None,
             CloudLogin::Vsphere(l) => Some(&mut l.ext),
             CloudLogin::Vcf(l) => Some(&mut l.ext),
+        }
+    }
+
+    /// Whether [`Self::user_name`] is the platform's own spelling (roles are only trusted on
+    /// such a name, see `platform::roles::role_of`).
+    pub fn user_verified(&self) -> bool {
+        match self {
+            CloudLogin::Openstack(_) => true,
+            CloudLogin::Vsphere(l) => l.session.user_verified,
+            CloudLogin::Vcf(l) => l.user_verified,
         }
     }
 
@@ -881,6 +898,7 @@ mod tests {
                     product: rassvet_vsphere_client::Product::Vcenter,
                     id: "vc-session-secret".into(),
                     user: "VSPHERE.LOCAL\\Administrator".into(),
+                    user_verified: true,
                     about: Default::default(),
                     session_manager: None,
                     vim: None,
@@ -893,6 +911,7 @@ mod tests {
             "vcf".into(),
             CloudLogin::Vcf(VcfLogin {
                 user: "administrator@vsphere.local".into(),
+                user_verified: false,
                 tokens: rassvet_vcf_client::Tokens {
                     access_token: "access".into(),
                     refresh_token: "refresh".into(),

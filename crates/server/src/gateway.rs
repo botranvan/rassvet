@@ -978,11 +978,17 @@ where
     for (i, c) in tries.into_iter().enumerate() {
         match f(c.clone()).await {
             Err(e) if i + 1 < n && matches!(e.status.as_u16(), 401 | 403) => {
-                tracing::debug!(service = svc.name(), status = %e.status, system = c.token.system, "admin call refused with this scope, trying the other token");
+                tracing::info!(service = svc.name(), status = %e.status, system = c.token.system, "admin call refused with this scope, trying the other token");
                 last = Some(e);
             }
             Err(e) => return Err(e),
-            Ok(v) => return Ok((v, c)),
+            Ok(v) => {
+                if admin_call {
+                    // Which token did the work (the change line above doesn't know yet).
+                    tracing::info!(user = %ctx.token.user.name, service = svc.name(), system = c.token.system, "admin call done");
+                }
+                return Ok((v, c));
+            }
         }
     }
     Err(last.unwrap_or_else(|| ApiError::new(StatusCode::BAD_GATEWAY, "no token to send")))

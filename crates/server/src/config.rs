@@ -256,9 +256,21 @@ impl CloudConfig {
     /// Whether Rassvet may sign in, with the user's password, to the vCenter the SDDC
     /// Manager lists as `fqdn`; `Err` says why not.
     pub fn may_sign_in_to(&self, fqdn: &str) -> Result<(), String> {
-        if self.vcenter_urls.contains_key(fqdn) || self.nsx_urls.contains_key(fqdn) {
+        if self.vcenter_urls.contains_key(fqdn) {
             return Ok(());
         }
+        self.in_domains(fqdn)
+    }
+
+    /// The same rule for an NSX Manager: listed in `nsx_urls`, or in `vcenter_domains`.
+    pub fn may_sign_in_to_nsx(&self, fqdn: &str) -> Result<(), String> {
+        if self.nsx_urls.contains_key(fqdn) {
+            return Ok(());
+        }
+        self.in_domains(fqdn)
+    }
+
+    fn in_domains(&self, fqdn: &str) -> Result<(), String> {
         let f = fqdn.to_ascii_lowercase();
         if !is_fqdn(&f) {
             return Err(format!("{fqdn:?} is not a host name"));
@@ -376,6 +388,16 @@ impl Config {
                     || !c.nsx_urls.is_empty())
             {
                 bail!("[[cloud]] {:?}: nsx_* settings are for VCF clouds", c.id);
+            }
+            // Allowed for labs and test doubles, but passwords then travel in clear text.
+            for (k, u) in c.vcenter_urls.iter().chain(c.nsx_urls.iter()) {
+                if u.starts_with("http://") {
+                    tracing::warn!(
+                        cloud = c.id,
+                        host = k,
+                        "{u} is plain http: passwords and sessions are sent unencrypted"
+                    );
+                }
             }
             if c.nsx_auth == AccountMode::Service {
                 let (Some(u), Some(f)) = (&c.nsx_user, &c.nsx_password_file) else {
@@ -514,6 +536,11 @@ auth_url = "https://sddc-manager.example.com"
         assert_eq!(c.access.role_for("a@corp.test"), Role::Admin);
         assert_eq!(c.access.role_for("a@other.test"), Role::Viewer);
         assert_eq!(vmware("").access.role_for("a@b"), Role::Admin);
+        assert!(!vmware("").access.configured);
+        // A [cloud.access] table without default_role: unlisted users are viewers.
+        let c = vmware("[cloud.access]\nadmins = [\"root@corp.test\"]");
+        assert!(c.access.configured);
+        assert_eq!(c.access.role_for("a@corp.test"), Role::Viewer);
         assert!(
             toml::from_str::<Config>(
                 "[[cloud]]\nid = \"v\"\nname = \"V\"\nplatform = \"vcf\"\nurl = \"https://s.test\"\n[cloud.access]\nadmin = [\"x\"]"
@@ -535,6 +562,16 @@ auth_url = "https://sddc-manager.example.com"
             "vcenter_domains = [\"corp.test\"]\nvcenter_urls = { \"vc9.other.test\" = \"https://10.0.0.9\" }",
         );
         assert!(c.may_sign_in_to("vc1.corp.test").is_ok());
+        // An NSX mapping doesn't open the vCenter rule, nor the other way round.
+        let c = vmware(
+            "vcenter_domains = [\"corp.test\"]\nnsx_urls = { \"nsx.other.test\" = \"https://10.0.0.6\" }\nvcenter_urls = { \"vc9.other.test\" = \"https://10.0.0.9\" }",
+        );
+        assert!(c.may_sign_in_to("nsx.other.test").is_err());
+        assert!(c.may_sign_in_to_nsx("nsx.other.test").is_ok());
+        assert!(c.may_sign_in_to_nsx("vc9.other.test").is_err());
+        assert!(c.may_sign_in_to_nsx("nsx01.corp.test").is_ok());
+        assert!(c.may_sign_in_to_nsx("nsx.attacker.test").is_err());
+        assert!(c.may_sign_in_to_nsx("x@attacker.test").is_err());
         assert!(c.may_sign_in_to("vc1.example.com").is_err());
         assert!(c.may_sign_in_to("vc9.other.test").is_ok());
         // An SDDC Manager reached by IP address has no domain to default to.

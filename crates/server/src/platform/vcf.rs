@@ -96,8 +96,16 @@ pub async fn login(
             }
         };
     let nsx = super::nsx::sign_in(cloud, c, &tokens, username, password).await;
+    // The account as vCenter spells it (the same SSO account signed in to every vCenter):
+    // `[cloud.access]` matches that, not an alias that was typed.
+    let verified = vcenters
+        .iter()
+        .filter_map(|v| v.session.as_ref())
+        .find(|s| s.user_verified)
+        .map(|s| s.user.clone());
     Ok(CloudLogin::Vcf(VcfLogin {
-        user: username.to_owned(),
+        user_verified: verified.is_some(),
+        user: verified.unwrap_or_else(|| username.to_owned()),
         tokens,
         expires_at: Utc::now() + Duration::hours(REFRESH_HOURS),
         vcenters,
@@ -361,7 +369,8 @@ pub(crate) const RULES: &[Rule] = &[
     Rule::post("upgrades"),
     Rule::patch("upgrades/{id}"),
     Rule::post("system/check-sets/queries").reads_only(),
-    Rule::post("system/check-sets").reads_only(),
+    // Starting a check-set run creates a job: a change (audited, not for viewers).
+    Rule::post("system/check-sets"),
     // DNS and NTP (validate first), depot account.
     Rule::post("system/dns-configuration/validations").reads_only(),
     Rule::put("system/dns-configuration"),
@@ -500,7 +509,7 @@ mod tests {
         let kind = |m: Method, p: &str| super::rules::check(super::RULES, &m, p, None, p).unwrap();
         assert_eq!(
             kind(Method::POST, "system/check-sets"),
-            super::rules::Kind::Read
+            super::rules::Kind::Change
         );
         assert_eq!(
             kind(Method::POST, "system/check-sets/queries"),

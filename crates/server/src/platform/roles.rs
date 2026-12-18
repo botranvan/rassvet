@@ -2,6 +2,9 @@
 //! on top of what vCenter or the SDDC Manager already allows the signed-in user.
 //!
 //! Set per cloud in `[cloud.access]`; without it everyone keeps the `admin` role, as before.
+//! With it, users listed nowhere get `default_role` (default `viewer`). Roles are matched on the
+//! user name as vCenter spells it; when it could not be confirmed (vCenter didn't answer its
+//! session call), the role is at most `viewer`, since an alias could dodge a listing.
 //!
 //! * `admin`: everything Rassvet offers for the cloud.
 //! * `operator`: reads, plus VM power, guest power, console, CD/DVD connect, snapshots,
@@ -39,17 +42,52 @@ impl Role {
 
 /// `[cloud.access]`: user names, `*@domain` or `*` per role. A user listed under several roles
 /// gets the highest; a user listed nowhere gets `default_role`.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Access {
-    #[serde(default)]
+    #[serde(default = "viewer")]
     pub default_role: Role,
+    /// Whether the cloud has a `[cloud.access]` table (false: everyone is admin).
+    #[serde(skip_deserializing, default = "yes")]
+    pub configured: bool,
     #[serde(default)]
     pub admins: Vec<String>,
     #[serde(default)]
     pub operators: Vec<String>,
     #[serde(default)]
     pub viewers: Vec<String>,
+}
+
+fn viewer() -> Role {
+    Role::Viewer
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// No `[cloud.access]`: everyone is admin.
+impl Default for Access {
+    fn default() -> Self {
+        Self {
+            default_role: Role::Admin,
+            configured: false,
+            admins: vec![],
+            operators: vec![],
+            viewers: vec![],
+        }
+    }
+}
+
+/// The role of a signed-in user: [`Access::role_for`] their name, at most `viewer` when the
+/// platform did not confirm the name (roles configured only).
+pub fn role_of(access: &Access, login: &crate::session::CloudLogin) -> Role {
+    let role = access.role_for(login.user_name());
+    if access.configured && !login.user_verified() {
+        role.min(Role::Viewer)
+    } else {
+        role
+    }
 }
 
 /// `DOMAIN\user` → `user@domain`, lower case, so either spelling matches.
@@ -144,6 +182,11 @@ fn decode(path: &str) -> Option<String> {
     while i < b.len() {
         if b[i] == b'%' {
             if i + 2 >= b.len() {
+                return None;
+            }
+            // Two hex digits, as axum reads them (`from_str_radix` alone takes `%+1`).
+            let (h, l) = (b[i + 1], b[i + 2]);
+            if !h.is_ascii_hexdigit() || !l.is_ascii_hexdigit() {
                 return None;
             }
             let hex = std::str::from_utf8(&b[i + 1..i + 3]).ok()?;
@@ -242,6 +285,7 @@ mod tests {
     fn access() -> Access {
         Access {
             default_role: Role::Viewer,
+            configured: true,
             admins: vec!["Administrator@vsphere.local".into()],
             operators: vec!["*@ops.example.com".into(), "CORP\\alice".into()],
             viewers: vec!["administrator@vsphere.local".into()],
@@ -278,6 +322,54 @@ mod tests {
             ..Access::default()
         };
         assert_eq!(a.invalid_patterns(), vec!["", "a*b", "*@"]);
+    }
+
+    fn vcenter_login(user: &str, verified: bool) -> crate::session::CloudLogin {
+        crate::session::CloudLogin::Vsphere(crate::session::VsphereLogin {
+            session: rassvet_vsphere_client::Session {
+                product: rassvet_vsphere_client::Product::Vcenter,
+                id: "s".into(),
+                user: user.into(),
+                user_verified: verified,
+                about: Default::default(),
+                session_manager: None,
+                vim: None,
+            },
+            expires_at: chrono::Utc::now(),
+            ext: Default::default(),
+        })
+    }
+
+    #[test]
+    fn unconfirmed_names_get_at_most_viewer() {
+        let mut a = access();
+        a.default_role = Role::Admin;
+        // A listed viewer typing an alias would fall to the admin default: not without a
+        // name vCenter confirmed.
+        assert_eq!(
+            role_of(&a, &vcenter_login("CORP\\bob", false)),
+            Role::Viewer
+        );
+        assert_eq!(role_of(&a, &vcenter_login("bob@corp", true)), Role::Admin);
+        assert_eq!(
+            role_of(&a, &vcenter_login("administrator@vsphere.local", false)),
+            Role::Viewer
+        );
+        // No [cloud.access]: everyone stays admin.
+        assert_eq!(
+            role_of(&Access::default(), &vcenter_login("x", false)),
+            Role::Admin
+        );
+        a.default_role = Role::None;
+        assert_eq!(role_of(&a, &vcenter_login("nobody", false)), Role::None);
+    }
+
+    #[test]
+    fn strict_percent_decoding() {
+        assert_eq!(decode("/a%2Fb").as_deref(), Some("/a/b"));
+        assert_eq!(decode("/a%+1"), None);
+        assert_eq!(decode("/a%4"), None);
+        assert_eq!(decode("/a%zz"), None);
     }
 
     struct OpsLike;

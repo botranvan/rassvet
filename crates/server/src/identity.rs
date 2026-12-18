@@ -90,9 +90,13 @@ async fn require_admin(mut req: Request, next: Next) -> Response {
         )
         .into_response(),
         Some(ctx) => {
+            // The system context has no project: keep the session's one for checks such as
+            // "don't delete the project you are working in".
+            let scoped = ScopedProject(ctx.project_id().map(str::to_owned));
             if let Some(system) = ctx.as_system() {
                 req.extensions_mut().insert(system);
             }
+            req.extensions_mut().insert(scoped);
             next.run(req).await
         }
     }
@@ -549,8 +553,20 @@ async fn update_project(
     ))
 }
 
-async fn delete_project(ctx: RequestContext, Path(id): Path<String>) -> ApiResult<StatusCode> {
-    if ctx.token.project.as_ref().is_some_and(|p| p.id == id) {
+/// The project the session's own token is scoped to, set by [`require_admin`] before it may
+/// swap in the system-scoped context.
+#[derive(Clone)]
+struct ScopedProject(Option<String>);
+
+async fn delete_project(
+    ctx: RequestContext,
+    scoped: Option<axum::Extension<ScopedProject>>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let current = scoped
+        .and_then(|axum::Extension(ScopedProject(p))| p)
+        .or_else(|| ctx.project_id().map(str::to_owned));
+    if current.as_deref() == Some(id.as_str()) {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
             "switch to another project before deleting the one you are working in",

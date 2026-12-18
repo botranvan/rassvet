@@ -131,7 +131,9 @@ insecure_tls = false
 # # Without this table every signed-in user is admin. admin: everything; operator: reads, VM
 # # power, console, CD/DVD connect, snapshots, VM questions, alarm acknowledgement; viewer:
 # # reads only; none: cannot sign in. Entries are user names (user@domain or DOMAIN\user, any
-# # case), "*@domain" or "*"; a user in several lists gets the highest role.
+# # case), "*@domain" or "*"; a user in several lists gets the highest role. Users listed
+# # nowhere get default_role (viewer when left out). Names are matched as vCenter spells them;
+# # when vCenter can't confirm the name at sign-in, the role is at most viewer.
 # # [cloud.access]
 # # default_role = "viewer"
 # # admins = ["administrator@vsphere.local"]

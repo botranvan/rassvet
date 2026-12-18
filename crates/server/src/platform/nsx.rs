@@ -84,12 +84,25 @@ fn nsx_url(cloud: &Cloud, fqdn: &str) -> String {
 
 /// A service account's password, read from the file of `setting` (trailing newline removed).
 pub(crate) fn password_from(file: Option<&str>, setting: &str) -> Result<String, String> {
+    use std::io::Read;
     let f = file.ok_or_else(|| format!("{setting} is not set"))?;
-    let meta = std::fs::metadata(f).map_err(|e| format!("{setting}: {e}"))?;
-    if meta.len() > MAX_PASSWORD_FILE {
+    // One open: the checks apply to what is read (no swap in between), and a FIFO or device
+    // can't make the read unbounded.
+    let fh = std::fs::File::open(f).map_err(|e| format!("{setting}: {e}"))?;
+    if !fh
+        .metadata()
+        .map_err(|e| format!("{setting}: {e}"))?
+        .is_file()
+    {
+        return Err(format!("{setting} is not a regular file"));
+    }
+    let mut p = String::new();
+    fh.take(MAX_PASSWORD_FILE + 1)
+        .read_to_string(&mut p)
+        .map_err(|e| format!("{setting}: {e}"))?;
+    if p.len() as u64 > MAX_PASSWORD_FILE {
         return Err(format!("{setting} is too large"));
     }
-    let p = std::fs::read_to_string(f).map_err(|e| format!("{setting}: {e}"))?;
     let p = p.trim_end_matches(['\r', '\n']).to_owned();
     if p.is_empty() {
         return Err(format!("{setting} is empty"));
@@ -146,18 +159,19 @@ pub async fn sign_in(
             version: n.version.clone(),
             domains,
             session: None,
+            signed_in_at: None,
             error: None,
             error_kind: None,
         };
-        // The user's password only goes to managers in the configured domains.
-        let refused = match (&acct, cloud.cfg.nsx_auth) {
-            (Err(why), _) => Some((why.clone(), Cap::NotConfigured)),
-            (Ok(_), AccountMode::User) => cloud
+        // A password (the user's or the service account's) only goes to managers listed in
+        // nsx_urls or inside vcenter_domains: the SDDC Manager's answer alone doesn't decide.
+        let refused = match &acct {
+            Err(why) => Some((why.clone(), Cap::NotConfigured)),
+            Ok(_) => cloud
                 .cfg
-                .may_sign_in_to(&fqdn)
+                .may_sign_in_to_nsx(&fqdn)
                 .err()
                 .map(|w| (w, Cap::NotConfigured)),
-            _ => None,
         };
         if let Some((why, kind)) = refused {
             tracing::warn!(nsx = %fqdn, "NSX Manager not signed in to: {why}");
@@ -176,6 +190,7 @@ pub async fn sign_in(
             match client.login(&u, &p).await {
                 Ok(s) => LinkedNsx {
                     session: Some(s),
+                    signed_in_at: Some(chrono::Utc::now()),
                     ..base
                 },
                 Err(e) => {
@@ -268,18 +283,20 @@ async fn renew(
     cloud_id: &str,
     cloud: &Cloud,
     n: &LinkedNsx,
+    old: &Session,
 ) -> Result<Session, ApiError> {
     let pass = service_password(cloud).map_err(|m| ApiError::new(StatusCode::BAD_GATEWAY, m))?;
     let user = cloud.cfg.nsx_user.clone().unwrap_or_default();
-    let s = Nsx::new(cloud.http.clone(), &n.url)
-        .login(&user, &pass)
-        .await
-        .map_err(|e| {
-            api_error(
-                e.status().filter(|s| *s != StatusCode::UNAUTHORIZED),
-                e.to_string(),
-            )
-        })?;
+    let client = Nsx::new(cloud.http.clone(), &n.url);
+    // End the old session, in case it was still alive (NSX answers 403 for a missing
+    // privilege too): no session piles up on the manager.
+    client.logout(old).await;
+    let s = client.login(&user, &pass).await.map_err(|e| {
+        api_error(
+            e.status().filter(|s| *s != StatusCode::UNAUTHORIZED),
+            e.to_string(),
+        )
+    })?;
     let fresh = s.clone();
     let id = n.id.clone();
     st.sessions
@@ -288,6 +305,7 @@ async fn renew(
                 && let Some(x) = v.nsx.iter_mut().find(|x| x.id == id)
             {
                 x.session = Some(fresh.clone());
+                x.signed_in_at = Some(chrono::Utc::now());
                 x.error = None;
             }
         })
@@ -344,8 +362,16 @@ pub async fn gateway(
         .await;
     // An ended session answers 403 (401 on some releases), as a missing privilege does: the
     // service account signs in again once and retries.
-    if matches!(&answer, Err(e) if ended(e)) && cloud.cfg.nsx_auth == AccountMode::Service {
-        session = renew(&st, &sid, &cloud_id, &cloud, &n).await?;
+    // At most once a minute: a refused change repeated on purpose must not open session after
+    // session on the manager.
+    let renewable = n
+        .signed_in_at
+        .is_none_or(|t| chrono::Utc::now() - t > chrono::Duration::seconds(60));
+    if matches!(&answer, Err(e) if ended(e))
+        && cloud.cfg.nsx_auth == AccountMode::Service
+        && renewable
+    {
+        session = renew(&st, &sid, &cloud_id, &cloud, &n, &session).await?;
         answer = client.send(&session, verb, &target, body).await;
     }
     let result = answer
@@ -386,6 +412,30 @@ mod tests {
 
     fn ok(m: Method, p: &str) -> bool {
         rules::check(RULES, &m, p, None, p).is_ok()
+    }
+
+    #[test]
+    fn password_files_are_read_once_and_bounded() {
+        let dir = std::env::temp_dir().join(format!("rassvet-pw-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ok = dir.join("ok");
+        std::fs::write(&ok, "s3cret\n").unwrap();
+        assert_eq!(password_from(ok.to_str(), "f").unwrap(), "s3cret");
+        let big = dir.join("big");
+        std::fs::write(&big, "x".repeat(5000)).unwrap();
+        assert!(
+            password_from(big.to_str(), "f")
+                .unwrap_err()
+                .contains("too large")
+        );
+        assert!(password_from(dir.to_str(), "f").is_err());
+        assert!(
+            password_from(Some("/dev/zero"), "f")
+                .unwrap_err()
+                .contains("regular file")
+        );
+        assert!(password_from(None, "f").is_err());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

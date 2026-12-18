@@ -133,7 +133,11 @@ async fn session_layer_inner(
                         token: l.token.clone(),
                         region: l.region.clone(),
                         interface: cloud.cfg.interface,
-                        system_token: l.system.clone(),
+                        // admin_scope = "project" (also after a config change): never the
+                        // system token, even one a stored session still holds.
+                        system_token: l.system.clone().filter(|_| {
+                            cloud.cfg.admin_scope != crate::config::AdminScope::Project
+                        }),
                     });
                 }
                 // vCenter / VCF: extensions that serve VMware clouds get a VMware session
@@ -167,7 +171,7 @@ async fn session_layer_inner(
             }
             // vCenter / VCF: roles inside Rassvet (`[cloud.access]`).
             if login.openstack().is_none() {
-                let role = cloud.cfg.access.role_for(login.user_name());
+                let role = crate::platform::roles::role_of(&cloud.cfg.access, login);
                 if let Err(msg) = crate::platform::roles::allows(
                     role,
                     req.method(),
@@ -396,7 +400,7 @@ fn info(st: &AppState, s: &Session, cloud_id: &str) -> SessionInfo {
             access_role: st
                 .by_id
                 .get(cloud_id)
-                .map(|c| c.cfg.access.role_for(login.user_name())),
+                .map(|c| crate::platform::roles::role_of(&c.cfg.access, login)),
         };
     };
     SessionInfo {
@@ -642,7 +646,11 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
                 username, password, ..
             } => {
                 let mut l = crate::platform::authenticate(&cloud, &username, &password).await?;
-                if cloud.cfg.access.role_for(l.user_name()) == crate::platform::roles::Role::None {
+                if crate::platform::roles::role_of(&cloud.cfg.access, &l)
+                    == crate::platform::roles::Role::None
+                {
+                    // End the platform sessions just opened (vCenter, SDDC Manager, NSX).
+                    crate::platform::revoke(&cloud, &l).await;
                     return Err(ApiError::new(
                         StatusCode::FORBIDDEN,
                         format!("{} is not open to this account in Rassvet", cloud.cfg.name),

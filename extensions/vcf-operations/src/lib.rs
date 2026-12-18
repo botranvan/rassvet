@@ -90,7 +90,13 @@ impl Settings {
                 && reqwest::Url::parse(u).is_ok_and(|x| x.host_str().is_some());
             if !ok {
                 anyhow::bail!(
-                    "cloud '{cloud}': [cloud.extensions.{ID}] url must be an https:// URL"
+                    "cloud '{cloud}': [cloud.extensions.{ID}] url must be an https:// (or, for tests, http://) URL"
+                );
+            }
+            if u.starts_with("http://") {
+                tracing::warn!(
+                    cloud,
+                    "[cloud.extensions.{ID}] url is plain http: passwords and tokens are sent unencrypted"
                 );
             }
         }

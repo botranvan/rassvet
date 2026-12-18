@@ -1149,6 +1149,33 @@ Checked against the vSphere Web Services API (govmomi `types.go`): `VirtualSriov
   lists SR-IOV as unsupported on N-VDS. The DVX backing (`dvxBackingInfo`) is not used.
 - Tests: `passthrough::sriov_options_and_nics`; checked against the mock vCenter (API and UI).
 
+## Security audit 2 (phases 29–38 and the system-scope admin token)
+
+Reviewed: roles, the VMware extension contract and VCF Operations, vim25 key providers /
+encryption / DirectPath, NSX, and the OpenStack system-scope token commit. No high-severity
+problems. Fixed:
+
+- Medium: roles were matched on the user name as typed, so an alias (`CORP\bob`, a bare name)
+  could miss a lower listing and get `default_role`. Now the name vCenter confirms
+  (`GET /api/session`; on VCF, from the linked vCenters) is used; an unconfirmed name gets at
+  most viewer (`roles::role_of`). `default_role` defaults to viewer once `[cloud.access]` exists.
+- Medium: with `nsx_auth = "service"` the service password went to whatever VIP FQDN the SDDC
+  Manager listed. Every NSX sign-in now needs `nsx_urls` or `vcenter_domains`
+  (`may_sign_in_to_nsx`), and `nsx_urls` no longer widens the vCenter rule.
+- Low: role `none` sign-ins now end the platform sessions they opened; NSX service-account
+  renewal logs out the old session and runs at most once a minute; password files are opened
+  once, must be regular files and are read with a bound; starting an SDDC Manager check-set
+  run is a change (audited, not for viewers); strict `%XX` decoding in role checks; plain
+  `http://` URLs are warned about at start-up.
+- OpenStack (low): deleting the project the session works in is refused again on system-scope
+  admin pages; `admin_scope = "project"` also stops system tokens held by stored sessions;
+  admin calls log which token scope did the work.
+- Dependencies (`cargo audit`): `rsa` (RUSTSEC-2023-0071), `curve25519-dalek`
+  (RUSTSEC-2026-0620) and `crypto-bigint` come in through `ssh-key`, used only to generate key
+  pairs: no RSA decryption or signing of outside input, and the AVX-512 backend is not built on
+  stable Rust. To update when `ssh-key` 0.7 is released. `chrono` and `unsafe-libyaml`
+  (via `serde_yaml`) are marked unmaintained, with no fix available.
+
 ## Phase 38: optional products as extensions
 
 Rassvet's core covers the components every VCF instance has: SDDC Manager, vCenter Server, ESXi,
