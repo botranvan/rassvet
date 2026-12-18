@@ -272,39 +272,6 @@ impl Vcf {
     pub async fn nsxt_clusters(&self, t: &Tokens) -> Result<Vec<NsxtCluster>> {
         Ok(self.get::<Page<_>>(t, "/v1/nsxt-clusters").await?.elements)
     }
-
-    /// The FQDN of the instance's VCF Operations (load balancer, else first node): from
-    /// `/v1/vcf-management-components` (9.x), else `/v1/vropses` (5.2). `None` when neither
-    /// lists one.
-    pub async fn operations_fqdn(&self, t: &Tokens) -> Result<Option<String>> {
-        match self
-            .get::<serde_json::Value>(t, "/v1/vcf-management-components")
-            .await
-        {
-            Ok(v) => return Ok(ops_fqdn_9(&v)),
-            Err(Error::Api { status, .. })
-                if status == StatusCode::NOT_FOUND || status == StatusCode::METHOD_NOT_ALLOWED => {}
-            Err(e) => return Err(e),
-        }
-        let v = self.get::<serde_json::Value>(t, "/v1/vropses").await?;
-        Ok(ops_fqdn_5(&v))
-    }
-}
-
-fn non_empty(v: &serde_json::Value) -> Option<String> {
-    v.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
-}
-
-/// VCF 9: `{vcfOperations: {loadBalancerFqdn, nodes: [{fqdn, type}]}}`.
-fn ops_fqdn_9(v: &serde_json::Value) -> Option<String> {
-    let o = &v["vcfOperations"];
-    non_empty(&o["loadBalancerFqdn"]).or_else(|| non_empty(&o["nodes"][0]["fqdn"]))
-}
-
-/// VCF 5.2: `{elements: [{loadBalancerFqdn, nodes: [{fqdn}]}]}`.
-fn ops_fqdn_5(v: &serde_json::Value) -> Option<String> {
-    let o = &v["elements"][0];
-    non_empty(&o["loadBalancerFqdn"]).or_else(|| non_empty(&o["nodes"][0]["fqdn"]))
 }
 
 /// The `exp` claim of a JWT (not verified: only used to know when to refresh).

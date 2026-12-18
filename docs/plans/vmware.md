@@ -1059,6 +1059,7 @@ Defaults taken where questions are still open (each can be changed later):
   clusters from NSX, which replaces the SDDC Manager edge cluster API deprecated in 9.1).
 - Phase 36: SR-IOV network adapters on VMs (completes Phase 32).
 - Phase 37: SR-IOV on NSX segments; VCF Operations alerts and resource health.
+- Phase 38: products outside the core of VCF become extensions (VCF Operations).
 
 ### Later (after the final version)
 - VCF Operations: metrics charts, capacity and what-if, reports, alert definitions and
@@ -1148,7 +1149,39 @@ Checked against the vSphere Web Services API (govmomi `types.go`): `VirtualSriov
   lists SR-IOV as unsupported on N-VDS. The DVX backing (`dvxBackingInfo`) is not used.
 - Tests: `passthrough::sriov_options_and_nics`; checked against the mock vCenter (API and UI).
 
+## Phase 38: optional products as extensions
+
+Rassvet's core covers the components every VCF instance has: SDDC Manager, vCenter Server, ESXi,
+vSAN and NSX. Optional products deployed beside them are extensions, compiled in by feature and
+shown only where they serve the cloud: VKS (`extensions/vks`, Phase 5) and now VCF Operations
+(`extensions/vcf-operations`, an optional appliance; Aria Operations on 5.2). Key providers stay
+in core: they are configured through vCenter's own API, whatever KMS product is behind them.
+
+- VMware extension contract additions (`crates/ext-api`): `Extension::vmware_sign_in` (user
+  name, password lent for the call, `SignInApi::may_send_password` with the cloud's
+  `vcenter_domains` rule, `SignInApi::sddc_get` limited to `Extension::sddc_paths`, the cloud's
+  HTTP client) returning a state kept per extension in the user's session (`VcfLogin.ext` /
+  `VsphereLogin.ext`, server side only); `vmware_sign_out` with that state; `VmwareContext::
+  state` / `set_state` / `audit` / `http`; `Extension::operator_routes` for `[cloud.access]`
+  (`platform::roles::allows` checks `/ext/<id>/...` against them). Extension settings
+  (`[cloud.extensions.<id>]`) are accepted on VMware clouds.
+- `extensions/vcf-operations` (feature `ext-vcf-operations`, default on): the Phase 37 behaviour
+  behind its own API (`/api/ext/vcf-operations/info`, `alerts`, `alerts/{id}/detail`,
+  `alerts/{id}/actions`, `alerts/{id}/notes`, `resources`) instead of a raw Suite API gateway:
+  ids validated, actions and health filters from fixed lists, symptoms and recommendations
+  assembled on the server. Settings: `enabled`, `url`, `auth` (user | service), `user`,
+  `password_file`, `auth_source`; on for VCF clouds by default, on vCenter clouds only with
+  `url`. Operators may use alert actions and notes.
+- Removed from core: `operations_*` settings, `platform/ops.rs`, `/api/platform/operations*`,
+  the core page. Rassvet builds and runs without the extension (`--no-default-features`).
+- Tests: extension settings, discovery answers, action and filter validation; roles with an
+  extension's operator routes; checked against the mock Suite API and SDDC Manager (9.x
+  discovery, domain guard, user and service mode, token renewal saved in the session, token
+  release at sign-out, operator / viewer roles) and in the browser.
+
 ## Phase 37: VCF Operations
+
+Moved into an extension by Phase 38 (settings and paths below are the Phase 37 ones).
 
 Checked against the VCF Operations (Aria Operations) Suite API reference 8.18 / 9.0
 (`auth/token/acquire` / `release`, `alerts`, `alerts/query`, alert actions, notes,

@@ -61,6 +61,9 @@ pub struct OsLogin {
 pub struct VsphereLogin {
     pub session: rassvet_vsphere_client::Session,
     pub expires_at: DateTime<Utc>,
+    /// VMware extensions' state from their sign-in (`Extension::vmware_sign_in`), by id.
+    #[serde(default)]
+    pub ext: BTreeMap<String, serde_json::Value>,
 }
 
 /// SDDC Manager tokens: the access token is refreshed with the refresh token until
@@ -77,18 +80,9 @@ pub struct VcfLogin {
     /// The NSX Managers of the workload domains, signed in to at login (`nsx_auth`).
     #[serde(default)]
     pub nsx: Vec<LinkedNsx>,
-    /// VCF Operations of the instance, signed in to at login (`operations_auth`).
+    /// VMware extensions' state from their sign-in (`Extension::vmware_sign_in`), by id.
     #[serde(default)]
-    pub operations: Option<LinkedOps>,
-}
-
-/// VCF Operations of a VCF instance and Rassvet's token on it.
-#[derive(Clone, Serialize, Deserialize)]
-pub struct LinkedOps {
-    pub fqdn: String,
-    pub url: String,
-    pub session: Option<rassvet_ops_client::Session>,
-    pub error: Option<String>,
+    pub ext: BTreeMap<String, serde_json::Value>,
 }
 
 /// An NSX Manager (cluster VIP) of a VCF instance and Rassvet's session on it.
@@ -151,6 +145,23 @@ impl CloudLogin {
         match self {
             CloudLogin::Openstack(l) => Some(l),
             _ => None,
+        }
+    }
+
+    /// VMware extensions' states (vCenter / VCF logins).
+    pub fn ext_states(&self) -> Option<&BTreeMap<String, serde_json::Value>> {
+        match self {
+            CloudLogin::Openstack(_) => None,
+            CloudLogin::Vsphere(l) => Some(&l.ext),
+            CloudLogin::Vcf(l) => Some(&l.ext),
+        }
+    }
+
+    pub fn ext_states_mut(&mut self) -> Option<&mut BTreeMap<String, serde_json::Value>> {
+        match self {
+            CloudLogin::Openstack(_) => None,
+            CloudLogin::Vsphere(l) => Some(&mut l.ext),
+            CloudLogin::Vcf(l) => Some(&mut l.ext),
         }
     }
 
@@ -863,6 +874,7 @@ mod tests {
                     vim: None,
                 },
                 expires_at: Utc::now() + chrono::Duration::hours(1),
+                ext: BTreeMap::new(),
             }),
         );
         s.logins.insert(
@@ -877,7 +889,7 @@ mod tests {
                 expires_at: Utc::now() + chrono::Duration::hours(1),
                 vcenters: vec![],
                 nsx: vec![],
-                operations: None,
+                ext: BTreeMap::new(),
             }),
         );
         let raw = r.encode(&key, &s).unwrap();

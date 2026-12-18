@@ -43,6 +43,7 @@ crates/server/src/platform  Sign-in, sign-out and overview of non-OpenStack clou
 extensions/octavia   Reference extension: Rust crate + ui/ (React pages)
 extensions/magnum    Kubernetes clusters (Magnum): gateway, kubeconfig signing + ui/
 extensions/vks       VMware: Supervisors and vSphere Namespaces (VKS) + ui/
+extensions/vcf-operations  VMware: VCF Operations alerts and resource health + ui/
 extensions/designate DNS zones (Designate): gateway, zone file import / export + ui/
 extensions/monitors  Monitors: dashboards from Prometheus; panels/default.yaml = built-in panels + ui/
 ui/                  Host UI (Vite + React); `@rassvet/sdk` is the API exposed to extension UIs
@@ -198,6 +199,15 @@ A VMware extension returns `Target::Vmware` from `target()`, lists the vCenter A
 `vcenter_paths()` and takes `rassvet_ext_api::vmware::VmwareContext` in its handlers (`vcenter_get`,
 `vcenter_send` for changes; scoped to those paths, changes audited; credentials stay on the server). `vcenter_probe()` names the path that shows whether the
 feature is enabled, for the Components card. See `extensions/vks`.
+
+A VMware extension for a product of its own (VCF Operations, …) can sign in to it when the user
+signs in: `vmware_sign_in()` gets the user name, the password (for that call only) and the cloud's
+`may_send_password()` rule, `sddc_get()` for the SDDC Manager paths it lists in `sddc_paths()`, and
+returns its state (a token), which stays in the user's Rassvet session on the server. Handlers read
+and renew it with `VmwareContext::state()` / `set_state()` and record changes with `audit()`;
+`vmware_sign_out()` releases it. `operator_routes()` lists the routes the operator role of
+`[cloud.access]` may call (other changes need admin). Settings come from
+`[cloud.extensions.<id>]`, on VMware clouds too. See `extensions/vcf-operations`.
 
 ### Plugging into host features
 

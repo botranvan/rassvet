@@ -159,7 +159,13 @@ fn decode(path: &str) -> Option<String> {
 
 /// Whether `role` may make this call (an API path without the `/api` prefix). `Err` holds
 /// what to tell the user.
-pub fn allows(role: Role, method: &Method, path: &str, query: Option<&str>) -> Result<(), String> {
+pub fn allows(
+    role: Role,
+    method: &Method,
+    path: &str,
+    query: Option<&str>,
+    extensions: &[std::sync::Arc<dyn rassvet_ext_api::Extension>],
+) -> Result<(), String> {
     let guarded = path.starts_with("/platform/") || path.starts_with("/ext/");
     if !guarded || role == Role::Admin {
         return Ok(());
@@ -207,12 +213,14 @@ pub fn allows(role: Role, method: &Method, path: &str, query: Option<&str>) -> R
         {
             return Ok(());
         }
-    } else if let Some(p) = path.strip_prefix("/platform/operations/") {
-        if read(super::ops::RULES, p) {
-            return Ok(());
-        }
+    } else if let Some(rest) = path.strip_prefix("/ext/") {
+        // Extension routes the operator role may call (`Extension::operator_routes`).
         if role == Role::Operator
-            && rules::check(super::ops::OPERATOR_RULES, method, p, query, p).is_ok()
+            && let Some((id, p)) = rest.split_once('/')
+            && let Some(e) = extensions.iter().find(|e| e.manifest().id == id)
+            && e.operator_routes()
+                .iter()
+                .any(|(m, pat)| *m == method.as_str() && segments_match(pat, p))
         {
             return Ok(());
         }
@@ -272,9 +280,63 @@ mod tests {
         assert_eq!(a.invalid_patterns(), vec!["", "a*b", "*@"]);
     }
 
+    struct OpsLike;
+    impl rassvet_ext_api::Extension for OpsLike {
+        fn manifest(&self) -> rassvet_ext_api::Manifest {
+            rassvet_ext_api::Manifest {
+                id: "ops",
+                name: "ops",
+                version: "0",
+                description: "",
+                service_types: &[],
+            }
+        }
+        fn nav(&self) -> Vec<rassvet_ext_api::NavItem> {
+            vec![]
+        }
+        fn operator_routes(&self) -> &'static [(&'static str, &'static str)] {
+            &[("POST", "alerts/*/notes"), ("DELETE", "alerts/*/notes/*")]
+        }
+    }
+
+    #[test]
+    fn extension_operator_routes() {
+        let exts: Vec<std::sync::Arc<dyn rassvet_ext_api::Extension>> =
+            vec![std::sync::Arc::new(OpsLike)];
+        let ok = |r, m: Method, p: &str| allows(r, &m, p, None, &exts).is_ok();
+        assert!(ok(
+            Role::Operator,
+            Method::POST,
+            "/ext/ops/alerts/a-1/notes"
+        ));
+        assert!(ok(
+            Role::Operator,
+            Method::DELETE,
+            "/ext/ops/alerts/a-1/notes/n-2"
+        ));
+        assert!(ok(Role::Viewer, Method::GET, "/ext/ops/alerts"));
+        assert!(!ok(Role::Viewer, Method::POST, "/ext/ops/alerts/a-1/notes"));
+        assert!(!ok(
+            Role::Operator,
+            Method::POST,
+            "/ext/ops/alerts/a-1/other"
+        ));
+        assert!(!ok(
+            Role::Operator,
+            Method::DELETE,
+            "/ext/ops/alerts/a-1/notes"
+        ));
+        assert!(!ok(
+            Role::Operator,
+            Method::POST,
+            "/ext/vks/alerts/a-1/notes"
+        ));
+        assert!(ok(Role::Admin, Method::POST, "/ext/ops/anything"));
+    }
+
     #[test]
     fn viewers_read_and_operators_run_vms() {
-        let ok = |r, m: Method, p: &str, q| allows(r, &m, p, q).is_ok();
+        let ok = |r, m: Method, p: &str, q| allows(r, &m, p, q, &[]).is_ok();
         // Everyone but `none` reads; nothing outside /platform and /ext is guarded.
         assert!(ok(Role::Viewer, Method::GET, "/platform/vim/vc1/vms", None));
         assert!(!ok(Role::None, Method::GET, "/platform/summary", None));
@@ -300,50 +362,6 @@ mod tests {
             None
         ));
         assert!(!ok(Role::Viewer, Method::POST, "/ext/monitors/x", None));
-        // VCF Operations: viewers query alerts; operators act on alerts and notes.
-        let ops = "/platform/operations/alerts";
-        assert!(ok(
-            Role::Viewer,
-            Method::POST,
-            "/platform/operations/alerts/query",
-            None
-        ));
-        assert!(!ok(
-            Role::Viewer,
-            Method::POST,
-            ops,
-            Some("action=suspend&minutes=60")
-        ));
-        assert!(ok(
-            Role::Operator,
-            Method::POST,
-            ops,
-            Some("action=suspend&minutes=60")
-        ));
-        assert!(ok(
-            Role::Operator,
-            Method::POST,
-            ops,
-            Some("action=takeownership")
-        ));
-        assert!(ok(
-            Role::Operator,
-            Method::POST,
-            "/platform/operations/alerts/a-1/notes",
-            None
-        ));
-        assert!(!ok(
-            Role::Viewer,
-            Method::POST,
-            "/platform/operations/alerts/a-1/notes",
-            None
-        ));
-        assert!(!ok(
-            Role::Operator,
-            Method::POST,
-            ops,
-            Some("action=assignownership")
-        ));
         // Operator: VM power, snapshots, questions, alarms; not deleting VMs or hosts.
         assert!(ok(
             Role::Operator,

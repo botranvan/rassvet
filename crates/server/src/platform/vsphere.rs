@@ -38,6 +38,7 @@ pub async fn login(
     Ok(CloudLogin::Vsphere(VsphereLogin {
         session,
         expires_at: Utc::now() + Duration::hours(SESSION_HOURS),
+        ext: Default::default(),
     }))
 }
 

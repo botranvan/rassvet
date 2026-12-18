@@ -13,6 +13,7 @@ members = [
     "extensions/designate",
     "extensions/monitors",
     "extensions/vks",
+    "extensions/vcf-operations",
 ]
 
 [workspace.package]
@@ -33,6 +34,7 @@ rassvet-ext-magnum = { path = "extensions/magnum" }
 rassvet-ext-designate = { path = "extensions/designate" }
 rassvet-ext-monitors = { path = "extensions/monitors" }
 rassvet-ext-vks = { path = "extensions/vks" }
+rassvet-ext-vcf-operations = { path = "extensions/vcf-operations" }
 
 anyhow = "1"
 base64 = "0.22"

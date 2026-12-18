@@ -2,6 +2,13 @@
 //! clouds (VKS, HCX, …) gets. It never sees credentials or session ids: it asks the server to
 //! make vCenter REST calls for it (reads and changes), limited to the paths it declares in
 //! [`crate::Extension::vcenter_paths`]. The server audits every change.
+//!
+//! An extension for a product of its own beside vCenter (VCF Operations, …) can also sign in to
+//! it when the user signs in ([`crate::Extension::vmware_sign_in`]): it gets the user's password
+//! for that moment only, with the cloud's rule of where a password may go, and keeps what it
+//! needs (a token) as its state in the user's Rassvet session, on the server only. Its routes read
+//! and renew that state through [`VmwareContext`], and record their changes with
+//! [`VmwareContext::audit`].
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
@@ -53,6 +60,38 @@ pub trait VmwareApi: Send + Sync {
         path: &'a str,
         body: Option<serde_json::Value>,
     ) -> BoxFuture<'a, Result<(StatusCode, serde_json::Value), ApiError>>;
+    /// The cloud's HTTP client.
+    fn http(&self) -> reqwest::Client;
+    /// The requesting extension's state in this session (from its sign-in), if any.
+    fn state(&self) -> Option<serde_json::Value>;
+    /// Replaces the requesting extension's state in this session (e.g. a renewed token).
+    fn set_state<'a>(&'a self, state: serde_json::Value) -> BoxFuture<'a, Result<(), ApiError>>;
+    /// Records a change in the audit log: `what` (e.g. `VCF Operations ops.example.com
+    /// /suite-api/api/alerts?action=cancel`) and its answer status or error.
+    fn audit(&self, method: &Method, what: &str, outcome: Result<StatusCode, &ApiError>);
+}
+
+/// What the server offers an extension while the user signs in.
+pub trait SignInApi: Send + Sync {
+    /// The cloud's HTTP client (its TLS trust settings and time-outs).
+    fn http(&self) -> reqwest::Client;
+    /// Whether the user's password may be sent to `host` (the cloud's `vcenter_domains` rule).
+    fn may_send_password(&self, host: &str) -> Result<(), String>;
+    /// VCF: `GET /<path>` on the SDDC Manager (e.g. `v1/vropses`), limited to the extension's
+    /// [`crate::Extension::sddc_paths`]. A vCenter cloud answers 404.
+    fn sddc_get<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<serde_json::Value, ApiError>>;
+}
+
+/// The user's sign-in, handed to [`crate::Extension::vmware_sign_in`].
+pub struct SignIn<'a> {
+    pub cloud_id: &'a str,
+    /// `vcenter` or `vcf`.
+    pub platform: &'static str,
+    pub user: &'a str,
+    /// Only for sign-ins to hosts [`SignInApi::may_send_password`] allows (or that the
+    /// administrator configured explicitly); never kept.
+    pub password: &'a str,
+    pub api: &'a dyn SignInApi,
 }
 
 /// The VMware session of a request, inserted by the server for vCenter / VCF clouds.
@@ -127,6 +166,26 @@ impl VmwareContext {
             ));
         }
         self.api.vcenter_send(vc, method, path, body).await
+    }
+
+    /// The cloud's HTTP client (its TLS trust settings and time-outs).
+    pub fn http(&self) -> reqwest::Client {
+        self.api.http()
+    }
+
+    /// This extension's state in the user's session (set at sign-in), if any.
+    pub fn state(&self) -> Option<serde_json::Value> {
+        self.api.state()
+    }
+
+    /// Replaces this extension's state in the user's session.
+    pub async fn set_state(&self, state: serde_json::Value) -> Result<(), ApiError> {
+        self.api.set_state(state).await
+    }
+
+    /// Records a change made on the extension's own product in the audit log.
+    pub fn audit(&self, method: &Method, what: &str, outcome: Result<StatusCode, &ApiError>) {
+        self.api.audit(method, what, outcome)
     }
 
     /// The same GET on every connected vCenter: `(vCenter id, answer)` each; one failing

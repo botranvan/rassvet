@@ -110,15 +110,17 @@ insecure_tls = false
 # # nsx_password_file = "/etc/rassvet/nsx-password"
 # # nsx_urls = { "sfo-w01-nsx01.example.com" = "https://10.0.0.6" }
 #
-# # VCF Operations (alerts, resource health): found through the SDDC Manager, or set
-# # operations_url. "user" (default) uses the user's own account, sent only within
-# # vcenter_domains or to an explicit operations_url; "service" uses one account for everyone.
-# # operations_auth_source names an LDAP / Active Directory source (default: local users).
-# # operations_auth = "user"
-# # operations_user = "svc-rassvet"
-# # operations_password_file = "/etc/rassvet/operations-password"
-# # operations_auth_source = "corp-ad"
-# # operations_url = "https://ops.example.com"
+# # VCF Operations (extension "vcf-operations": alerts, resource health). On by default for VCF
+# # clouds: found through the SDDC Manager unless url is set (a vCenter cloud needs url).
+# # auth "user" (default) uses the user's own account, sent only within vcenter_domains or to
+# # an explicit url; "service" uses one account for everyone. auth_source names an LDAP /
+# # Active Directory source (default: local users). enabled = false turns it off.
+# # [cloud.extensions.vcf-operations]
+# # url = "https://ops.example.com"
+# # auth = "user"
+# # user = "svc-rassvet"
+# # password_file = "/etc/rassvet/operations-password"
+# # auth_source = "corp-ad"
 #
 # # Roles inside Rassvet (vCenter and VCF clouds), on top of what vCenter / SDDC Manager allow.
 # # Without this table every signed-in user is admin. admin: everything; operator: reads, VM

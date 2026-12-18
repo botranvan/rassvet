@@ -5,7 +5,6 @@
 pub mod capabilities;
 pub mod ext;
 pub mod nsx;
-pub mod ops;
 pub mod roles;
 pub mod rules;
 pub mod vcenter;
@@ -42,8 +41,6 @@ pub fn router() -> Router<AppState> {
         .route("/vcenters", get(vcenter::vcenters))
         .route("/nsx-managers", get(nsx::managers))
         .route("/nsx/{nsx}/{*path}", axum::routing::any(nsx::gateway))
-        .route("/operations-info", get(ops::info))
-        .route("/operations/{*path}", axum::routing::any(ops::gateway))
         .route("/capabilities", get(capabilities::capabilities))
         .route(
             "/vsphere/{vc}/{*path}",
@@ -160,13 +157,6 @@ pub async fn revoke(cloud: &Cloud, login: &CloudLogin) {
                         .logout(s)
                         .await;
                 }
-            }
-            if let Some(o) = &l.operations
-                && let Some(s) = &o.session
-            {
-                rassvet_ops_client::Ops::new(cloud.http.clone(), &o.url)
-                    .logout(s)
-                    .await;
             }
         }
         _ => {}

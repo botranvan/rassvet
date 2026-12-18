@@ -23,6 +23,13 @@ pub fn registered(cfg: &Config) -> anyhow::Result<Vec<Arc<dyn Extension>>> {
     v.push(Arc::new(rassvet_ext_designate::Designate));
     #[cfg(feature = "ext-vks")]
     v.push(Arc::new(rassvet_ext_vks::Vks));
+    #[cfg(feature = "ext-vcf-operations")]
+    v.push(Arc::new(
+        rassvet_ext_vcf_operations::VcfOperations::from_settings(settings_of(
+            cfg,
+            rassvet_ext_vcf_operations::ID,
+        ))?,
+    ));
     #[cfg(feature = "ext-monitors")]
     v.push(Arc::new(rassvet_ext_monitors::Monitors::from_settings(
         settings_of(cfg, rassvet_ext_monitors::ID),

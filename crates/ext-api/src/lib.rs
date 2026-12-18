@@ -113,6 +113,42 @@ pub trait Extension: Send + Sync + 'static {
         None
     }
 
+    /// VMware extensions: SDDC Manager paths (e.g. `v1/vropses`) [`vmware::SignInApi::sddc_get`]
+    /// may read at sign-in.
+    fn sddc_paths(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// VMware extensions: called when the user signs in to a cloud the extension serves (after
+    /// the platform sign-in succeeded). What it returns is kept as its state in the user's
+    /// Rassvet session (server side only, never sent to the browser); `None` keeps nothing. It
+    /// must not fail the sign-in: errors go into the state.
+    fn vmware_sign_in<'a>(
+        &'a self,
+        sign_in: vmware::SignIn<'a>,
+    ) -> vmware::BoxFuture<'a, Option<serde_json::Value>> {
+        let _ = sign_in;
+        Box::pin(async { None })
+    }
+
+    /// VMware extensions: called when the user signs out of the cloud, with the state
+    /// (e.g. to release a token). Best effort.
+    fn vmware_sign_out<'a>(
+        &'a self,
+        http: reqwest::Client,
+        state: serde_json::Value,
+    ) -> vmware::BoxFuture<'a, ()> {
+        let _ = (http, state);
+        Box::pin(async {})
+    }
+
+    /// VMware extensions: routes (method, path under `/api/ext/<id>/`, `*` for one segment,
+    /// e.g. `("POST", "alerts/*/notes")`) the operator role of `[cloud.access]` may call. Other
+    /// changes need the admin role; every role may read (GET).
+    fn operator_routes(&self) -> &'static [(&'static str, &'static str)] {
+        &[]
+    }
+
     /// VMware extensions: whether to show in cloud `cloud_id` of `platform` (`vcenter` | `vcf`).
     fn is_available_on_vmware(&self, cloud_id: &str, platform: &str) -> bool {
         let _ = (cloud_id, platform);

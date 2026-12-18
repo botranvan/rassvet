@@ -183,20 +183,6 @@ pub struct CloudConfig {
     /// `https://<fqdn>`), as `vcenter_urls`.
     #[serde(default)]
     pub nsx_urls: std::collections::BTreeMap<String, String>,
-    /// VCF: how Rassvet signs in to VCF Operations (alerts, health): `user` (default) or
-    /// `service` (`operations_user` / `operations_password_file`), as `nsx_auth`.
-    #[serde(default)]
-    pub operations_auth: AccountMode,
-    #[serde(default)]
-    pub operations_user: Option<String>,
-    #[serde(default)]
-    pub operations_password_file: Option<String>,
-    /// VCF Operations authentication source (e.g. an LDAP / AD source name). Default: local users.
-    #[serde(default)]
-    pub operations_auth_source: Option<String>,
-    /// VCF Operations URL. Default: `https://<fqdn>` of the instance the SDDC Manager lists.
-    #[serde(default)]
-    pub operations_url: Option<String>,
     /// vCenter / VCF: roles inside Rassvet (`[cloud.access]`), see `platform::roles`.
     /// Without it every signed-in user has the admin role.
     #[serde(default)]
@@ -347,12 +333,6 @@ impl Config {
             .iter()
             .filter(|c| c.platform != Platform::Openstack)
         {
-            if !c.extensions.is_empty() {
-                bail!(
-                    "[[cloud]] {:?}: extensions are only available on OpenStack clouds",
-                    c.id
-                );
-            }
             if !(c.auth_url.starts_with("https://") || c.auth_url.starts_with("http://")) {
                 bail!("[[cloud]] {:?}: url must start with https://", c.id);
             }
@@ -379,41 +359,6 @@ impl Config {
                     || !c.nsx_urls.is_empty())
             {
                 bail!("[[cloud]] {:?}: nsx_* settings are for VCF clouds", c.id);
-            }
-            if c.platform != Platform::Vcf
-                && (c.operations_auth != AccountMode::User
-                    || c.operations_user.is_some()
-                    || c.operations_password_file.is_some()
-                    || c.operations_auth_source.is_some()
-                    || c.operations_url.is_some())
-            {
-                bail!(
-                    "[[cloud]] {:?}: operations_* settings are for VCF clouds",
-                    c.id
-                );
-            }
-            if let Some(u) = &c.operations_url
-                && (!(u.starts_with("https://") || u.starts_with("http://"))
-                    || reqwest::Url::parse(u).map_or(true, |x| x.host_str().is_none()))
-            {
-                bail!(
-                    "[[cloud]] {:?}: operations_url must be an https:// URL",
-                    c.id
-                );
-            }
-            if c.operations_auth == AccountMode::Service {
-                let (Some(u), Some(f)) = (&c.operations_user, &c.operations_password_file) else {
-                    bail!(
-                        "[[cloud]] {:?}: operations_auth = \"service\" needs operations_user and operations_password_file",
-                        c.id
-                    );
-                };
-                if u.trim().is_empty() {
-                    bail!("[[cloud]] {:?}: operations_user is empty", c.id);
-                }
-                std::fs::metadata(f).with_context(|| {
-                    format!("[[cloud]] {:?}: operations_password_file {f}", c.id)
-                })?;
             }
             if c.nsx_auth == AccountMode::Service {
                 let (Some(u), Some(f)) = (&c.nsx_user, &c.nsx_password_file) else {

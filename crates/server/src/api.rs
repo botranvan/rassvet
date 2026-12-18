@@ -172,6 +172,7 @@ async fn session_layer_inner(
                     req.method(),
                     req.uri().path(),
                     req.uri().query(),
+                    &st.extensions,
                 ) {
                     return ApiError::new(StatusCode::FORBIDDEN, msg).into_response();
                 }
@@ -447,7 +448,10 @@ async fn revoke(st: &AppState, cloud_id: &str, l: &CloudLogin) {
                 let _ = ks.revoke(u).await;
             }
         }
-        _ => crate::platform::revoke(c, l).await,
+        _ => {
+            crate::platform::ext::sign_out_all(st, c, l).await;
+            crate::platform::revoke(c, l).await
+        }
     }
 }
 
@@ -629,13 +633,14 @@ async fn authenticate(st: &AppState, req: LoginRequest) -> Result<(String, Cloud
             LoginRequest::Password {
                 username, password, ..
             } => {
-                let l = crate::platform::authenticate(&cloud, &username, &password).await?;
+                let mut l = crate::platform::authenticate(&cloud, &username, &password).await?;
                 if cloud.cfg.access.role_for(l.user_name()) == crate::platform::roles::Role::None {
                     return Err(ApiError::new(
                         StatusCode::FORBIDDEN,
                         format!("{} is not open to this account in Rassvet", cloud.cfg.name),
                     ));
                 }
+                crate::platform::ext::sign_in_all(st, &cloud, &mut l, &password).await;
                 Ok((cloud.cfg.id.clone(), l))
             }
             LoginRequest::ApplicationCredential { .. } => Err(ApiError::new(
