@@ -6916,7 +6916,7 @@ const vi: Record<string, string> = {
   "The guest OS doesn't shut down cleanly.": "Hệ điều hành khách không được tắt an toàn.",
   "already powered off": "đã tắt nguồn từ trước",
   "Running virtual machines are powered off first. Their disks are deleted with them.": "Máy ảo đang chạy sẽ được tắt nguồn trước. Ổ đĩa của chúng bị xóa theo.",
-  "delete": "xóa",
+  "delete": "delete",
   "Type {word} to confirm": "Nhập {word} để xác nhận",
   "Not supported": "Không hỗ trợ",
   "On after reboot": "Bật sau khi khởi động lại",
