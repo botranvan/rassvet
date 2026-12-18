@@ -18,7 +18,7 @@ Open **Compute → Snapshot report**.
 |--------|---------|
 | **Virtual machine** | click to open the VM page |
 | **Snapshots** | how many snapshots the VM has |
-| **Age** | age of the oldest snapshot in days; highlighted when older than the chosen limit |
+| **Age** | age of the oldest snapshot (e.g. *9 days*, *5 hours*); highlighted when older than the chosen limit |
 | **Oldest** / **Newest** | dates of the oldest and newest snapshot |
 | **Workload domain** | the vCenter Server (shown with several) |
 

@@ -208,14 +208,17 @@ interface Finding {
   fix?: string;
 }
 
-function findings(e: VcfError | undefined, out: Finding[] = []): Finding[] {
+/** `where`: the labels of the errors above this one (e.g. the domain, then the cluster), so a
+ * finding says which resource it is about. */
+function findings(e: VcfError | undefined, out: Finding[] = [], where: string[] = []): Finding[] {
   if (!e) return out;
+  const at = (text: string) => (where.length ? `${where.join(" › ")}: ${text}` : text);
   for (const n of e.notifications ?? []) {
-    out.push({ severity: n.severity ?? "INFO", text: [n.message, n.impactMessage].filter(Boolean).join(" "), fix: (n.remediations ?? []).map((r) => r.message).filter(Boolean).join(" ") || undefined });
+    out.push({ severity: n.severity ?? "INFO", text: at([n.message, n.impactMessage].filter(Boolean).join(" ")), fix: (n.remediations ?? []).map((r) => r.message).filter(Boolean).join(" ") || undefined });
   }
   for (const x of e.nestedErrors ?? []) {
-    if ((x.nestedErrors ?? []).length || (x.notifications ?? []).length) findings(x, out);
-    else if (x.message || x.label) out.push({ severity: x.errorType ?? "ERROR", text: [x.label, x.message].filter(Boolean).join(": "), fix: x.remediationMessage });
+    if ((x.nestedErrors ?? []).length || (x.notifications ?? []).length) findings(x, out, x.label ? [...where, x.label] : where);
+    else if (x.message || x.label) out.push({ severity: x.errorType ?? "ERROR", text: at([x.label, x.message].filter(Boolean).join(": ")), fix: x.remediationMessage });
   }
   return out;
 }
@@ -465,18 +468,25 @@ function HealthDialog({ onClose }: { onClose: () => void }) {
 
 // ------------------------------------------------------------------ Settings
 
-interface Depot {
-  vmwareAccount?: { username?: string };
-  offlineAccount?: { username?: string };
-  depotConfiguration?: { isOfflineDepot?: boolean; hostname?: string; port?: number };
+/** SDDC Manager `DepotSettings`: the connection state is on each account (`DepotAccount`). */
+interface DepotAccount {
+  username?: string;
   status?: string;
   message?: string;
+}
+
+interface Depot {
+  vmwareAccount?: DepotAccount;
+  offlineAccount?: DepotAccount;
+  depotConfiguration?: { isOfflineDepot?: boolean; hostname?: string; port?: number };
 }
 
 export function SystemSettings() {
   const dns = useQuery({ queryKey: ["vcf", "system/dns-configuration"], queryFn: () => vcf.get<{ dnsServers?: { ipAddress: string; isPrimary?: boolean }[] }>("system/dns-configuration") });
   const ntp = useQuery({ queryKey: ["vcf", "system/ntp-configuration"], queryFn: () => vcf.get<{ ntpServers?: { ipAddress: string }[] }>("system/ntp-configuration") });
   const depot = useQuery({ queryKey: ["vcf", "system/settings/depot"], queryFn: () => vcf.get<Depot>("system/settings/depot") });
+  // The account in use: the offline depot's when there is one, else the online depot's.
+  const depotAccount = depot.data?.depotConfiguration?.isOfflineDepot ? (depot.data.offlineAccount ?? depot.data.vmwareAccount) : depot.data?.vmwareAccount;
   const sddc = useQuery({ queryKey: ["vcf", "sddc-managers"], queryFn: () => vcf.get<{ elements?: { version?: string }[] }>("sddc-managers") });
   // The DNS / NTP configuration API is deprecated from VCF 9.1 (still served).
   const [maj, min] = (sddc.data?.elements?.[0]?.version ?? "").split(".").map(Number);
@@ -522,7 +532,16 @@ export function SystemSettings() {
           <dl>
             <Detail label={tr("Online depot account")}>{depot.data?.vmwareAccount?.username ?? "—"}</Detail>
             {depot.data?.depotConfiguration?.isOfflineDepot && <Detail label={tr("Offline depot")}>{`${depot.data.depotConfiguration.hostname}:${depot.data.depotConfiguration.port ?? 443}`}</Detail>}
-            <Detail label={tr("Connection")}>{depot.data?.status ? <VcfStatus status={depot.data.status} /> : "—"}</Detail>
+            <Detail label={tr("Connection")}>
+              {depotAccount?.status ? (
+                <span title={depotAccount.message}>
+                  <VcfStatus status={depotAccount.status} />
+                  {depotAccount.message && <span className="ml-2 text-xs text-muted">{depotAccount.message}</span>}
+                </span>
+              ) : (
+                "—"
+              )}
+            </Detail>
           </dl>
         </Card>
       </div>

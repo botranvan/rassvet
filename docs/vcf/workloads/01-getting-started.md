@@ -66,8 +66,9 @@ period of inactivity or when you click **Sign out** in the account menu.
 - **Recent tasks** (VCF) — the last SDDC Manager tasks and how many failed. **All tasks** opens the list.
 - **Components** — every VMware module and whether Rassvet can use it: **SDDC Manager** (version, and a note
   when the release isn't supported: Rassvet supports VCF 5.2 and 9.x), **vCenter Server** (one line per
-  vCenter, e.g. *3 of 3 signed in*), **vSAN**, **NSX**, **VCF Operations**, **VCF Automation** and enabled
-  extensions such as **vSphere Kubernetes Service**. Each shows a state:
+  vCenter, e.g. *3 of 3 signed in*), **vSAN**, **NSX** (VCF: one line per NSX Manager, signed in at sign-in),
+  **VCF Automation**, and the enabled extensions: **vSphere Kubernetes Service** (*Enabled on N of M vCenter
+  Servers*) and **VCF Operations** (its address, or why Rassvet couldn't sign in to it). Each shows a state:
 
 ![Alarms, topology and recent tasks on the overview](../images/workloads/01-overview-lower.png)
 

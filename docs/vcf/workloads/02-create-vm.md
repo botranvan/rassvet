@@ -62,9 +62,10 @@ For a template, the size you choose replaces the template's own CPU and memory.
 
 1. **Cluster** — DRS picks the host in the cluster. Each cluster shows whether it has DRS and HA.
 2. **Folder** — the VM folder of the inventory (Rassvet proposes the root `vm` folder).
-3. **Datastore** — each shows free space, capacity and type. Rassvet proposes the one with the most free space.
-   The proposal looks at every datastore of the vCenter, so check that the hosts of the chosen cluster can
-   reach it (for example `w01-cl01-ds-vsan01` for cluster `w01-cl01`).
+3. **Datastore** — only the datastores every connected host of the chosen cluster mounts (for example
+   `w01-cl01-ds-vsan01` for cluster `w01-cl01`, not the other cluster's vSAN datastore); each shows free space,
+   capacity and type. Rassvet proposes the one with the most free space, and proposes again when you change the
+   cluster.
 
 ![Placement step](../images/workloads/02-placement.png)
 

@@ -39,7 +39,7 @@ export default function Tags() {
       header: tr("Applies to"),
       width: "12rem",
       hideBelow: "md",
-      cell: (c) => (c.associable_types?.length ? c.associable_types.join(", ") : tr("All objects")),
+      cell: (c) => (c.associable_types?.length ? c.associable_types.map(typeLabel).join(", ") : tr("All objects")),
       value: (c) => c.associable_types?.join(","),
     },
     { key: "tags", header: tr("Tags"), width: "6rem", cell: (c) => t.tags?.filter((x) => x.vc === c.vc && x.category_id === c.id).length ?? 0, value: (c) => t.tags?.filter((x) => x.vc === c.vc && x.category_id === c.id).length },
@@ -145,6 +145,25 @@ function VcField({ vcs, value, onChange }: { vcs: { id: string; label: string }[
   if (vcs.length < 2) return null;
   return <Field label={tr("Workload domain")}>{(id) => <Picker id={id} value={value} onChange={onChange} options={vcs.map((v) => ({ value: v.id, label: v.label }))} />}</Field>;
 }
+
+/** vSphere managed object types a category can apply to, as people call them. */
+const TYPE_LABELS: Record<string, string> = {
+  VirtualMachine: "Virtual machines",
+  HostSystem: "Hosts",
+  ClusterComputeResource: "Clusters",
+  Datastore: "Datastores",
+  StoragePod: "Datastore clusters",
+  Datacenter: "Datacenters",
+  Folder: "Folders",
+  ResourcePool: "Resource pools",
+  Network: "Networks",
+  DistributedVirtualPortgroup: "Distributed port groups",
+  VmwareDistributedVirtualSwitch: "Distributed switches",
+  VirtualApp: "vApps",
+  "com.vmware.content.Library": "Content libraries",
+  "com.vmware.content.library.Item": "Library items",
+};
+const typeLabel = (t: string) => (TYPE_LABELS[t] ? tr(TYPE_LABELS[t]) : t);
 
 const TYPES = [
   { value: "", label: tr("All objects") },

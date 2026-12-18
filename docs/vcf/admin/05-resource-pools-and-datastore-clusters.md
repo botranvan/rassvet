@@ -90,8 +90,8 @@ on them and moves disks when a datastore fills past the space threshold.
 
 ![New datastore cluster dialog](../images/admin/05-new-datastore-cluster.png)
 
-The dialog offers every datastore of the vCenter Server that isn't in a datastore cluster yet, including vSAN
-and vVols datastores; vCenter refuses those (Storage DRS works with VMFS and NFS datastores).
+The dialog offers the VMFS and NFS datastores of the vCenter Server that aren't in a datastore cluster yet:
+Storage DRS doesn't take vSAN or vVols datastores, so they are not listed.
 
 ### 2. Change Storage DRS
 

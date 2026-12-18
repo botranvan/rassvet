@@ -29,11 +29,11 @@ export default (r) => {
     modules: [
       { id: "sddc_manager", label: "SDDC Manager", state: "ok", version: sddcManager.version, detail: sddcManager.fqdn },
       { id: "vcenter", label: "vCenter Server", state: "ok", version: "9.0.1", detail: "2 of 2 signed in", instances: vcenters.map((v) => ({ name: v.fqdn, state: "ok", version: "9.0.1" })) },
-      { id: "vsan", label: "vSAN", state: "ok", detail: "4 vSAN datastores" },
-      { id: "nsx", label: "NSX", state: "not_configured", detail: "2 NSX Manager clusters found; Rassvet doesn't connect to NSX Manager yet.", instances: nsxClusters.map((n) => ({ name: n.vipFqdn, state: "not_configured", version: n.version })) },
-      { id: "operations", label: "VCF Operations", state: "not_configured", detail: "Rassvet has no VCF Operations connection for this cloud." },
+      { id: "vsan", label: "vSAN", state: "ok", detail: "3 vSAN datastores" },
+      { id: "nsx", label: "NSX", state: "ok", version: nsxClusters[0].version, detail: `${nsxClusters.length} of ${nsxClusters.length} signed in`, instances: nsxClusters.map((n) => ({ name: n.vipFqdn, state: "ok", version: n.version })) },
       { id: "automation", label: "VCF Automation", state: "not_configured", detail: "Rassvet has no VCF Automation connection for this cloud." },
-      { id: "vks", label: "vSphere Kubernetes Service", state: "ok", detail: "1 Supervisor" },
+      { id: "vks", label: "vSphere Kubernetes Service", state: "ok", detail: "Enabled on 1 of 2 vCenter Servers" },
+      { id: "vcf-operations", label: "VCF Operations", state: "ok", detail: "vcf-ops01.vcf.lab" },
     ],
   }));
 

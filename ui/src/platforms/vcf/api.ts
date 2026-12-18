@@ -159,8 +159,8 @@ export interface Task {
 /** LED of an SDDC Manager status word. */
 export function statusTone(s: string | undefined): Status {
   const v = (s ?? "").toUpperCase();
-  if (["ACTIVE", "ASSIGNED", "SUCCESSFUL", "SUCCESS", "STABLE", "SUCCEEDED", "COMPLETED"].includes(v)) return "ok";
-  if (["FAILED", "ERROR", "UNASSIGNED_UNUSEABLE", "CANCELLED"].includes(v)) return "error";
+  if (["ACTIVE", "ASSIGNED", "SUCCESSFUL", "SUCCESS", "STABLE", "SUCCEEDED", "COMPLETED", "COMPLETED_WITH_SUCCESS", "NEVER_EXPIRES", "DEPOT_CONNECTION_SUCCESSFUL"].includes(v)) return "ok";
+  if (["FAILED", "ERROR", "UNASSIGNED_UNUSEABLE", "CANCELLED", "COMPLETED_WITH_FAILURE", "EXPIRED", "DEPOT_CONNECTION_FAILURE"].includes(v)) return "error";
   if (!v) return "off";
   return "warn";
 }
@@ -183,6 +183,15 @@ const LABELS: Record<string, string> = {
   SSH: "SSH",
   API: "API",
   SFTP: "SFTP",
+  VSAN: "vSAN",
+  WCP: "vSphere Supervisor",
+  NSXT: "NSX",
+  VCENTER_SERVER: "vCenter Server",
+  NEVER_EXPIRES: "Never expires",
+  COMPLETED_WITH_SUCCESS: "Completed",
+  COMPLETED_WITH_FAILURE: "Failed",
+  DEPOT_CONNECTION_SUCCESSFUL: "Connected",
+  DEPOT_CONNECTION_FAILURE: "Connection failed",
 };
 
 export function words(s: string | undefined): string {

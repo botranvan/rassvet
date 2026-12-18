@@ -87,7 +87,8 @@ host. Wrong servers break name resolution or time sync of the whole platform.
 ### Depot
 
 The **Depot** card shows the **Online depot account**, the **Offline depot** (host and port) when one is
-configured, and the **Connection** status.
+configured, and the **Connection** status of that account as the SDDC Manager last checked it (*Connected* or
+*Connection failed*, with SDDC Manager's message).
 
 1. Click **Set account** (or **Change account**).
 2. Enter the Broadcom support **User** and **Password** and click **Save**. The password is sent once to SDDC

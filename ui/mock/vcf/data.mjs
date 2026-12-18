@@ -125,6 +125,9 @@ export const inv = {
       { datastore: "datastore-41", name: "w01-cl02-ds-vsan01", type: "VSAN", free_space: 29.9 * TiB, capacity: 43.2 * TiB },
       { datastore: "datastore-42", name: "w01-nfs-iso", type: "NFS", free_space: 1.3 * TiB, capacity: 2 * TiB },
       { datastore: "datastore-43", name: "w01-vvol-tier1", type: "VVOL", free_space: 7.8 * TiB, capacity: 10 * TiB },
+      // Fibre Channel LUNs mounted on every w01 host (datastore clusters take VMFS and NFS only).
+      { datastore: "datastore-44", name: "w01-fc-lun01", type: "VMFS", free_space: 3.1 * TiB, capacity: 8 * TiB },
+      { datastore: "datastore-45", name: "w01-fc-lun02", type: "VMFS", free_space: 5.6 * TiB, capacity: 8 * TiB },
     ],
     networks: [
       { network: "dvportgroup-50", name: "w01-cl01-vds01-pg-vm-mgmt", type: "DISTRIBUTED_PORTGROUP" },
