@@ -295,7 +295,7 @@ export function Switch({
       </button>
       <label htmlFor={id} className={sm ? "cursor-pointer text-xs whitespace-nowrap text-muted" : "text-sm"}>
         <span className={sm ? undefined : "font-medium"}>{label}</span>
-        {hint && <span className="block text-xs text-muted">{hint}</span>}
+        {hint && <span className="block text-xs whitespace-normal text-muted">{hint}</span>}
       </label>
     </div>
   );

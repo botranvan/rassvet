@@ -28,8 +28,12 @@ Single-binary dashboard for OpenStack (and VMware vCenter / ESXi / Cloud Foundat
 
 ## Documentation
 
-The user guide is in [`docs/`](docs/README.md): a feature overview, step-by-step guides for
-project users ([`docs/project`](docs/project)) and for cloud administrators ([`docs/admin`](docs/admin)).
+The user guide is in [`docs/`](docs/README.md), one folder per platform:
+
+- OpenStack: [`docs/openstack`](docs/openstack/README.md) — feature overview, guides for project users
+  ([`project/`](docs/openstack/project)) and for cloud administrators ([`admin/`](docs/openstack/admin)).
+- VMware Cloud Foundation / vCenter: [`docs/vcf`](docs/vcf/README.md) — feature overview, guides for people who
+  run VMs ([`workloads/`](docs/vcf/workloads)) and for platform administrators ([`admin/`](docs/vcf/admin)).
 
 ## Layout
 

@@ -6799,7 +6799,6 @@ const vi: Record<string, string> = {
   "Storage DRS settings": "Cài đặt Storage DRS",
   "Add datastores": "Thêm datastore",
   "Take out a datastore": "Rút datastore ra",
-  "Every datastore is already in a datastore cluster.": "Mọi datastore đều đã thuộc một datastore cluster.",
   "Turn on Storage DRS": "Bật Storage DRS",
   "Automation": "Tự động hóa",
   "Manual (recommendations)": "Thủ công (khuyến nghị)",
@@ -7149,6 +7148,9 @@ const vi: Record<string, string> = {
   "{n} port forwarding rules": "{n} quy tắc chuyển tiếp port",
   "{on} running and {off} powered-off virtual machines on this host.": "Host này có {on} máy ảo đang chạy và {off} máy ảo đã tắt.",
   "{volName} is no longer managed by Cinder": "Cinder không còn quản lý {volName}",
+  "The datastores every host of the cluster can reach.": "Các datastore mà mọi host của cluster đều truy cập được.",
+  "Library items": "Mục trong thư viện",
+  "No VMFS or NFS datastore is free: the others are already in a datastore cluster.": "Không còn datastore VMFS hoặc NFS nào trống: các datastore khác đã thuộc một datastore cluster.",
 };
 
 export default vi;

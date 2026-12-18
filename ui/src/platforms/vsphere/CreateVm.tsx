@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueries } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Picker } from "@/components/Picker";
@@ -12,6 +12,7 @@ import {
   type Datastore,
   type Folder,
   GUEST_OS,
+  type Host,
   NETWORK_TYPES,
   type Network,
   bytes,
@@ -21,6 +22,7 @@ import {
   useVcenters,
   useVs,
   useVsInvalidate,
+  vim,
   vs,
 } from "./api";
 import { vmPath } from "./VirtualMachines";
@@ -98,10 +100,31 @@ export default function CreateVm() {
   useEffect(() => {
     setCluster(clusters.data?.[0]?.cluster ?? "");
   }, [clusters.data]);
+  // The datastores the chosen cluster can use: those every connected host of it mounts
+  // (unknown while loading, or when a host's storage can't be read: then every datastore).
+  const clusterHosts = useVs<Host[]>(vc, cluster ? `vcenter/host?clusters=${enc(cluster)}` : null);
+  const hostIds = (clusterHosts.data ?? []).filter((h) => h.connection_state === "CONNECTED").map((h) => h.host);
+  const hostStorage = useQueries({
+    queries: hostIds.map((h) => ({
+      queryKey: ["vsphere", vc, `vim:hosts/${h}/storage`],
+      queryFn: () => vim.get<{ datastores: { id: string; accessible: boolean }[] }>(vc, `hosts/${enc(h)}/storage`),
+      retry: false,
+    })),
+  });
+  const reachable = useMemo(() => {
+    if (!clusterHosts.data || hostIds.length === 0 || hostStorage.some((q) => !q.data)) return null;
+    const sets = hostStorage.map((q) => new Set(q.data!.datastores.filter((d) => d.accessible).map((d) => d.id)));
+    return sets.reduce((a, b) => new Set([...a].filter((x) => b.has(x))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clusterHosts.data, hostStorage.map((q) => q.dataUpdatedAt).join()]);
+  const usable = useMemo(
+    () => (datastores.data ?? []).filter((d) => !reachable || reachable.has(d.datastore)),
+    [datastores.data, reachable],
+  );
   useEffect(() => {
-    const best = [...(datastores.data ?? [])].sort((a, b) => (b.free_space ?? 0) - (a.free_space ?? 0))[0];
+    const best = [...usable].sort((a, b) => (b.free_space ?? 0) - (a.free_space ?? 0))[0];
     setDatastore(best?.datastore ?? "");
-  }, [datastores.data]);
+  }, [usable]);
   useEffect(() => {
     setFolder((folders.data ?? []).find((f) => f.name === "vm" || f.name === "Discovered virtual machine")?.folder ?? folders.data?.[0]?.folder ?? "");
   }, [folders.data]);
@@ -379,14 +402,14 @@ export default function CreateVm() {
                 <Field label={tr("Folder")}>
                   {(id) => <Picker id={id} value={folder} onChange={setFolder} loading={folders.isPending} options={(folders.data ?? []).map((f) => ({ value: f.folder, label: f.name, icon: "folder" }))} />}
                 </Field>
-                <Field label={tr("Datastore")}>
+                <Field label={tr("Datastore")} hint={tr("The datastores every host of the cluster can reach.")}>
                   {(id) => (
                     <Picker
                       id={id}
                       value={datastore}
                       onChange={setDatastore}
                       loading={datastores.isPending}
-                      options={(datastores.data ?? []).map((d) => ({
+                      options={usable.map((d) => ({
                         value: d.datastore,
                         label: d.name,
                         icon: "hard-drive",

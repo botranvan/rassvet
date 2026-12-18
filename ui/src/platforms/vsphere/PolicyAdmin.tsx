@@ -69,15 +69,17 @@ export function AlarmDefinitions() {
     {
       key: "name",
       header: tr("Name"),
+      // Long built-in names ("Host connection and power state") wrap instead of being cut.
+      wrap: true,
       cell: (a) => (
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium">{a.name}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium">{a.name}</span>
           {a.system && <Badge>{tr("Built in")}</Badge>}
         </span>
       ),
       value: (a) => a.name,
     },
-    ...(list.many ? [{ key: "vc", header: tr("vCenter Server"), hideBelow: "md" as const, cell: (a: At<AlarmDef>) => label(a.vc), value: (a: At<AlarmDef>) => label(a.vc) }] : []),
+    ...(list.many ? [{ key: "vc", header: tr("vCenter Server"), width: "8rem", hideBelow: "md" as const, cell: (a: At<AlarmDef>) => label(a.vc), value: (a: At<AlarmDef>) => label(a.vc) }] : []),
     { key: "targets", header: tr("Watches"), width: "12rem", hideBelow: "md", cell: (a) => targetWords(a.targets), value: (a) => targetWords(a.targets) },
     { key: "kind", header: tr("Trigger"), width: "7rem", hideBelow: "lg", cell: (a) => tr(KINDS[a.kind] ?? a.kind), value: (a) => a.kind },
     { key: "email", header: tr("Email"), width: "14rem", hideBelow: "xl", cell: (a) => (a.email.length ? <span className="truncate">{a.email.join(", ")}</span> : "—"), value: (a) => a.email.join(", ") },
@@ -225,7 +227,9 @@ export function DatastoreClusters() {
   const [op, setOp] = useState<{ kind: "new" } | { kind: "sdrs" | "add" | "remove" | "delete"; p: At<Pod> } | null>(null);
   const close = () => setOp(null);
   // Datastores not in any datastore cluster, per vCenter.
-  const free = (vc: string) => (dss.rows ?? []).filter((d) => d.vc === vc && !(list.rows ?? []).some((p) => p.vc === vc && p.datastores.includes(d.datastore)));
+  // Only VMFS and NFS datastores can join a datastore cluster (vCenter refuses vSAN and vVols).
+  const free = (vc: string) =>
+    (dss.rows ?? []).filter((d) => d.vc === vc && POD_TYPES.has(d.type ?? "") && !(list.rows ?? []).some((p) => p.vc === vc && p.datastores.includes(d.datastore)));
   const columns: Column<At<Pod>>[] = [
     { key: "name", header: tr("Name"), cell: (p) => <span className="truncate font-medium">{p.name}</span>, value: (p) => p.name },
     ...(list.many ? [{ key: "vc", header: tr("vCenter Server"), hideBelow: "md" as const, cell: (p: At<Pod>) => label(p.vc), value: (p: At<Pod>) => label(p.vc) }] : []),
@@ -283,7 +287,7 @@ export function DatastoreClusters() {
 }
 
 function DatastoreChecks({ options, value, onChange }: { options: At<Datastore>[]; value: string[]; onChange: (v: string[]) => void }) {
-  if (!options.length) return <p className="text-sm text-muted">{tr("Every datastore is already in a datastore cluster.")}</p>;
+  if (!options.length) return <p className="text-sm text-muted">{tr("No VMFS or NFS datastore is free: the others are already in a datastore cluster.")}</p>;
   return (
     <ul className="max-h-64 divide-y divide-line overflow-auto rounded-md border border-line text-sm">
       {options.map((d) => (
@@ -314,6 +318,8 @@ function SdrsFields({ s, onChange }: { s: Sdrs; onChange: (s: Sdrs) => void }) {
 }
 
 const sdrsOk = (s: Sdrs) => s.space_threshold >= 50 && s.space_threshold <= 100 && s.interval_minutes >= 60 && s.interval_minutes <= 43200;
+
+const POD_TYPES = new Set(["VMFS", "NFS", "NFS41"]);
 
 function NewPodDialog({ vcs, dcs, free, onClose }: { vcs: { id: string; label: string }[]; dcs: At<{ datacenter: string; name: string }>[]; free: (vc: string) => At<Datastore>[]; onClose: () => void }) {
   const [vc, setVc] = useState(vcs[0]?.id ?? "");
