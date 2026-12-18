@@ -9,7 +9,7 @@ can't be powered on.
 
 ## The key providers list
 
-Open **Management → Key providers** (on a plain vCenter cloud: **Inventory → Key providers**). With several
+Open **Management → Key providers**. With several
 workload domains, pick the vCenter in the selector at the top right.
 
 | Column | Meaning |

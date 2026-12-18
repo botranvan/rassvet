@@ -5,8 +5,8 @@
 New servers arrive and must become capacity: you commission them into the SDDC Manager, then build a new VI
 workload domain for a team, or add the hosts to an existing cluster. Later you shrink a cluster, retire hosts
 or delete a domain. In VMware Cloud Foundation the SDDC Manager must do these changes itself (so it keeps
-managing the result); Rassvet drives it from **Inventory → Workload domains**, **Clusters (SDDC Manager)** and
-**Hosts (SDDC Manager)**, and **Network → Edge clusters**.
+managing the result); Rassvet drives it from **Inventory → Workload domains**, **SDDC Manager → Clusters** and
+**SDDC Manager → Hosts**, and **Network → Edge clusters**.
 
 Everything here is a long SDDC Manager operation. Rassvet starts it and shows *"… follow it in Tasks"*: follow
 progress, retry or cancel on **Operations → Tasks (SDDC Manager)** (see
@@ -27,7 +27,7 @@ Hosts must be in the SDDC Manager's free pool before they can join a cluster.
 
 1. Make sure a network pool with the vMotion and storage networks for the hosts exists (**Network → Network
    pools**, see [Networking and NSX](06-networking-nsx.md)).
-2. Go to **Inventory → Hosts (SDDC Manager)** and click **Commission hosts**.
+2. Go to **SDDC Manager → Hosts** and click **Commission hosts**.
 3. Choose the **Network pool** and the **Storage type**: *vSAN*, *vSAN ESA*, *NFS*, *VMFS on Fibre Channel*
    or *vVols*.
 4. For each host enter its FQDN, the user name (default `root`) and the password. **Add a host** adds a row
@@ -50,7 +50,7 @@ Hosts must be in the SDDC Manager's free pool before they can join a cluster.
 
 **Storage** and **Network pool** are only shown on wide screens.
 
-![Hosts (SDDC Manager)](../images/admin/02-hosts.png)
+![Hosts in the SDDC Manager](../images/admin/02-hosts.png)
 
 Filter by status with the picker in the toolbar (**All hosts**, **Assigned**, **Free (commissioned)**,
 **Unusable**). To decommission a host that is not assigned, use **⋮ → Decommission host**: it leaves the SDDC
@@ -105,10 +105,10 @@ The same fields appear when you create a domain or a cluster:
 
 ## 5. Clusters: create, expand, shrink, rename, delete
 
-On **Inventory → Clusters (SDDC Manager)** each cluster shows its **Workload domain**, **Status**, **Hosts**,
+On **SDDC Manager → Clusters** each cluster shows its **Workload domain**, **Status**, **Hosts**,
 **Primary datastore** and whether it is **Stretched**.
 
-![Clusters (SDDC Manager)](../images/admin/02-clusters.png)
+![Clusters in the SDDC Manager](../images/admin/02-clusters.png)
 
 - **Create cluster**: pick the **Workload domain**, fill in the cluster fields, click **Validate and create**.
 - **⋮ → Add hosts** (expand): tick free hosts, check the **Distributed switch of the cluster** (default
@@ -124,7 +124,7 @@ On **Inventory → Clusters (SDDC Manager)** each cluster shows its **Workload d
   the free pool, where they must be decommissioned and re-imaged before reuse. The last cluster of a domain
   can't be deleted: delete the domain.
 
-> Create clusters here rather than on **Clusters (vCenter)**: a cluster made directly in vCenter isn't managed
+> Create clusters here rather than on **vCenter → Clusters**: a cluster made directly in vCenter isn't managed
 > by the SDDC Manager.
 
 ## 6. Delete a workload domain

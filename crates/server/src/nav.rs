@@ -131,7 +131,8 @@ pub fn core() -> Vec<CoreNav> {
 /// Menu of a non-OpenStack cloud (besides its overview), as OpenStack's: the user screens
 /// (virtual machines and what they use) in the project section, the infrastructure (hosts,
 /// clusters, certificates, the SDDC Manager, NSX, …) in the admin section under `/admin`, for
-/// accounts the platform makes admins (`platform::roles`).
+/// accounts the platform makes admins (`platform::roles`). Groups show in the order of their
+/// first entry.
 #[rustfmt::skip]
 pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
     use crate::config::Platform;
@@ -163,33 +164,42 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
         user("Monitoring", "vs-alarms", "Alarms", "/vsphere/alarms", "bell"),
         user("Monitoring", "vs-tasks", "vCenter tasks", "/vsphere/tasks", "history"),
     ];
-    // The vCenter Server's infrastructure.
-    let vsphere_admin = |vcf: bool| vec![
-        admin("Inventory", "vs-clusters", if vcf { "Clusters (vCenter)" } else { "Clusters" }, "/vsphere/clusters", "layers"),
-        admin("Inventory", "vs-hosts", if vcf { "Hosts (vCenter)" } else { "ESXi hosts" }, "/vsphere/hosts", if vcf { "server-cog" } else { "server" }),
-        admin("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
-        admin("Storage", "vs-datastore-clusters", "Datastore clusters", "/vsphere/datastore-clusters", "database"),
-        admin("Monitoring", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
-        admin("Management", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
-        admin("Management", "vs-key-providers", "Key providers", "/vsphere/key-providers", "lock-keyhole"),
-        admin("Management", "vs-certificates", if vcf { "vCenter certificates" } else { "Certificates" }, "/vsphere/certificates", "badge-check"),
-        admin("Management", "vs-appliance", "vCenter appliance", "/vsphere/appliance", "sliders-horizontal"),
-    ];
     match p {
-        Platform::Vcenter => [vsphere(), vsphere_admin(false)].concat(),
+        // The vCenter Server's infrastructure.
+        Platform::Vcenter => [vsphere(), vec![
+            admin("Inventory", "vs-clusters", "Clusters", "/vsphere/clusters", "layers"),
+            admin("Inventory", "vs-hosts", "ESXi hosts", "/vsphere/hosts", "server"),
+            admin("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
+            admin("Storage", "vs-datastore-clusters", "Datastore clusters", "/vsphere/datastore-clusters", "database"),
+            admin("Monitoring", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
+            admin("Management", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
+            admin("Management", "vs-key-providers", "Key providers", "/vsphere/key-providers", "lock-keyhole"),
+            admin("Management", "vs-certificates", "Certificates", "/vsphere/certificates", "badge-check"),
+            admin("Management", "vs-appliance", "vCenter appliance", "/vsphere/appliance", "sliders-horizontal"),
+        ]].concat(),
+        // The SDDC Manager's clusters and hosts and the vCenter Servers' ones are groups of their
+        // own, beside Inventory, rather than look-alike entries in one group.
         Platform::Vcf => [vsphere(), vec![
             admin("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
-            admin("Inventory", "vcf-clusters", "Clusters (SDDC Manager)", "/vcf/clusters", "layers"),
-            admin("Inventory", "vcf-hosts", "Hosts (SDDC Manager)", "/vcf/hosts", "server"),
-        ], vsphere_admin(true), vec![
+            admin("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
+            admin("SDDC Manager", "vcf-clusters", "Clusters", "/vcf/clusters", "layers"),
+            admin("SDDC Manager", "vcf-hosts", "Hosts", "/vcf/hosts", "server"),
+            admin("vCenter", "vs-clusters", "Clusters", "/vsphere/clusters", "layers"),
+            admin("vCenter", "vs-hosts", "Hosts", "/vsphere/hosts", "server-cog"),
+            admin("Storage", "vs-datastore-clusters", "Datastore clusters", "/vsphere/datastore-clusters", "database"),
             admin("Network", "vcf-network-pools", "Network pools", "/vcf/network-pools", "network"),
             admin("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),
             admin("Network", "nsx-segments", "Segments (NSX)", "/vcf/nsx/segments", "waypoints"),
             admin("Network", "nsx-gateways", "Gateways (NSX)", "/vcf/nsx/gateways", "router"),
             admin("Network", "nsx-firewall", "Distributed firewall (NSX)", "/vcf/nsx/firewall", "shield"),
+            admin("Monitoring", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
             admin("Management", "vcf-vcenters", "vCenter Servers", "/vcf/vcenters", "server-cog"),
             admin("Management", "vcf-nsx", "NSX Managers", "/vcf/nsx-managers", "shield"),
+            admin("Management", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
+            admin("Management", "vs-key-providers", "Key providers", "/vsphere/key-providers", "lock-keyhole"),
             admin("Management", "vcf-certificates", "Certificates (SDDC Manager)", "/vcf/certificates", "badge-check"),
+            admin("Management", "vs-certificates", "vCenter certificates", "/vsphere/certificates", "badge-check"),
+            admin("Management", "vs-appliance", "vCenter appliance", "/vsphere/appliance", "sliders-horizontal"),
             admin("Management", "vcf-passwords", "Passwords", "/vcf/passwords", "key-round"),
             admin("Management", "vcf-backups", "Backups", "/vcf/backups", "database-backup"),
             admin("Management", "vcf-licenses", "License keys", "/vcf/licenses", "key-square"),
@@ -202,5 +212,82 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             admin("Operations", "vcf-health", "Health checks", "/vcf/health", "activity"),
         ]].concat(),
         _ => vec![],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Platform;
+
+    /// Admin groups of a cloud's menu, in the order the UI shows them, with their labels.
+    fn admin_groups(p: Platform) -> Vec<(String, Vec<String>)> {
+        let mut groups: Vec<(String, Vec<String>)> = vec![];
+        for i in platform(p)
+            .into_iter()
+            .filter(|i| i.section == NavSection::Admin)
+        {
+            match groups.iter_mut().find(|(g, _)| *g == i.group) {
+                Some((_, labels)) => labels.push(i.label),
+                None => groups.push((i.group, vec![i.label])),
+            }
+        }
+        groups
+    }
+
+    #[test]
+    fn vcf_sources_have_groups_of_their_own() {
+        let groups = admin_groups(Platform::Vcf);
+        let names: Vec<&str> = groups.iter().map(|(g, _)| g.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Inventory",
+                "SDDC Manager",
+                "vCenter",
+                "Storage",
+                "Network",
+                "Monitoring",
+                "Management",
+                "Lifecycle",
+                "Operations"
+            ]
+        );
+        let labels = |g: &str| groups.iter().find(|(n, _)| n == g).unwrap().1.clone();
+        assert_eq!(labels("Inventory"), ["Workload domains", "Resource pools"]);
+        assert_eq!(labels("SDDC Manager"), ["Clusters", "Hosts"]);
+        assert_eq!(labels("vCenter"), ["Clusters", "Hosts"]);
+        // A vCenter cloud has one source: its clusters and hosts stay in Inventory.
+        let vc = admin_groups(Platform::Vcenter);
+        assert_eq!(
+            vc[0],
+            (
+                "Inventory".into(),
+                vec![
+                    "Clusters".into(),
+                    "ESXi hosts".into(),
+                    "Resource pools".into()
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn entries_are_unique_and_admin_ones_under_admin() {
+        for p in [Platform::Vcenter, Platform::Vcf] {
+            let items = platform(p);
+            let mut ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+            ids.sort();
+            ids.dedup();
+            assert_eq!(ids.len(), items.len(), "{p:?}: duplicate ids");
+            for i in &items {
+                assert_eq!(
+                    i.section == NavSection::Admin,
+                    i.path.starts_with("/admin/"),
+                    "{}",
+                    i.id
+                );
+            }
+        }
     }
 }

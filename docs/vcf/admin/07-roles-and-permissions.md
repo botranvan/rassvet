@@ -9,7 +9,7 @@ custom roles and set permissions without opening the vSphere Client.
 
 ## The roles list
 
-Open **Management → vCenter roles** (on a plain vCenter cloud: **Inventory → vCenter roles**). The list
+Open **Management → vCenter roles**. The list
 shows every role of every vCenter:
 
 | Column | Meaning |
@@ -54,8 +54,8 @@ A permission gives one user or group one role on one object, optionally for ever
 | Object | Where |
 |--------|-------|
 | VM folder | **Compute → VM folders**, row **⋮ → Permissions** |
-| Cluster | **Inventory → Clusters (vCenter)**, row **⋮ → Permissions** |
-| ESXi host | host page (**Inventory → Hosts (vCenter)** → host), **Permissions** button |
+| Cluster | **vCenter → Clusters** (vCenter cloud: **Inventory → Clusters**), row **⋮ → Permissions** |
+| ESXi host | host page (**vCenter → Hosts** → host; vCenter cloud: **Inventory → ESXi hosts**), **Permissions** button |
 | Datastore | **Storage → Datastores**, row **⋮ → Permissions** |
 | Virtual machine | VM page, actions menu → **Permissions** |
 

@@ -58,7 +58,7 @@ The private keys stay in SDDC Manager. **View CSRs** shows each request with a *
 
 ## vCenter certificates
 
-**Management → vCenter certificates** (on a plain vCenter cloud: **Inventory → Certificates**) works on one
+**Management → vCenter certificates** (on a plain vCenter cloud: **Management → Certificates**) works on one
 vCenter at a time; pick it at the top right when there are several.
 
 The **Machine SSL certificate** card shows the certificate browsers and API clients see: **Subject**,

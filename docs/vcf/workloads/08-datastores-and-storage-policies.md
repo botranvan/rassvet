@@ -101,5 +101,5 @@ vSAN, which can move data. A policy with rules other than vSAN ones can only be 
 Open the VM; on its **Overview** tab the **Storage policy** card shows the policy of the VM home and each disk.
 Click **Change**, pick the **Storage policy**, keep **Apply to all disks too** on if wanted, and click **Apply**.
 
-> Datastore clusters and Storage DRS are on **Storage → Datastore clusters**; see
+> Datastore clusters and Storage DRS are on the Admin screens, **Storage → Datastore clusters**; see
 > [Resource pools and datastore clusters](../admin/05-resource-pools-and-datastore-clusters.md).

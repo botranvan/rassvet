@@ -5,15 +5,15 @@
 You are on call and need to see at a glance what vCenter is unhappy about — a host that lost redundancy, a
 datastore filling up, a VM short of memory — mark what you've seen, and check whether a long operation (a
 clone, a migration, an upgrade) finished or failed. Rassvet shows the triggered alarms and recent tasks of the
-vCenter Servers on the **Inventory** menu, for `vcenter` and `vcf` clouds (in VCF, of every workload domain);
-a VCF cloud adds the SDDC Manager tasks under **Operations**.
+vCenter Servers on the **Monitoring** menu, for `vcenter` and `vcf` clouds (in VCF, of every workload domain).
+Admins also find the alarm definitions and, on a VCF cloud, the SDDC Manager tasks on the Admin screens.
 
 | Page | Menu |
 |------|------|
-| Triggered alarms | **Inventory → Alarms** |
-| What alarms exist | **Inventory → Alarm definitions** |
-| Recent vCenter tasks | **Inventory → vCenter tasks** |
-| SDDC Manager tasks (VCF only) | **Operations → Tasks (SDDC Manager)** |
+| Triggered alarms | **Monitoring → Alarms** |
+| What alarms exist | **Admin → Monitoring → Alarm definitions** |
+| Recent vCenter tasks | **Monitoring → vCenter tasks** |
+| SDDC Manager tasks (VCF only) | **Admin → Operations → Tasks (SDDC Manager)** |
 
 The **Overview** page also has an **Alarms** card with the number of *Critical* and *Warning* alarms not yet
 acknowledged, the newest of them, and an **All alarms** link.

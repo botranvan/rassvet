@@ -4,11 +4,11 @@
 
 You take ESXi hosts out of service for firmware, hardware or patch work without downtime for the VMs on them,
 check a host's hardware and network links, start SSH for a support case, or set up a host's networking,
-storage and PCI passthrough. All of this is on **Inventory → Hosts (vCenter)** (on a vCenter cloud:
+storage and PCI passthrough. All of this is on **vCenter → Hosts** (on a vCenter cloud:
 **Inventory → ESXi hosts**), which shows the hosts of every workload domain's vCenter Server.
 
 Hosts are added and removed in vCenter, or on VMware Cloud Foundation through the SDDC Manager: commissioning,
-decommissioning and adding hosts to clusters are on **Hosts (SDDC Manager)** and **Clusters (SDDC Manager)**,
+decommissioning and adding hosts to clusters are on **SDDC Manager → Hosts** and **SDDC Manager → Clusters**,
 see [Workload domains, clusters and hosts](02-workload-domains.md). Hosts never need an entry in
 `rassvet.toml`.
 
@@ -26,7 +26,7 @@ see [Workload domains, clusters and hosts](02-workload-domains.md). Hosts never 
 The list refreshes every 30 seconds. The row's **⋮** menu holds the actions below; which ones appear depends on
 the host's state.
 
-![Hosts (vCenter)](../images/admin/04-hosts.png)
+![Hosts in vCenter](../images/admin/04-hosts.png)
 
 ## Planned maintenance
 

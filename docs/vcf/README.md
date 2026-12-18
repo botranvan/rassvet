@@ -40,6 +40,10 @@ are built in and enabled.
 
 ## Admin guides
 
+These pages are on the **Admin** screens: admins switch to them with **User / Admin** at the top of the left
+menu. There, a VCF cloud has its own **SDDC Manager** and **vCenter** groups for each source's clusters and hosts,
+beside **Inventory** (workload domains and resource pools).
+
 | # | Guide | You will learn to |
 |---|-------|-------------------|
 | 1 | [Configuration and access](admin/01-configuration-and-access.md) | add VCF, vCenter and ESXi clouds to `rassvet.toml`, limit where passwords are sent, set NSX and VCF Operations sign-in, understand how the platform role picks the user or admin screens |

@@ -110,7 +110,9 @@ use, and **Admin** for the infrastructure. Only admins have the **User / Admin**
 
 | Group | Pages |
 |-------|-------|
-| **Inventory** | Workload domains, Clusters (SDDC Manager), Hosts (SDDC Manager), Clusters (vCenter), Hosts (vCenter), Resource pools |
+| **Inventory** | Workload domains, Resource pools |
+| **SDDC Manager** | Clusters, Hosts (as the SDDC Manager knows them: commissioning, domains) |
+| **vCenter** | Clusters, Hosts (as the vCenter Servers see them: HA, DRS, vSAN, maintenance mode) |
 | **Storage** | Datastore clusters |
 | **Network** | Network pools, Edge clusters, Segments (NSX), Gateways (NSX), Distributed firewall (NSX) |
 | **Monitoring** | Alarm definitions |

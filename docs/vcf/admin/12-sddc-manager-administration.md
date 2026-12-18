@@ -139,7 +139,7 @@ every 15 seconds; the list at the top filters *All tasks*, *In progress*, *Faile
 
 - **⋮ → Cancel task** is offered only when SDDC Manager says the task can be cancelled.
 
-vCenter's own tasks are on **Inventory → vCenter tasks**, see
+vCenter's own tasks are on **Monitoring → vCenter tasks** (User screens), see
 [Alarms and tasks](../workloads/11-alarms-and-tasks.md).
 
 ## Who can do what

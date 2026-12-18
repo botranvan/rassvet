@@ -5,7 +5,7 @@
 You look after the vSphere clusters themselves: high availability must be on, DRS must balance the load, two
 database VMs must never share a host, licensed software must stay on licensed hosts, vSAN must be healthy, and
 every host should run the same ESXi image. These settings live in each workload domain's vCenter Server, and
-Rassvet shows the clusters of all of them on one page: **Inventory → Clusters (vCenter)** (on a vCenter cloud:
+Rassvet shows the clusters of all of them on one page: **vCenter → Clusters** (on a vCenter cloud:
 **Inventory → Clusters**).
 
 > On VMware Cloud Foundation, create clusters and add or remove their hosts through the SDDC Manager
@@ -24,7 +24,7 @@ Rassvet shows the clusters of all of them on one page: **Inventory → Clusters 
 The row's **⋮** menu has **Edit HA and DRS**, **DRS rules**, **Rename**, **Permissions** (see
 [Roles and permissions](07-roles-and-permissions.md)) and **Delete**.
 
-![Clusters (vCenter)](../images/admin/03-clusters.png)
+![Clusters in vCenter](../images/admin/03-clusters.png)
 
 ## 1. Turn HA and DRS on or off
 
@@ -139,7 +139,7 @@ For VCF-wide upgrades through the SDDC Manager see [Lifecycle and upgrades](11-l
   the delete button next to a datacenter removes it if it is empty (no hosts or clusters), after you type its
   name.
 - **New cluster** creates an empty cluster: pick the **Datacenter**, enter the **Name**, choose **vSphere HA**
-  and **DRS** and click **Create**. On VCF, prefer **Clusters (SDDC Manager) → Create cluster**.
+  and **DRS** and click **Create**. On VCF, prefer **SDDC Manager → Clusters → Create cluster**.
 
 ## 5. Rename or delete a cluster
 
