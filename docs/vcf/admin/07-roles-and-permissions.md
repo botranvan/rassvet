@@ -19,6 +19,8 @@ shows every role of every vCenter:
 | **Workload domain** | which vCenter the role belongs to (only when there are several) |
 | **ID** | vCenter's role ID |
 
+![vCenter roles](../images/admin/07-vcenter-roles.png)
+
 Built-in roles (Administrator, Read-only, …) can't be changed: **⋮ → View privileges** shows them, and
 **⋮ → Clone** starts a custom role from them.
 
@@ -42,6 +44,8 @@ Built-in roles (Administrator, Read-only, …) can't be changed: **⋮ → View 
 - **⋮ → Delete role** removes it. vCenter refuses while a permission still uses the role: remove those
   permissions first.
 
+![Edit role dialog with the privileges of one group](../images/admin/07-edit-role.png)
+
 ## Permissions on inventory objects
 
 A permission gives one user or group one role on one object, optionally for everything inside it. The
@@ -59,6 +63,8 @@ The **Permissions on …** dialog lists each **User or group**, its **Role** (wi
 doesn't propagate) and where it is **Defined in**: *This object*, or *Inherited from* a parent folder,
 cluster or datacenter. Inherited permissions are changed on the parent.
 
+![Permissions on a cluster](../images/admin/07-permissions.png)
+
 ### Add a permission
 
 1. Open the object's **Permissions** and click **Add permission**.
@@ -68,6 +74,8 @@ cluster or datacenter. Inherited permissions are changed on the parent.
 4. Keep **Propagate to children** on to apply it to everything inside the object (folders, clusters and their
    VMs), or turn it off for this object only.
 5. Click **Add**. A permission the principal already has on this object is replaced.
+
+![Add permission dialog](../images/admin/07-add-permission.png)
 
 > Choosing *Administrator* gives every privilege on the object; the dialog warns you.
 

@@ -159,12 +159,18 @@ viewers = []
 | `viewer` | reads only (including the few POST calls that only read) |
 | `none` | can't sign in to the cloud at all (*"… is not open to this account in Rassvet"*) |
 
+![Sign-in refused for a user with the role none](../images/admin/01-sign-in-refused.png)
+
 - Entries are user names (`user@domain` or `DOMAIN\user`, both spellings match, any case), `*@domain` for a
   whole domain, or `*` for everyone. Rassvet refuses to start with an entry that can never match.
 - A user in several lists gets the highest role.
 - Users see their role in the user menu (**Rassvet role: …**). Viewers and operators also get a note at the
   top of each page, and a refused change says *"your Rassvet role on this cloud is viewer: this change needs
-  the operator or admin role"*.
+  the operator or admin role"* (for an operator: *"… is operator: this change needs the admin role"*).
+
+  ![The viewer note and the role in the user menu](../images/admin/01-viewer-role.png)
+
+  ![A change refused for an operator](../images/admin/01-operator-refused.png)
 - `[cloud.access]` is only for vCenter and VCF clouds. OpenStack clouds use Keystone roles, and Rassvet
   refuses to start if an OpenStack cloud has one.
 

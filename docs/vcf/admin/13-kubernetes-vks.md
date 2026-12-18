@@ -34,6 +34,8 @@ in an error notice above the table, and the others are still shown.
 | **Kubernetes** | the state of its Kubernetes control plane, e.g. *Ready* |
 | **ID** | the cluster id in vCenter (e.g. `domain-c8`) |
 
+![Supervisors page](../images/admin/13-supervisors.png)
+
 The page is read-only and refreshes every minute. When it says *No Supervisor: Workload Management is not
 enabled on these vCenter Servers.*, there is nothing to manage here yet.
 
@@ -45,7 +47,10 @@ enabled on these vCenter Servers.*, there is nothing to manage here yet.
 3. Enter the **Name**: lowercase letters, digits and hyphens, at most 63 characters, not starting or ending
    with a hyphen (it becomes a Kubernetes namespace), e.g. `team-a`.
 4. Optionally enter a **Description** (up to 1024 characters).
-5. Click **Create namespace**. The new namespace shows its **Status** while vCenter configures it.
+5. Click **Create namespace**. The new namespace shows its **Status** (*Configuring*, then *Running*) while
+   vCenter configures it.
+
+![Create vSphere Namespace dialog](../images/admin/13-create-namespace.png)
 
 The namespace is created empty. Give it storage policies, VM classes, permissions and resource limits in
 vCenter (**Workload Management → Namespaces**) before handing it to a team: Rassvet doesn't set them.
@@ -55,12 +60,16 @@ vCenter (**Workload Management → Namespaces**) before handing it to a team: Ra
 **Kubernetes → vSphere Namespaces** lists every namespace of every Supervisor: **Namespace**, **Status**,
 **Supervisor** (the cluster id) and **Description**.
 
+![vSphere Namespaces page](../images/admin/13-namespaces.png)
+
 To delete a namespace:
 
 1. Choose **⋮ → Delete namespace** on its row.
 2. Read the warning: everything in the namespace is deleted with it — VKS clusters, vSphere Pods, VMs and
    volumes.
 3. Confirm with **Delete namespace**.
+
+![Delete namespace confirmation](../images/admin/13-delete-namespace.png)
 
 > Make sure the team has moved its workloads and data first. There is no undo.
 

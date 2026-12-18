@@ -22,6 +22,8 @@ can browse and download.
 
 Use the type picker in the table toolbar (**All types**, or one type) to filter the list.
 
+![Datastores page](../images/workloads/08-datastores.png)
+
 Each row's **⋮** menu has **Browse files**, **Rename** and **Permissions** (see
 [Roles and permissions](../admin/07-roles-and-permissions.md)).
 
@@ -35,6 +37,8 @@ working: vCenter updates their paths to the new name.
 **⋮ → Browse files** opens the datastore browser. The path at the top (`[datastore] / folder / …`) is
 clickable to go back up; click a folder name to open it. Files are listed with **Type** (*Virtual disk*,
 *ISO image*, *VM configuration*, *Log*, *Snapshot*…), **Size** and **Modified**.
+
+![Datastore browser in the iso folder](../images/workloads/08-browse.png)
 
 ### Upload a file (for example an ISO)
 
@@ -63,10 +67,14 @@ instead, see [Templates and content libraries](05-templates-and-content-librarie
 A storage policy (SPBM) states what a VM's disks need from storage; on vSAN it sets how many failures the data
 survives. The page lists each policy with **Name**, **Workload domain**, **Description** and **ID**.
 
+![Storage policies page](../images/workloads/08-storage-policies.png)
+
 - **⋮ → View rules** shows the rule sets. Built-in policies are marked *Created by vCenter Server* and can't be
   changed here. A policy with no rules lets VMs go on any datastore; with several rule sets, a datastore is
   compatible when it meets any one of them.
 - **⋮ → Delete** deletes a policy. vCenter refuses while a VM or disk uses it.
+
+![Rules of a vSAN storage policy](../images/workloads/08-policy-rules.png)
 
 ### Create a vSAN policy
 
@@ -80,6 +88,8 @@ survives. The page lists each policy with **Name**, **Workload domain**, **Descr
    - **Object space reservation (%)** — 0 means thin.
    - **Force provisioning** — create VMs even when the policy can't be met.
 4. Check the summary line (e.g. *1 failure · RAID-1*) and click **Create**.
+
+![New vSAN storage policy dialog](../images/workloads/08-new-policy.png)
 
 ### Edit a policy
 

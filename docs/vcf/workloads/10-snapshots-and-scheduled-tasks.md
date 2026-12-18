@@ -22,6 +22,8 @@ Open **Compute → Snapshot report**.
 | **Oldest** / **Newest** | dates of the oldest and newest snapshot |
 | **Workload domain** | the vCenter Server (shown with several) |
 
+![Snapshot report](../images/workloads/10-snapshot-report.png)
+
 ### Find old snapshots
 
 1. In the toolbar pick the limit: **Older than 3 days**, **Older than 7 days** (default) or
@@ -34,6 +36,8 @@ Open **Compute → Snapshot report**.
 1. Choose **⋮ → Delete all snapshots** on the VM's row.
 2. Confirm with **Delete all**. All snapshots are merged into the VM's disks and removed; the VM keeps its
    current state and can keep running.
+
+![Delete all snapshots of a VM](../images/workloads/10-delete-snapshots.png)
 
 Merging large snapshots takes a while. If Rassvet stops waiting, you see *Still running in vCenter* — the task
 continues; follow it in [vCenter tasks](11-alarms-and-tasks.md).
@@ -48,6 +52,8 @@ To keep some snapshots and delete others, or to revert, open the VM and use its 
 
 Scheduled tasks belong to a VM. Open the VM and go to its **Scheduled tasks** tab. Creating, editing and
 deleting them needs the **admin** role.
+
+![Scheduled tasks tab of a VM](../images/workloads/10-scheduled-tasks.png)
 
 ### Create a scheduled task
 
@@ -72,6 +78,8 @@ deleting them needs the **admin** role.
    - **Every few days** — the **Time** and **Every … days**;
    - **Every few weeks** — the **Time**, **Every … weeks** and the days under **On**.
 6. Keep **Enabled** on and click **Create**.
+
+![New scheduled task dialog](../images/workloads/10-new-scheduled-task.png)
 
 > Times are in your browser's time zone (shown in the dialog). vCenter stores them in UTC; Rassvet converts
 > both ways, so a task set to 02:00 shows as 02:00 for you.

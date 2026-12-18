@@ -22,6 +22,7 @@ docs/
     README.md      VCF / vCenter guide index and feature list
     workloads/     guides for people who run virtual machines
     admin/         guides for platform administrators (vCenter, SDDC Manager, NSX)
+    images/        screenshots used by the VCF guides (taken with ui/mock/vcf)
     plans/         VMware phase plan
     security/      security audit of the VMware gateways
 ```

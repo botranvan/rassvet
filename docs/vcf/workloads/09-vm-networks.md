@@ -21,6 +21,8 @@ Creating, editing and deleting port groups needs the Rassvet **admin** role.
 | **Workload domain** | the vCenter Server (shown with several) |
 | **ID** | vCenter's ID of the network |
 
+![VM networks page](../images/workloads/09-networks.png)
+
 Only distributed port groups can be changed here. The **⋮** menu of the other rows explains why:
 
 - uplink port groups — *Uplink port groups are changed in the vSphere Client*;
@@ -43,6 +45,8 @@ The **Create port group** button appears when at least one vCenter has a distrib
    **Description**.
 6. Click **Create port group**. The port group appears on every host of the switch.
 
+![Create port group dialog](../images/workloads/09-create-port-group.png)
+
 > The VLAN must also be allowed on the physical switch ports of the hosts' uplinks, or VMs on it won't reach
 > anything.
 
@@ -54,6 +58,8 @@ The **Create port group** button appears when at least one vCenter has a distrib
 If VMs are connected the dialog warns *N VMs are connected: a VLAN change applies to them at once* — a wrong
 VLAN cuts them off immediately. A port group that uses a private VLAN can be edited, but saving replaces the
 private VLAN with the type you choose.
+
+![Edit port group with connected VMs](../images/workloads/09-edit-port-group.png)
 
 ## Delete a port group
 

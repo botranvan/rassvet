@@ -14,6 +14,8 @@ NSX Manager of one workload domain — choose the domain in the selector above t
 **Component**, **Issued by**, **Valid until**, **Expires in** (amber under 30 days) and **Status**.
 **⋮ → View details** shows the subject, alternative names, serial number, thumbprint, key size and the PEM.
 
+![SDDC Manager certificates of a workload domain](../images/admin/09-sddc-certificates.png)
+
 ### 1. Configure the certificate authority
 
 1. Click **Certificate authority**. The dialog lists the configured CA, if any.
@@ -26,12 +28,16 @@ NSX Manager of one workload domain — choose the domain in the selector above t
 Reconfiguring an existing CA changes only the template (Microsoft) or the common name (OpenSSL). **Remove**
 removes a CA; installed certificates stay.
 
+![Certificate authority dialog](../images/admin/09-certificate-authority.png)
+
 ### 2. Generate CSRs
 
 1. Click **Generate CSRs** and tick the components (all are ticked).
 2. Fill in **Country (2 letters)**, **State**, **Locality**, **Organization**, **Organizational unit**,
    optionally **Email (optional)**, and choose the **Key size** (RSA 2048, 3072 or 4096).
 3. Click **Generate** and follow the task under **Operations → Tasks (SDDC Manager)**.
+
+![Generate CSRs dialog](../images/admin/09-generate-csrs.png)
 
 The private keys stay in SDDC Manager. **View CSRs** shows each request with a **Copy** button.
 
@@ -59,6 +65,8 @@ The **Machine SSL certificate** card shows the certificate browsers and API clie
 **Issuer**, **Valid from**, **Expires** (with days left), **Alternative names**, **Signature** and
 **Thumbprint**. Its actions:
 
+![vCenter certificates](../images/admin/09-vcenter-certificates.png)
+
 - **Renew** — VMCA signs a new certificate with the same subject, **Valid for (days)** 1–730. Only
   VMCA-signed certificates can be renewed.
 - **Replace with VMCA certificate** — enter **Organization**, **City**, **State or province**,
@@ -67,6 +75,8 @@ The **Machine SSL certificate** card shows the certificate browsers and API clie
 - **Replace with custom certificate** — paste the **Certificate (PEM)**, its **Private key (PEM)** (sent to
   vCenter only; Rassvet does not keep it) and, if vCenter doesn't trust your CA yet, the
   **Root and intermediate certificates (PEM, optional)**.
+
+![Renew the machine SSL certificate](../images/admin/09-renew-machine-ssl.png)
 
 > Each of the three restarts the vCenter services: vCenter and this page are unavailable for several minutes.
 > Plan it in a maintenance window.
@@ -83,6 +93,8 @@ authority, so connections to servers that use them fail.
 type with the selector in the toolbar. Passwords are never shown in Rassvet: look them up in SDDC Manager when
 you need one.
 
+![Passwords with four accounts selected](../images/admin/09-passwords.png)
+
 ### Rotate passwords now
 
 1. Tick the accounts and choose **Rotate** in the bulk bar.
@@ -95,6 +107,8 @@ you need one.
 Tick the accounts, choose **Auto-rotate…**, keep **Rotate automatically** on and set **Every (days)**
 (1–365), or turn it off. The **Auto-rotate** column shows the policy.
 
+![Auto-rotate dialog](../images/admin/09-auto-rotate.png)
+
 Service accounts are managed by SDDC Manager and are skipped by both actions. Rassvet only offers rotation,
 so no password is ever typed into or sent from the browser.
 
@@ -105,6 +119,8 @@ an unfinished task: accounts already rotated keep their new password, the others
 
 **Management → Backups** configures file-based backups of SDDC Manager to an SFTP server, encrypted with a
 passphrase. vCenter Server and NSX Manager backups are set in those products.
+
+![Backups](../images/admin/09-backups.png)
 
 ### Configure the backup location
 
@@ -127,6 +143,8 @@ Click **Edit schedule**:
 2. **Also back up after every change SDDC Manager makes**.
 3. Retention: **Latest to keep**, **Hourly for (days)** and **Daily for (days)**.
 4. Click **Save**.
+
+![Backup schedule dialog](../images/admin/09-backup-schedule.png)
 
 The **Location** and **Schedule** cards show the current settings. **Back up now** starts a backup at once;
 follow it in **Tasks (SDDC Manager)**.

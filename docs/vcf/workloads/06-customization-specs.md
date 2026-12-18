@@ -24,6 +24,8 @@ Customization runs inside the guest, so the template must have **VMware Tools** 
 | **Description** | free text |
 | **Updated** | last change |
 
+![Customization specs page](../images/workloads/06-specs.png)
+
 ## View a spec
 
 1. Choose **⋮ → View settings**.
@@ -31,6 +33,8 @@ Customization runs inside the guest, so the template must have **VMware Tools** 
    *Asked when applied*), **Domain** and **Time zone** (Linux) or **Join** domain/workgroup (Windows),
    **DNS servers**, **DNS suffixes**, and each **Network adapter** (static address with gateway, or DHCP).
 3. **Show all settings** shows the full spec as JSON. Passwords and product keys are shown as *(hidden)*.
+
+![Settings of a customization spec](../images/workloads/06-spec-details.png)
 
 ## Duplicate, rename or delete
 
@@ -41,6 +45,8 @@ Customization runs inside the guest, so the template must have **VMware Tools** 
 
 Names are 1 to 80 letters, digits, spaces or `-_.()+,@`.
 
+![Duplicate a customization spec](../images/workloads/06-duplicate.png)
+
 ## Import a spec from a file
 
 1. Click **Import spec**.
@@ -48,6 +54,8 @@ Names are 1 to 80 letters, digits, spaces or `-_.()+,@`.
 3. Choose the **File**: a spec exported from vCenter (XML or JSON, at most 256 KB). Rassvet asks vCenter to read
    it (*Reading the file…*) and fills in the **Name**.
 4. Change the **Name** if needed and click **Create spec**.
+
+![Import customization spec dialog](../images/workloads/06-import-spec.png)
 
 > Passwords in an exported spec stay encrypted for the vCenter that exported it. If you import into another
 > vCenter, re-enter them in the vSphere Client.

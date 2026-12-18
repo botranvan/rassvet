@@ -21,6 +21,8 @@ which offers only the kinds your operator configured:
 2. Click the platform. When a platform has more than one cloud, the line under its name shows how many.
 3. To go back, click the platform name above the form (**Change**).
 
+![Choose the cloud platform](../images/workloads/01-platform-picker.png)
+
 When only one platform is configured, Rassvet skips this step.
 
 ## Sign in to a VCF cloud
@@ -28,6 +30,8 @@ When only one platform is configured, Rassvet skips this step.
 1. Choose **VMware Cloud Foundation**.
 2. If there are several VCF clouds, pick one in **Cloud**.
 3. Enter **Username** (e.g. `administrator@vsphere.local`) and **Password**, then click **Sign in**.
+
+![Sign in to a VCF cloud](../images/workloads/01-sign-in.png)
 
 One sign-in is enough for the whole VCF instance. Rassvet signs you in to the SDDC Manager, then, with the
 same account, to the vCenter Server of every workload domain the SDDC Manager lists, and to the NSX Managers
@@ -44,6 +48,8 @@ period of inactivity or when you click **Sign out** in the account menu.
 ## The overview
 
 **Overview** at the top of the left menu is the home page of the cloud. Click **Refresh** to read it again.
+
+![Overview of a VCF cloud: counters, capacity and health](../images/workloads/01-overview.png)
 
 - **Counters** — for VCF: **Workload domains** (management and VI), **Clusters**, **Hosts** (assigned and
   free), **vCenter Servers** and **NSX Managers**. For vCenter: virtual machines, hosts, clusters,
@@ -63,6 +69,8 @@ period of inactivity or when you click **Sign out** in the account menu.
   vCenter, e.g. *3 of 3 signed in*), **vSAN**, **NSX**, **VCF Operations**, **VCF Automation** and enabled
   extensions such as **vSphere Kubernetes Service**. Each shows a state:
 
+![Alarms, topology and recent tasks on the overview](../images/workloads/01-overview-lower.png)
+
   | State | Meaning |
   |-------|---------|
   | **Available** | present and usable with your account |
@@ -73,6 +81,8 @@ period of inactivity or when you click **Sign out** in the account menu.
   | **Connection failed** | it couldn't be reached, or answered with an error |
 
 - **Endpoint** and **Session** — product, version and build, your user and **Signed in until**.
+
+![Components, endpoint and session](../images/workloads/01-overview-components.png)
 
 An ESXi cloud shows only the components, the endpoint and a note: manage the host through its vCenter for
 the full inventory.
@@ -110,6 +120,8 @@ have no projects, regions or command palette.
    leaves that cloud only.
 
 Each browser tab remembers its own cloud, so you can keep a VCF cloud and an OpenStack cloud side by side.
+
+![The cloud menu](../images/workloads/01-cloud-menu.png)
 
 ## Rassvet roles
 

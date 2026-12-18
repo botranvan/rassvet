@@ -24,6 +24,8 @@ Rassvet shows the clusters of all of them on one page: **Inventory → Clusters 
 The row's **⋮** menu has **Edit HA and DRS**, **DRS rules**, **Rename**, **Permissions** (see
 [Roles and permissions](07-roles-and-permissions.md)) and **Delete**.
 
+![Clusters (vCenter)](../images/admin/03-clusters.png)
+
 ## 1. Turn HA and DRS on or off
 
 1. Choose **⋮ → Edit HA and DRS**.
@@ -35,6 +37,8 @@ The row's **⋮** menu has **Edit HA and DRS**, **DRS rules**, **Rename**, **Per
    - **Manual**: placement and migrations are only recommended.
 4. Click **Save**. The dialog waits for the vCenter task (up to 5 minutes; after that it says it is still
    running in vCenter).
+
+![HA and DRS dialog](../images/admin/03-ha-drs.png)
 
 > Turning DRS off deletes the cluster's resource pools and VM-host rules. Turning HA off leaves VMs unprotected.
 > Maintenance mode and image remediation only move VMs by themselves in a fully automated DRS cluster.
@@ -52,6 +56,8 @@ DRS is on.
 3. Pick at least two **Virtual machines** of this cluster. Keep **Enabled** on and click **Add rule**.
 
 A rule that can't be met (more VMs to keep apart than hosts, for example) shows as **Not in compliance**.
+
+![DRS rules of a cluster](../images/admin/03-drs-rules.png)
 
 ### VMs on hosts (VM-host rules)
 
@@ -86,6 +92,8 @@ Shown when vSAN is on for the cluster.
 - **Health**: the overall state and each health test with its group and result (*Healthy*, *Warning*,
   *Error*). **Run tests again** runs a fresh health check instead of the cached one.
 
+![The vSAN tab of a cluster](../images/admin/03-cluster-vsan.png)
+
 To change the services, click **Edit** on the Services card, switch **Deduplication and compression**,
 **Compression**, **Performance service** or **Guest TRIM/UNMAP**, and click **Save**.
 
@@ -106,6 +114,8 @@ For an image-managed cluster:
 - **Compliance** shows the status (*Compliant*, *Not compliant*, *Incompatible*, *Not checked yet*), when it
   was **Last checked**, the **Impact** (hosts restart, or enter maintenance mode) and which hosts are not
   compliant, incompatible or not checked, with vCenter's warnings and errors.
+
+![The Image and updates tab of a cluster](../images/admin/03-cluster-image.png)
 
 To update the hosts:
 

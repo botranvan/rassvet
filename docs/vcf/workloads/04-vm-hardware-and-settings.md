@@ -19,6 +19,10 @@ On the **Disks** tab each disk shows its type, size and VMDK file.
   Afterwards extend the partition and file system inside the guest.
 - **⋮ → Remove disk** — detaches the disk from the VM. Its VMDK file stays on the datastore.
 
+![Disks tab](../images/workloads/04-disks.png)
+
+![Extend a disk](../images/workloads/04-extend-disk.png)
+
 ## Network adapters
 
 The **Network adapters** tab shows each adapter with its MAC address and **Connected** / **Disconnected**.
@@ -27,6 +31,10 @@ The **Network adapters** tab shows each adapter with its MAC address and **Conne
 - **⋮ → Change network** — moves the adapter to another port group or NSX segment.
 - **⋮ → Connect** / **Disconnect** (VM running) — plugs or unplugs the virtual cable.
 - **⋮ → Remove network adapter**.
+
+![Network adapters and the menu of an adapter](../images/workloads/04-network-adapters.png)
+
+![Add a network adapter](../images/workloads/04-add-network-adapter-dialog.png)
 
 ## CD/DVD drives
 
@@ -38,6 +46,8 @@ On the **CD/DVD drives** tab:
 - **⋮ → Eject ISO** — the drive goes back to an empty client device.
 - **⋮ → Connect** / **Disconnect** (VM running) — allowed to operators too.
 - **⋮ → Remove CD/DVD drive**.
+
+![Insert an ISO image from a datastore](../images/workloads/04-insert-iso.png)
 
 ## CPU and memory
 
@@ -51,6 +61,8 @@ On the **CD/DVD drives** tab:
 
 The **Hardware** card on the Overview shows the current vCPUs, cores per socket, memory and hot add.
 
+![Change CPU and memory of a running VM](../images/workloads/04-cpu-memory.png)
+
 ## Reservations, limits and shares
 
 1. On the Overview, click **Edit** on the **Resource allocation** card.
@@ -61,6 +73,10 @@ The **Hardware** card on the Overview shows the current vCPUs, cores per socket,
    - **Shares** — **Low**, **Normal**, **High** or **Custom** (then enter **Custom shares**): who gets more when
      VMs compete.
 3. Click **Save**.
+
+![Storage policy, resource allocation and boot options cards](../images/workloads/04-overview-settings.png)
+
+![Edit the resource allocation](../images/workloads/04-resource-allocation.png)
 
 ## Notes, tags and custom attributes
 
@@ -80,6 +96,8 @@ Click **Edit** to change:
 - **Boot order** — tick the devices to try (**Hard disks**, **CD/DVD drive**, each adapter for network boot)
   and order them with the arrows. Tick none to use the firmware's default order.
 
+![Boot options](../images/workloads/04-boot-options.png)
+
 ## Storage policy
 
 The **Storage policy** card shows the policy of the VM home and of each disk (**Datastore default** when none).
@@ -91,6 +109,8 @@ described in [Datastores and storage policies](08-datastores-and-storage-policie
 
 The **Security and devices** tab groups the rest.
 
+![Security and devices tab of a running VM](../images/workloads/04-security-devices.png)
+
 ### Encryption and vTPM
 
 - **Encryption** → **Encrypt** (VM powered off, no snapshots): choose the **Key provider** (or the default),
@@ -101,6 +121,8 @@ The **Security and devices** tab groups the rest.
 - **Virtual TPM** → **Add vTPM** (VM powered off, EFI firmware) — needed for BitLocker, Secure Boot measurements
   and Windows 11. An unencrypted VM gets its files encrypted at the same time, with the default key provider.
 - **Remove** the vTPM loses its secrets: the guest may ask for its recovery key. The VM stays encrypted.
+
+![Encrypt a powered-off VM](../images/workloads/04-encrypt.png)
 
 Key providers are set up in [Key providers and encryption](../admin/08-key-providers-and-encryption.md).
 
@@ -117,6 +139,8 @@ secondary VM.
 `telnet://:2001`, or connects out, with an optional virtual serial port concentrator), a **File** on a
 datastore, a named pipe or a host serial device. Set **Connect at power on** and **Yield CPU on poll**.
 **⋮ → Edit** and **Remove** need the VM powered off; **Connect** / **Disconnect** work while it runs.
+
+![Add a serial port](../images/workloads/04-add-serial-port.png)
 
 ### USB controllers and vGPUs
 
@@ -137,3 +161,5 @@ With either, the VM's memory becomes fully reserved and the VM can't be suspende
 host offers nothing, turn passthrough or SR-IOV on for the device on the host first and reboot it
 ([ESXi hosts](../admin/04-esxi-hosts.md)). Removing the device keeps the memory reservation; change it under
 resource allocation.
+
+![vGPU, Dynamic DirectPath device and SR-IOV adapter of a GPU VM](../images/workloads/04-passthrough.png)

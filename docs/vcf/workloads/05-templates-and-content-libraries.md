@@ -19,6 +19,8 @@ The page has two tabs:
 | **Content libraries** | every library item: **Name**, **Type** (*VM template*, *OVF template* or *ISO image*), **Workload domain** (with several vCenters), **Size**, **Description**, **Updated** |
 | **vCenter templates** | inventory templates: **Name**, **Guest OS**, **vCPUs / memory**, **Workload domain**, **Notes** |
 
+![Templates page, Content libraries tab](../images/workloads/05-templates.png)
+
 ## Create a content library
 
 1. Click **Create content library**.
@@ -27,10 +29,14 @@ The page has two tabs:
    space and type), and optionally a **Description**.
 4. Click **Create content library**. Rassvet always creates a *local* library.
 
+![Create content library dialog](../images/workloads/05-create-library.png)
+
 ## Manage libraries
 
 Click **Content libraries** (header button) to see every library with its type (**Local** or **Subscribed**),
 the number of items and, for subscribed ones, the subscription URL and **Last synced** time.
+
+![Content libraries dialog](../images/workloads/05-libraries.png)
 
 - Local library: **⋮ → Edit** changes the name and description; **⋮ → Delete library** deletes it together
   with all its items and their files on the datastore. Virtual machines already created from them are not
@@ -50,9 +56,13 @@ vCenter downloads the file itself, so the URL must be reachable from the vCenter
 4. Check the **Name** (filled in from the file name) and add a **Description** if you like.
 5. Click **Start import**. An `.ova` becomes an *OVF template*, an `.iso` an *ISO image*.
 
+![Import from URL dialog](../images/workloads/05-import-url.png)
+
 An **Imports** card appears above the table: each import shows *Downloading* with a percentage, then
 *Imported* or *Failed* with the reason. **Cancel** stops a running download (the empty item stays — delete it
 from the list); the **×** dismisses a finished row.
+
+![Imports card with a download in progress](../images/workloads/05-imports.png)
 
 > The Imports card is kept for the current browser tab only. Closing the tab doesn't stop vCenter; the item
 > appears in the table when vCenter is done.
@@ -83,6 +93,8 @@ To put an existing VM into a library, open it and use **Save as template** (a VM
 
 ## vCenter VM templates
 
+![vCenter templates tab](../images/workloads/05-vcenter-templates.png)
+
 On the **vCenter templates** tab, each row's **⋮** menu has:
 
 | Action | What it does |
@@ -93,6 +105,8 @@ On the **vCenter templates** tab, each row's **⋮** menu has:
 
 Large templates take a few minutes to deploy; if Rassvet stops waiting, the dialog says *Still running in
 vCenter* and the task carries on (follow it in [vCenter tasks](11-alarms-and-tasks.md)).
+
+![Deploy a virtual machine from a vCenter template](../images/workloads/05-deploy-template.png)
 
 To make a new vCenter template, power a VM off and choose **Convert to template** in its menu. A deployed VM
 gets no guest customization at deploy time: apply a spec from its menu before the first power-on (see

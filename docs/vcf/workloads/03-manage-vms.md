@@ -18,6 +18,8 @@ every 20 seconds.
 - Type in the filter box, sort by a column, choose columns and export to CSV, as in every list.
 - The **⋮** menu at the end of a row holds every action below; click a name to open the VM's page.
 
+![Virtual machines of every workload domain](../images/workloads/03-vm-list.png)
+
 ## The VM page
 
 The header shows power state, guest OS, vCPUs, memory and (on VCF) the workload domain, with a
@@ -32,6 +34,10 @@ The header shows power state, guest OS, vCPUs, memory and (on VCF) the workload 
 | **Snapshots** | the snapshot tree |
 | **Scheduled tasks** | vCenter scheduled tasks of this VM ([Snapshots and scheduled tasks](10-snapshots-and-scheduled-tasks.md)) |
 | **Events** | the newest 200 vCenter events of the VM, with the user; errors in red |
+
+![The Overview tab of a VM](../images/workloads/03-vm-overview.png)
+
+![The Actions menu of a running VM](../images/workloads/03-vm-actions-menu.png)
 
 ## Power
 
@@ -59,6 +65,8 @@ and confirm. Operators can answer.
 - **Actions → Console screenshot** shows the current screen in the page, without VMRC. Click **Take again**
   to refresh it or **Download PNG** to save it. The VM must be powered on.
 
+![Console screenshot](../images/workloads/03-console-screenshot.png)
+
 ## Snapshots
 
 On the **Snapshots** tab:
@@ -70,9 +78,13 @@ On the **Snapshots** tab:
 3. **⋮ → Delete snapshot** merges it into the next one; **Delete all** removes every snapshot and keeps the VM
    as it is now.
 
+![Snapshot tree](../images/workloads/03-snapshots.png)
+
 Snapshots are short-term restore points, not backups: delete them when done. If snapshot files were left behind,
 the page shows a notice with **Consolidate disks**. Operators can take, revert and delete snapshots. See also
 the **Snapshot report** in [Snapshots and scheduled tasks](10-snapshots-and-scheduled-tasks.md).
+
+![Take a snapshot](../images/workloads/03-take-snapshot.png)
 
 ## Clone, migrate and templates
 
@@ -88,6 +100,10 @@ the **Snapshot report** in [Snapshots and scheduled tasks](10-snapshots-and-sche
   consistent copy).
 - **Customize guest OS** — applies a customization spec to a powered-off VM
   ([Customization specs](06-customization-specs.md)).
+
+![Clone a VM](../images/workloads/03-clone.png)
+
+![Migrate a VM to another host](../images/workloads/03-migrate.png)
 
 Templates and libraries are described in [Templates and content libraries](05-templates-and-content-libraries.md).
 
@@ -134,6 +150,8 @@ switches are in the same dialog; see [VM hardware and settings](04-vm-hardware-a
 **⋮ → Delete virtual machine**, type the VM's name and confirm. A running VM is powered off first; its disks
 are deleted with it.
 
+![Delete a VM](../images/workloads/03-delete.png)
+
 ## Bulk actions
 
 Tick several VMs (shift-click selects a range) and use the bar that appears: **Power on**, **Shut down**,
@@ -142,9 +160,18 @@ Tick several VMs (shift-click selects a range) and use the bar that appears: **P
 shutdown). Rows the action doesn't apply to are skipped with the reason, and each row reports its result. A
 bulk delete asks you to type `delete`.
 
+![Bulk actions on three selected VMs](../images/workloads/03-bulk-actions.png)
+
 ## Performance and guest details
 
 - **Performance** shows real-time statistics: the last hour, one sample every 20 seconds, with average and peak.
   **Show as table** lists the values. A powered-off VM has none.
 - **Guest networking and storage** (Overview, VM running) lists each adapter's IP addresses and each guest file
   system with its used space, as VMware Tools report them.
+
+![Performance tab](../images/workloads/03-performance.png)
+
+The **Events** tab lists what happened to the VM in vCenter (power changes, snapshots, migrations by DRS,
+reconfigurations), newest first; failures are shown in red.
+
+![Events tab](../images/workloads/03-events.png)

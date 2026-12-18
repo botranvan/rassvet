@@ -26,6 +26,8 @@ see [Workload domains, clusters and hosts](02-workload-domains.md). Hosts never 
 The list refreshes every 30 seconds. The row's **⋮** menu holds the actions below; which ones appear depends on
 the host's state.
 
+![Hosts (vCenter)](../images/admin/04-hosts.png)
+
 ## Planned maintenance
 
 1. Find the host and choose **⋮ → Enter maintenance mode**.
@@ -42,11 +44,13 @@ the host's state.
 
    This is an estimate: HA admission control may reserve part of the free room, and hosts that couldn't be
    read aren't counted.
+
+   ![Enter maintenance mode with the impact preview](../images/admin/04-enter-maintenance.png)
 3. Click **Enter maintenance mode**. The dialog waits up to 5 minutes for the task; if the host isn't empty by
    then, it says the task is still running in vCenter. Running VMs must leave the host before it enters
    maintenance mode.
-4. Do the work. Use **⋮ → Reboot host** or **⋮ → Shut down host** if needed: both are only offered for a
-   host in maintenance mode. After a reboot the host stays in maintenance mode and shows as not responding
+4. Do the work. Use **⋮ → Reboot host** or **⋮ → Shut down host** if needed: both only work for a host in
+   maintenance mode (otherwise they are greyed out with *Put the host in maintenance mode first*). After a reboot the host stays in maintenance mode and shows as not responding
    until it is back. A host that was shut down needs its out-of-band console (iLO, iDRAC…) or someone at the
    server to start again.
 5. Choose **⋮ → Exit maintenance mode**. The host runs VMs again, and DRS may move some back to it.
@@ -77,12 +81,18 @@ domain. **Permissions** sets vCenter permissions on the host ([Roles and permiss
 | **Performance** | real-time CPU, memory, network and disk: the last hour, one sample every 20 seconds; **Show as table** switches to numbers |
 | **Events** | the newest 200 events vCenter keeps for the host |
 
+![The Overview tab of a host](../images/admin/04-host-overview.png)
+
+![The Performance tab of a host](../images/admin/04-host-performance.png)
+
 ### Services
 
 1. Open the **Services** tab and use a service's **⋮**: **Start**, **Restart** or **Stop**. Services ESXi
    needs can't be stopped (*Required by ESXi*).
 2. **Startup policy…** sets *Start and stop with host*, *Start and stop with firewall ports* or *Start and stop
    manually*.
+
+![The Services tab of a host](../images/admin/04-host-services.png)
 
 > Starting SSH (`TSM-SSH`) or the ESXi Shell (`TSM`) opens shell access to the host. Stop it again when you are
 > done; ESXi shows a warning while it runs.
@@ -104,6 +114,11 @@ On the **Networking** tab:
 
 > Changing the management adapter's address, or taking management off the only adapter that has it, drops the
 > host out of vCenter. Rassvet warns, and refuses the second.
+
+On VMware Cloud Foundation hosts, management, vMotion and vSAN adapters sit on the cluster's distributed switch
+(shown as *Distributed switch*); the standard switches only hold what was added by hand.
+
+![Port groups and VMkernel adapters of a host](../images/admin/04-host-networking.png)
 
 Distributed switches and NSX segments are managed elsewhere: see [VM networks](../workloads/09-vm-networks.md)
 and [Networking and NSX](06-networking-nsx.md).
@@ -136,6 +151,8 @@ its **SR-IOV** virtual functions. **Only devices that can be passed through** na
    SR-IOV off).
 3. Both changes show *On after reboot* / *N after reboot* until the host restarts: put it in maintenance mode
    and reboot it as above.
+
+![PCI devices of a host](../images/admin/04-host-pci-devices.png)
 
 Then give a VM the device or a virtual function: see
 [VM hardware and settings](../workloads/04-vm-hardware-and-settings.md).

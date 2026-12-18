@@ -13,7 +13,10 @@ tasks that sometimes fail and must be retried. These pages are **Management → 
 
 **Management → License keys** lists the keys SDDC Manager assigns to vCenter Server, ESXi, vSAN and NSX when
 it builds domains and clusters: **License key**, **Product**, **Description**, **Usage** (used / total, or
-*Unlimited*), **Expires** (*Never* for perpetual keys) and **Status**.
+*Unlimited*), **Expires** (*Never* for perpetual keys) and **Status** (e.g. *Active*, *Never expires*,
+*Expired*).
+
+![License keys page](../images/admin/12-license-keys.png)
 
 To add a key:
 
@@ -24,6 +27,8 @@ To add a key:
    **Description** of up to 256 characters.
 4. Click **Add**.
 
+![Add license key dialog](../images/admin/12-add-license-key.png)
+
 **⋮ → Remove** deletes a key from SDDC Manager. Only unused keys can be removed; products already licensed
 with it keep their license.
 
@@ -31,13 +36,17 @@ with it keep their license.
 
 **Management → SDDC Manager users** lists the vCenter Single Sign-On users and groups, and the service
 accounts, that can use SDDC Manager, with their **Domain**, **Type**, **Role** (*Admin*, *Operator* or
-*Viewer*) and the date they were **Added**.
+*Viewer*) and the date they were **Added**. Service accounts show *Service* as their type and have no domain.
+
+![SDDC Manager users page](../images/admin/12-users.png)
 
 1. Click **Add user or group**.
 2. Pick the **Type**: *User*, *Group* or *Service account* (for automation with an API key).
 3. Enter the **User name** or **Group name** (letters, digits, `.`, `_`, `@`, `-`).
 4. For users and groups, pick the **SSO domain** (e.g. `vsphere.local`). Service accounts have none.
 5. Pick the **Role** (*Viewer* is preselected) and click **Add**.
+
+![Add user or group dialog](../images/admin/12-add-user.png)
 
 For a service account SDDC Manager creates an API key. Rassvet never shows API keys: copy it from SDDC
 Manager (**Administration → Users**).
@@ -52,6 +61,8 @@ Manager (**Administration → Users**).
 
 **Management → Settings** has three cards.
 
+![Settings page with the DNS servers, NTP servers and Depot cards](../images/admin/12-settings.png)
+
 ### DNS and NTP servers
 
 These are the servers SDDC Manager configures on itself and on every vCenter Server, NSX Manager and ESXi
@@ -64,6 +75,9 @@ host. Wrong servers break name resolution or time sync of the whole platform.
 3. Click **Validate and apply**. SDDC Manager checks the servers first (*Validating…*); only if the
    validation passes are they applied (*Applying…*). A failed validation lists the checks that failed and
    changes nothing.
+
+   ![DNS servers dialog](../images/admin/12-dns-servers.png)
+
 4. Follow the change in **Operations → Tasks (SDDC Manager)**.
 
 > From SDDC Manager 9.1 the page warns that these settings are deprecated: they still work, but may be removed
@@ -79,6 +93,8 @@ configured, and the **Connection** status.
 2. Enter the Broadcom support **User** and **Password** and click **Save**. The password is sent once to SDDC
    Manager, which keeps it.
 
+   ![Online depot account dialog](../images/admin/12-depot-account.png)
+
 **Remove** deletes the account: SDDC Manager stops downloading bundles until an account is set again. See
 [Lifecycle](11-lifecycle-upgrades.md) for bundles.
 
@@ -88,12 +104,17 @@ configured, and the **Connection** status.
 The list shows **Started**, **Description**, **Status**, **Finished** and a **Report** link and refreshes every
 10 seconds.
 
+![Health checks page](../images/admin/12-health-checks.png)
+
 1. Click **Run health check**.
 2. Under **Checks**, keep or untick: Services, General, Certificates, Passwords, Connectivity, Compute,
    Storage, DNS, NTP, Hardware compatibility, Versions.
 3. Keep **All workload domains** on, or switch it off and tick the domains to check.
 4. Switch on **Include free hosts** to check commissioned hosts that are in no domain yet.
 5. Click **Run**.
+
+   ![Run a health check dialog](../images/admin/12-run-health-check.png)
+
 6. When the check is done, download the report with the **tar.gz** link in the **Report** column.
 
 A health check only reads, so every Rassvet role may run it.
@@ -104,9 +125,17 @@ A health check only reads, so every Rassvet role may run it.
 changes, upgrades — newest first: **Task**, **Status**, **Type**, **Started** and **Finished**. It refreshes
 every 15 seconds; the list at the top filters *All tasks*, *In progress*, *Failed* or *Successful*.
 
+![SDDC Manager tasks page](../images/admin/12-sddc-tasks.png)
+
 - Click a task (or **⋮ → View details**) to see its resources, errors and each subtask with its status.
+
+  ![Details of a failed task](../images/admin/12-task-details.png)
+
 - **⋮ → Retry task** (failed or retryable tasks) starts the task again from the step that failed. Fix the
   cause first — the error in the details usually names it.
+
+  ![Retry task confirmation](../images/admin/12-retry-task.png)
+
 - **⋮ → Cancel task** is offered only when SDDC Manager says the task can be cancelled.
 
 vCenter's own tasks are on **Inventory → vCenter tasks**, see

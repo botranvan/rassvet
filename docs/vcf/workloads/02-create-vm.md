@@ -28,6 +28,8 @@ The page header shows the vCenter Server the VM is created on (*On vCenter Serve
 Changing the workload domain resets the template, ISO image and customization spec you picked, since those
 belong to one vCenter.
 
+![Details step](../images/workloads/02-details.png)
+
 ## Source
 
 Pick one of the two tabs:
@@ -41,6 +43,8 @@ For a **VM template** you can also choose a **Guest customization** spec: it set
 domain in the guest on first boot (VMware Tools must be installed in the template). See
 [Customization specs](06-customization-specs.md).
 
+![A content library template with a customization spec](../images/workloads/02-source.png)
+
 > vSphere templates (VMs converted to templates in the inventory) are deployed from
 > **Compute → Templates** instead; see [Templates and content libraries](05-templates-and-content-libraries.md).
 
@@ -52,11 +56,17 @@ domain in the guest on first boot (VMware Tools must be installed in the templat
 
 For a template, the size you choose replaces the template's own CPU and memory.
 
+![Size step](../images/workloads/02-size.png)
+
 ## Placement
 
 1. **Cluster** — DRS picks the host in the cluster. Each cluster shows whether it has DRS and HA.
 2. **Folder** — the VM folder of the inventory (Rassvet proposes the root `vm` folder).
 3. **Datastore** — each shows free space, capacity and type. Rassvet proposes the one with the most free space.
+   The proposal looks at every datastore of the vCenter, so check that the hosts of the chosen cluster can
+   reach it (for example `w01-cl01-ds-vsan01` for cluster `w01-cl01`).
+
+![Placement step](../images/workloads/02-placement.png)
 
 ## Disks & media
 
@@ -65,6 +75,8 @@ For a template, the size you choose replaces the template's own CPU and memory.
 - **CD/DVD drive** (new VM) — pick an **ISO image** from the vCenter's content libraries. It is mounted at first
   boot so you can install the operating system.
 
+![Disks and an ISO image for a new VM](../images/workloads/02-disks-media.png)
+
 ## Networks
 
 1. Choose a network for **Adapter 1**: standard or distributed port groups, and NSX segments.
@@ -72,11 +84,15 @@ For a template, the size you choose replaces the template's own CPU and memory.
 
 With a template, the template's first adapter is connected to the network you choose.
 
+![Networks step](../images/workloads/02-networks.png)
+
 ## Review and create
 
 1. Check each line; **Change** jumps back to its step.
 2. Leave **Power on after creation** on to start the VM right away.
 3. Click **Create virtual machine**. When it is done, Rassvet opens the new VM's page.
+
+![Review step](../images/workloads/02-review.png)
 
 For an empty VM with an ISO, open the remote console to install the guest OS
 ([Manage virtual machines](03-manage-vms.md#remote-console-and-screenshot)), then install VMware Tools.

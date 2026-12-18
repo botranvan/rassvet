@@ -7,6 +7,9 @@ then gives **step-by-step** instructions. The OpenStack guide is in [`../opensta
 - **Workload guides** — for everyone who creates and runs virtual machines: [`workloads/`](workloads/)
 - **Admin guides** — for administrators who run vCenter, the SDDC Manager and NSX: [`admin/`](admin/)
 
+Screenshots were taken against a mock VCF lab ([`ui/mock/vcf`](../../ui/mock/vcf/README.md): SDDC Manager 9.0,
+a management domain `m01` and a VI domain `w01`); names, sizes and addresses on your cloud will differ.
+
 Most pages work the same on a `vcenter` cloud and a `vcf` cloud. Pages that come from the SDDC Manager or NSX
 (workload domains, network pools, edge clusters, segments, certificates, passwords, backups, bundles, upgrades…)
 only exist on a `vcf` cloud. An `esxi` cloud only shows its overview: a host that belongs to a vCenter is managed

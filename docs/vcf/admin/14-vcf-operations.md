@@ -61,10 +61,12 @@ If the page says *No VCF Operations found for this cloud*, the SDDC Manager list
 ## Alerts
 
 **Operations → VCF Operations → Alerts** lists alerts with **Criticality**, **Alert**, **Resource**,
-**Impact**, **Status**, **State** (e.g. *Suspended until …*), **Owner** and **Started**.
+**Impact**, **Status**, **State** (*Open*, *Assigned* or *Suspended until …*), **Owner** and **Started**.
 
-- Use the first filter for *Active alerts* (default) or *All alerts*, the second for one criticality:
-  *Critical*, *Immediate*, *Warning* or *Information*.
+![Alerts tab of the VCF Operations page](../images/admin/14-alerts.png)
+
+- Use the first filter for *Active alerts* (default) or *All alerts*, the second (*Any criticality* by
+  default) for one criticality: *Critical*, *Immediate*, *Warning* or *Information*.
 - Up to 1000 alerts are read; a note below the table says when there are more.
 
 Each row's **⋮** menu:
@@ -80,12 +82,18 @@ Each row's **⋮** menu:
 
 Ownership, suspend and cancel are not offered on alerts that are already canceled.
 
+![Alert details with symptoms and recommendations](../images/admin/14-alert-details.png)
+
+![Notes of an alert](../images/admin/14-alert-notes.png)
+
 A typical shift:
 
 1. Filter *Active alerts* and *Critical*.
 2. Open **Details** of the top alert and read the recommendations.
 3. **Take ownership** and add a note with what you are doing.
 4. Fix the cause, or **Suspend** the alert during planned maintenance so it doesn't distract others.
+
+   ![Suspend an alert for 240 minutes](../images/admin/14-suspend-alert.png)
 
 ## Resource health
 
@@ -95,6 +103,8 @@ The **Resource health** tab lists the objects VCF Operations watches: **Health**
 
 The filter defaults to *Needs attention* (critical, immediate and warning); choose one health colour or
 *All resources* instead. Up to 1000 resources are read. The tab is read-only.
+
+![Resource health tab](../images/admin/14-resource-health.png)
 
 ## Who can do what
 

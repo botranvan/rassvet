@@ -21,6 +21,8 @@ workload domains, pick the vCenter in the selector at the top right.
 | **Hosts** | *All*, or *With a TPM only* |
 | **KMIP servers** | standard providers: their servers |
 
+![Key providers of a vCenter](../images/admin/08-key-providers.png)
+
 ## Add a native key provider
 
 vCenter keeps the keys itself and hands them to the hosts: no external key server is needed.
@@ -36,6 +38,8 @@ vCenter keeps the keys itself and hands them to the hosts: no external key serve
 2. Enter a **Password** (at least 8 characters) and **Repeat the password**.
 3. Click **Download backup**. The browser saves a password-protected `.p12` file and the **Backup** column
    changes to *Backed up*.
+
+![Back up a native key provider](../images/admin/08-back-up-native-provider.png)
 
 > Keep the file and the password safe and apart: anyone with both can decrypt this vCenter's VMs, and without
 > them a lost vCenter's VMs can't be restored.
@@ -58,8 +62,10 @@ Keys come from external KMIP key servers. Both sides must trust each other befor
    optionally a **Proxy (optional)** with **Proxy port**, and the **User name (optional)** and
    **Password (optional)** if the key server needs them.
 3. Click **Add**.
-4. Choose **⋮ → Servers and trust…** on the new provider. The dialog lists each server with its **Status**,
-   **vCenter trusts it**, **It trusts vCenter** and **Certificate expires**.
+4. Choose **⋮ → Servers and trust…** on the new provider. The dialog lists each server with its **Address**,
+   **Status**, **vCenter trusts it**, **It trusts vCenter** and **Certificate expires**.
+
+![Servers and trust of a standard key provider](../images/admin/08-kmip-servers-and-trust.png)
 
 ### Make vCenter trust the key servers
 
@@ -70,6 +76,8 @@ Either per server or for a whole CA:
   then click **Trust this certificate**.
 - **Trust a CA certificate…**: paste the CA **Certificate (PEM)**; vCenter then trusts every KMIP server of the
   provider whose certificate this CA signed.
+
+![Trust a KMIP server's certificate](../images/admin/08-trust-kmip-certificate.png)
 
 ### Make the key servers trust vCenter
 

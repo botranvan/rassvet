@@ -33,11 +33,15 @@ The list is refreshed every minute and sorted worst first, then newest.
 
 Use the toolbar picker to show **Not acknowledged** (default), **All alarms**, **Critical** or **Warning**.
 
+![Alarms page](../images/workloads/11-alarms.png)
+
 ### Acknowledge an alarm
 
 1. Choose **⋮ → Acknowledge** on the alarm's row.
 2. Confirm with **Acknowledge**. The alarm is marked as seen under your name and leaves the
    *Not acknowledged* view.
+
+![Acknowledge an alarm](../images/workloads/11-acknowledge.png)
 
 Acknowledging doesn't fix anything: the alarm stays listed until its condition clears in vCenter. Rassvet has no
 "reset to green"; fix the cause, or use the vSphere Client for that. Acknowledging works with the Rassvet
@@ -49,6 +53,8 @@ The definitions are vCenter-wide. The list shows **Name** (built-in ones marked 
 **vCenter Server**, what it **Watches** (virtual machines, hosts, datastores…), the **Trigger** kind (*Usage*,
 *State*, *Event*, *Mixed*), **Email** recipients, **State** (*On* / *Off*) and when it was **Changed**. Changing
 definitions needs the **admin** role.
+
+![Alarm definitions of the w01 vCenter Server](../images/workloads/11-alarm-definitions.png)
 
 Each row's **⋮** menu has:
 
@@ -68,6 +74,8 @@ Each row's **⋮** menu has:
 5. Optionally fill **Email when it turns red** (addresses separated by commas; vCenter needs a mail server set).
 6. Click **Create**.
 
+![New usage alarm dialog](../images/workloads/11-new-usage-alarm.png)
+
 ## vCenter tasks
 
 The tasks the vCenter Servers ran recently, from every user and tool — running ones and those that ended in the
@@ -84,11 +92,15 @@ last minutes. The list is refreshed every 10 seconds.
 Pick **All tasks**, **Running** or **Failed** in the toolbar. When a Rassvet dialog says *Still running in
 vCenter*, this is where you follow the task.
 
+![vCenter tasks page](../images/workloads/11-vcenter-tasks.png)
+
 ## SDDC Manager tasks (VCF)
 
 Long VCF operations — commissioning hosts, domain and cluster changes, upgrades — run as SDDC Manager tasks.
 Open **Operations → Tasks (SDDC Manager)**; the list refreshes every 15 seconds and can be filtered by
 **All tasks**, **In progress**, **Failed** or **Successful**.
+
+![SDDC Manager tasks](../images/workloads/11-sddc-tasks.png)
 
 - **⋮ → View details** shows the status, type, start and finish time, affected **Resources**, error messages and
   each subtask with its status — the failing step is usually obvious there.

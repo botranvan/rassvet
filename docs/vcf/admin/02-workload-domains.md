@@ -14,12 +14,12 @@ progress, retry or cancel on **Operations → Tasks (SDDC Manager)** (see
 
 ## How changes are checked first
 
-Creating a domain, a cluster or an edge cluster, and adding, removing or renaming hosts of a cluster, all run
-an SDDC Manager **validation** first. The dialog shows *Validating the spec in SDDC Manager…* (or *Validating
-the change…*) with the validation's state, and only starts the operation when the validation **succeeded**. A
-result *with warnings* counts as failed. On failure the dialog lists every failed check with its message and
-remediation hint; fix the input and submit again. If the validation still runs after 10 minutes (15 for a
-domain), Rassvet stops waiting: look at it again later.
+Creating a domain, a cluster or an edge cluster, adding or removing hosts of a cluster, and renaming a cluster
+all run an SDDC Manager **validation** first. The dialog shows *Validating the spec in SDDC Manager…* (or
+*Validating the change in SDDC Manager…*) with the validation's state, and only starts the operation when the
+validation **succeeded**. A result *with warnings* counts as failed. On failure the dialog shows *The validation
+failed:* followed by every failed check with its message and remediation hint; fix the input and submit again.
+If the validation still runs after 10 minutes (15 for a domain), Rassvet stops waiting: look at it again later.
 
 ## 1. Commission hosts
 
@@ -35,6 +35,8 @@ Hosts must be in the SDDC Manager's free pool before they can join a cluster.
 5. Click **Commission host** (or **Commission N hosts**). The SDDC Manager checks each host (reachable, ESXi
    version, network pool, storage) and adds it to the free pool.
 
+![Commission hosts dialog](../images/admin/02-commission-hosts.png)
+
 ## 2. Read the hosts list
 
 | Column | Meaning |
@@ -45,6 +47,10 @@ Hosts must be in the SDDC Manager's free pool before they can join a cluster.
 | **IP address**, **ESXi** | management IP and ESXi version |
 | **CPU / Memory / Storage** | usage bars; amber above 75%, red above 90% |
 | **Network pool** | the pool it was commissioned into |
+
+**Storage** and **Network pool** are only shown on wide screens.
+
+![Hosts (SDDC Manager)](../images/admin/02-hosts.png)
 
 Filter by status with the picker in the toolbar (**All hosts**, **Assigned**, **Free (commissioned)**,
 **Unusable**). To decommission a host that is not assigned, use **⋮ → Decommission host**: it leaves the SDDC
@@ -69,6 +75,8 @@ few hours.
 6. Fill in the **First cluster** (see the cluster fields below).
 7. Click **Validate and create**.
 
+![Create workload domain dialog](../images/admin/02-create-workload-domain.png)
+
 **Generated appliance passwords.** You never type the vCenter Server root password or the NSX Manager admin and
 audit passwords. Rassvet generates them on the server (random, 16 characters, meeting the VCF password rules)
 and sends them only to the SDDC Manager; they never reach the browser. Look them up or rotate them on
@@ -77,6 +85,8 @@ and sends them only to the SDDC Manager; they never reach the browser. Look them
 The list shows each domain's **Type** (*Management* or *VI*), **Status**, number of **Clusters**, **vCenter
 Server**, **NSX Manager** and **SSO domain**. Click a name (or **⋮ → View details**) to see its clusters with
 host count and datastore type.
+
+![Workload domains](../images/admin/02-workload-domains.png)
 
 ## 4. Cluster fields
 
@@ -98,9 +108,14 @@ The same fields appear when you create a domain or a cluster:
 On **Inventory → Clusters (SDDC Manager)** each cluster shows its **Workload domain**, **Status**, **Hosts**,
 **Primary datastore** and whether it is **Stretched**.
 
+![Clusters (SDDC Manager)](../images/admin/02-clusters.png)
+
 - **Create cluster**: pick the **Workload domain**, fill in the cluster fields, click **Validate and create**.
 - **⋮ → Add hosts** (expand): tick free hosts, check the **Distributed switch of the cluster** (default
-  `<cluster>-vds01`) and the **Physical NICs of each host**, click **Validate and add**.
+  `<cluster>-vds01`) and the **Physical NICs of each host**, click **Validate and add**. Below, the SDDC
+  Manager refused the change because a NIC of one host has no link:
+
+  ![Add hosts: a failed validation](../images/admin/02-add-hosts-validation.png)
 - **⋮ → Remove hosts** (shrink): tick the hosts. Their VMs (and vSAN data) move to the other hosts first; the
   removed hosts go back to the free pool. A cluster keeps at least one host. **Force: remove hosts that don't
   respond** is for dead hosts. Click **Validate and remove**.

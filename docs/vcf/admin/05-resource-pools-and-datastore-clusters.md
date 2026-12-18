@@ -17,6 +17,8 @@ can create pools under it. The list shows each pool's **Name**, **Workload domai
 and **ID**. Resource pools need vSphere DRS on in the cluster: turning DRS off deletes them (see
 [vCenter clusters](03-vcenter-clusters.md)).
 
+![Resource pools](../images/admin/05-resource-pools.png)
+
 ### 1. Create a pool
 
 1. Click **Create resource pool**, or **⋮ → Create child pool** on an existing pool to nest one under it.
@@ -38,6 +40,8 @@ The new pool starts with vCenter's defaults. Set its allocation next.
    from its parent when its own reservation is used up.
 4. Click **Save** (enabled once something changed and the values are valid: the limit can't be below the
    reservation).
+
+![Resource allocation of a pool](../images/admin/05-resource-allocation.png)
 
 If the dialog says *This vCenter doesn't report the pool's allocation*, the vCenter Server is older than vSphere
 7.0 Update 1.
@@ -68,7 +72,9 @@ on them and moves disks when a datastore fills past the space threshold.
 | **Datastores** | its member datastores |
 | **Used** | used / total space of the members; amber above 75%, red above 90% |
 | **Storage DRS** | *Fully automated*, *Manual* or *Off* |
-| **Space threshold** | the fill level at which Storage DRS acts |
+| **Space threshold** | the fill level at which Storage DRS acts (wide screens only) |
+
+![Datastore clusters](../images/admin/05-datastore-clusters.png)
 
 ### 1. Create a datastore cluster
 
@@ -81,6 +87,11 @@ on them and moves disks when a datastore fills past the space threshold.
    - **Space threshold (%)**: 50 to 100 (default 80);
    - **Check every (minutes)**: 60 to 43200 (default 480).
 5. Click **Create**.
+
+![New datastore cluster dialog](../images/admin/05-new-datastore-cluster.png)
+
+The dialog offers every datastore of the vCenter Server that isn't in a datastore cluster yet, including vSAN
+and vVols datastores; vCenter refuses those (Storage DRS works with VMFS and NFS datastores).
 
 ### 2. Change Storage DRS
 

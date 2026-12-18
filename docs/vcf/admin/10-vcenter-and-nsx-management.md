@@ -23,6 +23,8 @@ The page is read-only: vCenter Servers are deployed with their workload domain (
 [Workload domains](02-workload-domains.md)) and upgraded with bundles. Use the refresh button of the table to
 read the list again.
 
+![vCenter Servers page](../images/admin/10-vcenter-servers.png)
+
 > Rassvet signs in to each of these vCenter Servers with your account when you sign in to the VCF cloud. If
 > one is listed here but its pages stay empty, check `vcenter_urls` and `vcenter_domains` in
 > [Configuration and access](01-configuration-and-access.md), and the **Components** card of the cloud's
@@ -41,6 +43,8 @@ workload domains.
 | **Managers** | the FQDNs of the manager nodes |
 | **Version** | the NSX version |
 
+![NSX Managers page](../images/admin/10-nsx-managers.png)
+
 This page is read-only too. Segments, gateways and the distributed firewall are managed on the **Network**
 pages, described in [Networking with NSX](06-networking-nsx.md).
 
@@ -54,11 +58,14 @@ synchronization. It changes only the appliance, not the ESXi hosts, NSX or the S
 > are deprecated from SDDC Manager 9.1. On 9.1 and later, change each vCenter's settings here.
 
 1. Go to **Management → vCenter appliance**. With more than one connected vCenter Server, pick the vCenter in
-   the list at the top right of the page.
+   the list at the top right of the page; each vCenter is listed by the name of its workload domain (e.g.
+   `m01`, `w01`).
 2. Read the two cards:
    - **DNS servers**: **Source** (*DHCP* or *Static*) and the **Servers** in use.
    - **Time**: **Synchronized with** (*NTP servers*, *The ESXi host (VMware Tools)* or *Off*) and the
      **NTP servers** configured.
+
+![vCenter appliance page with the DNS servers and Time cards](../images/admin/10-vcenter-appliance.png)
 
 ### Change the DNS servers
 
@@ -66,6 +73,8 @@ synchronization. It changes only the appliance, not the ESXi hosts, NSX or the S
 2. Choose the **Source**: *Static* or *DHCP*.
 3. For *Static*, enter 1 to 8 IP addresses in **Servers**, separated by commas, in order of preference.
 4. Click **Save**.
+
+![vCenter DNS servers dialog](../images/admin/10-appliance-dns.png)
 
 ### Change the time synchronization
 
@@ -77,6 +86,8 @@ synchronization. It changes only the appliance, not the ESXi hosts, NSX or the S
    - *Off*: no synchronization. The dialog warns that a drifting clock breaks single sign-on and certificate
      checks.
 3. Click **Save**.
+
+![vCenter time dialog](../images/admin/10-appliance-time.png)
 
 > Wrong DNS or time settings can break sign-in and certificates. Check from the vCenter appliance that the
 > new servers answer before you save.

@@ -34,10 +34,14 @@ Server, NSX and ESXi.
 | **Bundle** | the bundle's description; click it for details |
 | **Type** | the bundle type, e.g. *SDDC Manager* (highlighted) or *VMware software* |
 | **Version**, **Released**, **Size** | the target version, release date and download size |
-| **Download** | whether the bundle is on SDDC Manager's storage: e.g. *Successful*, *In progress*, *Failed* |
+| **Download** | whether the bundle is on SDDC Manager's storage: e.g. *Successful*, *In progress*, *Pending* (not downloaded yet), *Failed* |
 
-**⋮ → View details** shows the bundle's id, whether it is **Cumulative**, and each component it carries with
-its from → to version.
+![Bundles page](../images/admin/11-bundles.png)
+
+**⋮ → View details** (or a click on the bundle's name) shows the bundle's id, whether it is **Cumulative**, and
+each component it carries with its from → to version.
+
+![Bundle details](../images/admin/11-bundle-details.png)
 
 To download a bundle:
 
@@ -46,6 +50,8 @@ To download a bundle:
    *No bundles. Connect the SDDC Manager to the online depot, or upload bundles offline.*
 2. Choose **⋮ → Download now** on the bundle and confirm with **Download now**. SDDC Manager copies the bundle
    from the depot to its own storage. The action is hidden while a download runs or once it succeeded.
+
+   ![Download a bundle](../images/admin/11-bundle-download.png)
 3. Follow the **Download** column (refresh the table) or **Operations → Tasks (SDDC Manager)**.
 
 > Offline bundle upload is not available in Rassvet: use SDDC Manager's own tools for air-gapped sites.
@@ -55,16 +61,23 @@ To download a bundle:
 **Lifecycle → Upgrades** lists, in its first table, what each workload domain or cluster can be upgraded to:
 **Domain or cluster**, **Scope**, **Bundle**, **Components** and **Status**. The upgrade order is the one SDDC
 Manager offers: SDDC Manager first, then NSX, vCenter Server and ESXi. When nothing is listed, no bundle is
-downloaded or everything is current.
+downloaded or everything is current. A row whose status is *Pending* waits for an earlier step, e.g. the NSX
+upgrade of the management domain until SDDC Manager itself is upgraded.
+
+![Upgrades page with the upgradable domains and clusters and the planned and past upgrades](../images/admin/11-upgrades.png)
 
 1. Choose **⋮ → Run precheck** on the row. Rassvet asks SDDC Manager which upgrade check sets apply to the
    domain (*Finding the checks that apply…*).
 2. The dialog lists each resource of the domain (vCenter Server, clusters, …) with its type, version and
    check sets. Those of the upgraded cluster — or of the whole domain for a domain upgrade — are ticked.
    Untick the ones you don't need.
+
+   ![Precheck dialog with the check sets of domain w01](../images/admin/11-precheck-checks.png)
 3. Click **Run checks**. The run can take several minutes; the dialog follows it.
 4. Read the result: a status, then each finding with its severity and, under it, what to do about it. *No
    findings.* means the checks passed.
+
+   ![Precheck result with an error and a warning](../images/admin/11-precheck-result.png)
 
 A precheck changes nothing, so you can run it as often as you like — also with the `viewer` role.
 
@@ -75,6 +88,9 @@ A precheck changes nothing, so you can run it as often as you like — also with
 3. Read the warning: components restart during the upgrade; on ESXi clusters, VMs move off each host in
    turn. It can't be undone.
 4. Keep **Start now** on, or switch it off and set **Start at (your time)** to a time in the future.
+
+   ![Upgrade dialog planned for a maintenance window](../images/admin/11-upgrade-dialog.png)
+
 5. Click **Upgrade**. The upgrade is planned; follow it in **Operations → Tasks (SDDC Manager)** (see
    [SDDC Manager administration](12-sddc-manager-administration.md#sddc-manager-tasks)).
 
@@ -91,6 +107,8 @@ The second table, **Planned and past upgrades**, shows each upgrade with its dom
 firmware and drivers) that SDDC Manager uses to build and upgrade clusters: **Name**, **ESXi** version,
 **Imported by** and **Imported**.
 
+![Cluster images page](../images/admin/11-cluster-images.png)
+
 To add an image, import it from a cluster that already runs the image you want:
 
 1. Click **Import from cluster**.
@@ -99,6 +117,8 @@ To add an image, import it from a cluster that already runs the image you want:
 3. Enter an **Image name** (letters, digits, spaces, dots, hyphens and underscores, up to 80 characters), e.g.
    `esxi-8.0u3-dell`.
 4. Click **Import**, then follow the import in **Tasks (SDDC Manager)**.
+
+![Import a cluster image dialog](../images/admin/11-import-image.png)
 
 **⋮ → Delete** removes an image. Clusters built with it keep their image; it just can't be picked for new
 clusters any more. A cluster's own desired image, compliance and remediation are on its vCenter cluster page, see
