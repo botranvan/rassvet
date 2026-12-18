@@ -4,12 +4,12 @@
 
 Auditors want the VCF components to present certificates from the company CA and the service-account
 passwords to change regularly; operations wants SDDC Manager backed up to a server off the appliance. These
-tasks are on the **Management** menu: **Certificates (SDDC Manager)**, **vCenter certificates**,
+tasks are on **SDDC Manager → Certificates** and, on the **Management** menu, **vCenter certificates**,
 **Passwords** and **Backups**.
 
 ## SDDC Manager certificates
 
-**Management → Certificates (SDDC Manager)** shows the certificates of the SDDC Manager, vCenter Server and
+**SDDC Manager → Certificates** shows the certificates of the SDDC Manager, vCenter Server and
 NSX Manager of one workload domain — choose the domain in the selector above the list. Columns: **Issued to**,
 **Component**, **Issued by**, **Valid until**, **Expires in** (amber under 30 days) and **Status**.
 **⋮ → View details** shows the subject, alternative names, serial number, thumbprint, key size and the PEM.
@@ -35,7 +35,7 @@ removes a CA; installed certificates stay.
 1. Click **Generate CSRs** and tick the components (all are ticked).
 2. Fill in **Country (2 letters)**, **State**, **Locality**, **Organization**, **Organizational unit**,
    optionally **Email (optional)**, and choose the **Key size** (RSA 2048, 3072 or 4096).
-3. Click **Generate** and follow the task under **Operations → Tasks (SDDC Manager)**.
+3. Click **Generate** and follow the task under **SDDC Manager → Tasks**.
 
 ![Generate CSRs dialog](../images/admin/09-generate-csrs.png)
 
@@ -147,7 +147,7 @@ Click **Edit schedule**:
 ![Backup schedule dialog](../images/admin/09-backup-schedule.png)
 
 The **Location** and **Schedule** cards show the current settings. **Back up now** starts a backup at once;
-follow it in **Tasks (SDDC Manager)**.
+follow it in **SDDC Manager → Tasks**.
 
 These pages are on the Admin screens and the SDDC Manager or vCenter checks each change with your account (see
 [Roles and permissions](07-roles-and-permissions.md));

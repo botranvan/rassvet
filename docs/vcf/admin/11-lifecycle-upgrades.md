@@ -52,7 +52,7 @@ To download a bundle:
    from the depot to its own storage. The action is hidden while a download runs or once it succeeded.
 
    ![Download a bundle](../images/admin/11-bundle-download.png)
-3. Follow the **Download** column (refresh the table) or **Operations → Tasks (SDDC Manager)**.
+3. Follow the **Download** column (refresh the table) or **SDDC Manager → Tasks**.
 
 > Offline bundle upload is not available in Rassvet: use SDDC Manager's own tools for air-gapped sites.
 
@@ -91,7 +91,7 @@ A precheck changes nothing, so you can run it as often as you like.
 
    ![Upgrade dialog planned for a maintenance window](../images/admin/11-upgrade-dialog.png)
 
-5. Click **Upgrade**. The upgrade is planned; follow it in **Operations → Tasks (SDDC Manager)** (see
+5. Click **Upgrade**. The upgrade is planned; follow it in **SDDC Manager → Tasks** (see
    [SDDC Manager administration](12-sddc-manager-administration.md#sddc-manager-tasks)).
 
 The second table, **Planned and past upgrades**, shows each upgrade with its domain or cluster, bundle,
@@ -116,7 +116,7 @@ To add an image, import it from a cluster that already runs the image you want:
    can't import from it.
 3. Enter an **Image name** (letters, digits, spaces, dots, hyphens and underscores, up to 80 characters), e.g.
    `esxi-8.0u3-dell`.
-4. Click **Import**, then follow the import in **Tasks (SDDC Manager)**.
+4. Click **Import**, then follow the import in **SDDC Manager → Tasks**.
 
 ![Import a cluster image dialog](../images/admin/11-import-image.png)
 

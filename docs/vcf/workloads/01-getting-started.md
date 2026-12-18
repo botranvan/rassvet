@@ -111,18 +111,19 @@ use, and **Admin** for the infrastructure. Only admins have the **User / Admin**
 | Group | Pages |
 |-------|-------|
 | **Inventory** | Workload domains, Resource pools |
-| **SDDC Manager** | Clusters, Hosts (as the SDDC Manager knows them: commissioning, domains) |
+| **SDDC Manager** | Clusters, Hosts (as the SDDC Manager knows them: commissioning, domains), Certificates, Tasks |
 | **vCenter** | Clusters, Hosts (as the vCenter Servers see them: HA, DRS, vSAN, maintenance mode) |
+| **NSX** | Segments, Gateways, Distributed firewall |
 | **Storage** | Datastore clusters |
-| **Network** | Network pools, Edge clusters, Segments (NSX), Gateways (NSX), Distributed firewall (NSX) |
+| **Network** | Network pools, Edge clusters |
 | **Monitoring** | Alarm definitions |
-| **Management** | vCenter Servers, NSX Managers, vCenter roles, Key providers, Certificates (SDDC Manager), vCenter certificates, vCenter appliance, Passwords, Backups, License keys, SDDC Manager users, Settings |
+| **Management** | vCenter Servers, NSX Managers, vCenter roles, Key providers, vCenter certificates, vCenter appliance, Passwords, Backups, License keys, SDDC Manager users, Settings |
 | **Lifecycle** | Bundles, Upgrades, Cluster images |
-| **Operations** | Tasks (SDDC Manager), Health checks |
+| **Operations** | Health checks |
 
 A vCenter cloud has the same User pages and an Admin menu with clusters, hosts, resource pools, datastore
-clusters, alarm definitions, vCenter roles, key providers, certificates and the appliance (without the NSX and
-SDDC Manager pages). An ESXi cloud has only the overview. Admin pages have addresses under `/admin`.
+clusters, alarm definitions, vCenter roles, key providers, certificates and the appliance (no SDDC Manager,
+vCenter or NSX groups: with one vCenter, its clusters and hosts are in Inventory). An ESXi cloud has only the overview. Admin pages have addresses under `/admin`.
 
 On a VCF cloud, lists such as virtual machines merge every workload domain and add a **Workload domain**
 column and filter. The top bar shows where you are, the cloud switcher and your account menu. VMware clouds

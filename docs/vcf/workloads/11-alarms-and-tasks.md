@@ -13,7 +13,7 @@ Admins also find the alarm definitions and, on a VCF cloud, the SDDC Manager tas
 | Triggered alarms | **Monitoring → Alarms** |
 | What alarms exist | **Admin → Monitoring → Alarm definitions** |
 | Recent vCenter tasks | **Monitoring → vCenter tasks** |
-| SDDC Manager tasks (VCF only) | **Admin → Operations → Tasks (SDDC Manager)** |
+| SDDC Manager tasks (VCF only) | **Admin → SDDC Manager → Tasks** |
 
 The **Overview** page also has an **Alarms** card with the number of *Critical* and *Warning* alarms not yet
 acknowledged, the newest of them, and an **All alarms** link.
@@ -97,7 +97,7 @@ vCenter*, this is where you follow the task.
 ## SDDC Manager tasks (VCF)
 
 Long VCF operations — commissioning hosts, domain and cluster changes, upgrades — run as SDDC Manager tasks.
-Open **Operations → Tasks (SDDC Manager)**; the list refreshes every 15 seconds and can be filtered by
+Open **SDDC Manager → Tasks**; the list refreshes every 15 seconds and can be filtered by
 **All tasks**, **In progress**, **Failed** or **Successful**.
 
 ![SDDC Manager tasks](../images/workloads/11-sddc-tasks.png)

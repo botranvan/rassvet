@@ -1050,7 +1050,7 @@ Defaults taken where questions are still open (each can be changed later):
   file, kept on the server).
 - **VCF versions**: 5.2 and 9.x (Phase 29).
 - **Look-alike menu pairs**: renamed ("Clusters (SDDC Manager)" / "Clusters (vCenter)"); since Phase 39 they are
-  menu groups of their own instead (**SDDC Manager** and **vCenter**: Clusters, Hosts).
+  menu groups of their own instead (**SDDC Manager**, **vCenter**, **NSX**), so no menu label has brackets.
 
 ### Remaining MVP phases (in order)
 - Phase 33: VCF 9.1 deprecations: drop unused rules, vCenter appliance DNS / NTP settings,
@@ -1306,11 +1306,12 @@ roles), the role comes from the platform at sign-in and splits the UI into a Use
   and NSX). Non-admins get no Admin section and `/admin/*` sends them to `/`; old admin paths
   redirect to `/admin/...`.
 - Admin menu of a VCF cloud (user request): **Inventory** holds workload domains and resource pools only;
-  the SDDC Manager's and the vCenter Servers' clusters and hosts are groups of their own, **SDDC Manager** and
-  **vCenter** (Clusters, Hosts), instead of look-alike entries with the source in brackets. Groups follow the
-  user screens' order (Inventory, SDDC Manager, vCenter, Storage, Network, Monitoring, Management, Lifecycle,
-  Operations); a vCenter cloud keeps Clusters, ESXi hosts and Resource pools in Inventory. `nav::tests` checks
-  the groups.
+  what comes from one product has a group of its own instead of look-alike entries with the product in
+  brackets: **SDDC Manager** (Clusters, Hosts, Certificates, Tasks), **vCenter** (Clusters, Hosts) and **NSX**
+  (Segments, Gateways, Distributed firewall; the page titles lose "(NSX)" too). Then Storage, Network (network
+  pools, edge clusters), Monitoring, Management, Lifecycle, Operations (health checks). A vCenter cloud keeps
+  Clusters, ESXi hosts and Resource pools in Inventory. `nav::tests` checks the groups and that no label has
+  brackets.
 - Config warnings (ignored `[cloud.access]`, plain `http://` URLs) are now logged after logging is
   set up; before, they were lost.
 - Tests: `reads_granted_privileges` (vim25 answer), `platform::roles` (SDDC role by confirmed name,

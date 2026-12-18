@@ -171,7 +171,7 @@ export function NsxSegments() {
   ];
   return (
     <>
-      <PageHeader title={tr("Segments (NSX)")} description={tr("NSX segments of the workload domains: the networks virtual machines connect to. A segment connected to a tier-1 gateway is routed; one without a gateway is isolated.")} actions={m.picker} />
+      <PageHeader title={tr("Segments")} description={tr("NSX segments of the workload domains: the networks virtual machines connect to. A segment connected to a tier-1 gateway is routed; one without a gateway is isolated.")} actions={m.picker} />
       {m.notice}
       <ErrorNotice error={segs.error} className="mb-4" />
       <DataTable
@@ -321,7 +321,7 @@ export function NsxGateways() {
   ];
   return (
     <>
-      <PageHeader title={tr("Gateways (NSX)")} description={tr("Tier-1 gateways route the segments of a workload domain and connect them to a tier-0 gateway, which reaches the physical network through the NSX Edge clusters.")} actions={m.picker} />
+      <PageHeader title={tr("Gateways")} description={tr("Tier-1 gateways route the segments of a workload domain and connect them to a tier-0 gateway, which reaches the physical network through the NSX Edge clusters.")} actions={m.picker} />
       {m.notice}
       <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "t1", label: tr("Tier-1 gateways") }, { id: "t0", label: tr("Tier-0 gateways") }, { id: "edges", label: tr("Edge clusters") }, { id: "tz", label: tr("Transport zones") }]} />
       {tab === "t1" && (
@@ -489,7 +489,7 @@ export function NsxFirewall() {
   ];
   return (
     <>
-      <PageHeader title={tr("Distributed firewall (NSX)")} description={tr("East-west firewall policies applied at every VM's network adapter. Policies run by category (Ethernet, Emergency, Infrastructure, Environment, Application), then by sequence number; the first matching rule wins.")} actions={m.picker} />
+      <PageHeader title={tr("Distributed firewall")} description={tr("East-west firewall policies applied at every VM's network adapter. Policies run by category (Ethernet, Emergency, Infrastructure, Environment, Application), then by sequence number; the first matching rule wins.")} actions={m.picker} />
       {m.notice}
       <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "policies", label: tr("Policies and rules") }, { id: "groups", label: tr("Groups") }]} />
       {tab === "policies" && (

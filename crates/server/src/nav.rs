@@ -177,27 +177,28 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             admin("Management", "vs-certificates", "Certificates", "/vsphere/certificates", "badge-check"),
             admin("Management", "vs-appliance", "vCenter appliance", "/vsphere/appliance", "sliders-horizontal"),
         ]].concat(),
-        // The SDDC Manager's clusters and hosts and the vCenter Servers' ones are groups of their
-        // own, beside Inventory, rather than look-alike entries in one group.
+        // What comes from the SDDC Manager, the vCenter Servers and NSX has a group per product,
+        // beside Inventory, rather than look-alike entries with the product in brackets.
         Platform::Vcf => [vsphere(), vec![
             admin("Inventory", "vcf-domains", "Workload domains", "/vcf/domains", "boxes"),
             admin("Inventory", "vs-resource-pools", "Resource pools", "/vsphere/resource-pools", "folder-tree"),
             admin("SDDC Manager", "vcf-clusters", "Clusters", "/vcf/clusters", "layers"),
             admin("SDDC Manager", "vcf-hosts", "Hosts", "/vcf/hosts", "server"),
+            admin("SDDC Manager", "vcf-certificates", "Certificates", "/vcf/certificates", "badge-check"),
+            admin("SDDC Manager", "vcf-tasks", "Tasks", "/vcf/tasks", "list-checks"),
             admin("vCenter", "vs-clusters", "Clusters", "/vsphere/clusters", "layers"),
             admin("vCenter", "vs-hosts", "Hosts", "/vsphere/hosts", "server-cog"),
+            admin("NSX", "nsx-segments", "Segments", "/vcf/nsx/segments", "waypoints"),
+            admin("NSX", "nsx-gateways", "Gateways", "/vcf/nsx/gateways", "router"),
+            admin("NSX", "nsx-firewall", "Distributed firewall", "/vcf/nsx/firewall", "shield"),
             admin("Storage", "vs-datastore-clusters", "Datastore clusters", "/vsphere/datastore-clusters", "database"),
             admin("Network", "vcf-network-pools", "Network pools", "/vcf/network-pools", "network"),
             admin("Network", "vcf-edge-clusters", "Edge clusters", "/vcf/edge-clusters", "router"),
-            admin("Network", "nsx-segments", "Segments (NSX)", "/vcf/nsx/segments", "waypoints"),
-            admin("Network", "nsx-gateways", "Gateways (NSX)", "/vcf/nsx/gateways", "router"),
-            admin("Network", "nsx-firewall", "Distributed firewall (NSX)", "/vcf/nsx/firewall", "shield"),
             admin("Monitoring", "vs-alarm-definitions", "Alarm definitions", "/vsphere/alarm-definitions", "bell-ring"),
             admin("Management", "vcf-vcenters", "vCenter Servers", "/vcf/vcenters", "server-cog"),
             admin("Management", "vcf-nsx", "NSX Managers", "/vcf/nsx-managers", "shield"),
             admin("Management", "vs-roles", "vCenter roles", "/vsphere/roles", "key"),
             admin("Management", "vs-key-providers", "Key providers", "/vsphere/key-providers", "lock-keyhole"),
-            admin("Management", "vcf-certificates", "Certificates (SDDC Manager)", "/vcf/certificates", "badge-check"),
             admin("Management", "vs-certificates", "vCenter certificates", "/vsphere/certificates", "badge-check"),
             admin("Management", "vs-appliance", "vCenter appliance", "/vsphere/appliance", "sliders-horizontal"),
             admin("Management", "vcf-passwords", "Passwords", "/vcf/passwords", "key-round"),
@@ -208,7 +209,6 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             admin("Lifecycle", "vcf-bundles", "Bundles", "/vcf/bundles", "package"),
             admin("Lifecycle", "vcf-upgrades", "Upgrades", "/vcf/upgrades", "rocket"),
             admin("Lifecycle", "vcf-cluster-images", "Cluster images", "/vcf/cluster-images", "image"),
-            admin("Operations", "vcf-tasks", "Tasks (SDDC Manager)", "/vcf/tasks", "list-checks"),
             admin("Operations", "vcf-health", "Health checks", "/vcf/health", "activity"),
         ]].concat(),
         _ => vec![],
@@ -236,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn vcf_sources_have_groups_of_their_own() {
+    fn vcf_products_have_groups_of_their_own() {
         let groups = admin_groups(Platform::Vcf);
         let names: Vec<&str> = groups.iter().map(|(g, _)| g.as_str()).collect();
         assert_eq!(
@@ -245,6 +245,7 @@ mod tests {
                 "Inventory",
                 "SDDC Manager",
                 "vCenter",
+                "NSX",
                 "Storage",
                 "Network",
                 "Monitoring",
@@ -255,8 +256,19 @@ mod tests {
         );
         let labels = |g: &str| groups.iter().find(|(n, _)| n == g).unwrap().1.clone();
         assert_eq!(labels("Inventory"), ["Workload domains", "Resource pools"]);
-        assert_eq!(labels("SDDC Manager"), ["Clusters", "Hosts"]);
+        assert_eq!(
+            labels("SDDC Manager"),
+            ["Clusters", "Hosts", "Certificates", "Tasks"]
+        );
         assert_eq!(labels("vCenter"), ["Clusters", "Hosts"]);
+        assert_eq!(
+            labels("NSX"),
+            ["Segments", "Gateways", "Distributed firewall"]
+        );
+        // The group says where an entry comes from, not a note in brackets after its label.
+        for (g, labels) in &groups {
+            assert!(labels.iter().all(|l| !l.contains('(')), "{g}: {labels:?}");
+        }
         // A vCenter cloud has one source: its clusters and hosts stay in Inventory.
         let vc = admin_groups(Platform::Vcenter);
         assert_eq!(

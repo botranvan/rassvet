@@ -4,9 +4,9 @@
 
 Before hosts can be commissioned they need IP ranges and VLANs for vMotion and storage traffic. Workload
 domains need NSX Edge clusters to reach the physical network, and the virtual machines need NSX segments,
-tier-1 gateways and firewall rules. In a VCF cloud all of this is in the **Network** group of the menu:
-**Network pools** and **Edge clusters** come from the SDDC Manager, **Segments (NSX)**, **Gateways (NSX)** and
-**Distributed firewall (NSX)** from the NSX Managers of the workload domains.
+tier-1 gateways and firewall rules. In a VCF cloud the **Network** group of the menu holds
+**Network pools** and **Edge clusters**, which come from the SDDC Manager, and the **NSX** group holds
+**Segments**, **Gateways** and **Distributed firewall**, from the NSX Managers of the workload domains.
 
 ## Network pools
 
@@ -54,7 +54,7 @@ cluster gives a workload domain north-south routing (a tier-0 and a tier-1 gatew
    **BGP password**) or the **Next hop IP** (with *Static*). Use **Add edge node** or **Remove the last edge
    node** to change the count.
 7. Click **Validate and create**. SDDC Manager validates the spec first; the edge cluster is created only if
-   it passes. Follow the creation under **Operations → Tasks (SDDC Manager)**.
+   it passes. Follow the creation under **SDDC Manager → Tasks**.
 
 ![Create edge cluster dialog](../images/admin/06-create-edge-cluster.png)
 
@@ -73,7 +73,7 @@ greyed out and a note shows the reason, e.g. *Not signed in to NSX Manager … :
 
 ## Segments
 
-**Network → Segments (NSX)** lists the networks VMs connect to: **Connected gateway**, **Gateway address**,
+**NSX → Segments** lists the networks VMs connect to: **Connected gateway**, **Gateway address**,
 **VLAN**, **Transport zone** and **ID**. A segment connected to a tier-1 gateway is routed; one without a
 gateway is isolated.
 
@@ -101,7 +101,7 @@ the VM's **Security and devices** tab (see
 
 ## Tier-1 gateways
 
-**Network → Gateways (NSX)** has four tabs: **Tier-1 gateways** (editable), and **Tier-0 gateways**,
+**NSX → Gateways** has four tabs: **Tier-1 gateways** (editable), and **Tier-0 gateways**,
 **Edge clusters** and **Transport zones** (read only).
 
 ![Tier-1 gateways](../images/admin/06-nsx-gateways.png)
@@ -120,7 +120,7 @@ the VM's **Security and devices** tab (see
 
 ## Distributed firewall
 
-**Network → Distributed firewall (NSX)** manages the east-west firewall applied at every VM's network
+**NSX → Distributed firewall** manages the east-west firewall applied at every VM's network
 adapter. Policies run by category (Ethernet, Emergency, Infrastructure, Environment, Application), then by
 sequence number; the first matching rule wins.
 

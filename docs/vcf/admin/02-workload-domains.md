@@ -9,7 +9,7 @@ managing the result); Rassvet drives it from **Inventory → Workload domains**,
 **SDDC Manager → Hosts**, and **Network → Edge clusters**.
 
 Everything here is a long SDDC Manager operation. Rassvet starts it and shows *"… follow it in Tasks"*: follow
-progress, retry or cancel on **Operations → Tasks (SDDC Manager)** (see
+progress, retry or cancel on **SDDC Manager → Tasks** (see
 [SDDC Manager administration](12-sddc-manager-administration.md)).
 
 ## How changes are checked first

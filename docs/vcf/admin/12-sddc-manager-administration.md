@@ -7,7 +7,7 @@ clusters it builds, the people and service accounts allowed to use it, the DNS a
 platform, the depot account it downloads bundles with, and regular health checks. Its long operations run as
 tasks that sometimes fail and must be retried. These pages are **Management → License keys**,
 **Management → SDDC Manager users**, **Management → Settings**, **Operations → Health checks** and
-**Operations → Tasks (SDDC Manager)**.
+**SDDC Manager → Tasks**.
 
 ## License keys
 
@@ -78,7 +78,7 @@ host. Wrong servers break name resolution or time sync of the whole platform.
 
    ![DNS servers dialog](../images/admin/12-dns-servers.png)
 
-4. Follow the change in **Operations → Tasks (SDDC Manager)**.
+4. Follow the change in **SDDC Manager → Tasks**.
 
 > From SDDC Manager 9.1 the page warns that these settings are deprecated: they still work, but may be removed
 > in a later release. Each vCenter's own DNS and NTP settings are on **Management → vCenter appliance**, see
@@ -122,7 +122,7 @@ A health check only reads; SDDC Manager decides who may start one.
 
 ## SDDC Manager tasks
 
-**Operations → Tasks (SDDC Manager)** lists SDDC Manager's long operations — commissioning, domain and cluster
+**SDDC Manager → Tasks** lists SDDC Manager's long operations — commissioning, domain and cluster
 changes, upgrades — newest first: **Task**, **Status**, **Type**, **Started** and **Finished**. It refreshes
 every 15 seconds; the list at the top filters *All tasks*, *In progress*, *Failed* or *Successful*.
 
