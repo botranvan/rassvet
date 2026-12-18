@@ -1055,11 +1055,14 @@ Defaults taken where questions are still open (each can be changed later):
 - Phase 33: VCF 9.1 deprecations: drop unused rules, vCenter appliance DNS / NTP settings,
   deprecation notice on the SDDC Manager DNS / NTP page for 9.1 and later.
 - Phase 34: roles inside Rassvet (viewer / operator / admin per cloud, enforced by the server).
+  Replaced by Phase 39.
 - Phase 35: NSX management (segments, tier-1 and tier-0 gateways, distributed firewall, edge
   clusters from NSX, which replaces the SDDC Manager edge cluster API deprecated in 9.1).
 - Phase 36: SR-IOV network adapters on VMs (completes Phase 32).
 - Phase 37: SR-IOV on NSX segments; VCF Operations alerts and resource health.
 - Phase 38: products outside the core of VCF become extensions (VCF Operations).
+- Phase 39: roles from the platform (vCenter privileges, SDDC Manager roles), User and Admin
+  screens; `[cloud.access]` removed.
 
 ### Later (after the final version)
 - VCF Operations: metrics charts, capacity and what-if, reports, alert definitions and
@@ -1077,7 +1080,8 @@ Defaults taken where questions are still open (each can be changed later):
   version aliases, offline bundle upload, VCF Installer / bring-up, VCF fleet management (9.x).
 - Kubernetes (VKS extension): TKG cluster create and upgrade, VM classes, content libraries for
   namespaces, Harbor.
-- Group-based Rassvet roles (needs the SSO group membership API) and per-object role scopes.
+- SDDC Manager roles given through SSO groups, read directly (needs the SSO group membership
+  API; today they are found through the vCenter admin check).
 - HCX (#26, excluded by the user).
 - Tests on real vCenter / ESXi / VCF (#27; needs lab access), and the "to check on a real
   vCenter" notes of each phase.

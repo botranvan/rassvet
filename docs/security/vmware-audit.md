@@ -26,7 +26,10 @@ mock SDDC Manager and vCenter. Not tested against a real vCenter or SDDC Manager
   never reach the browser: uploads and downloads (content library, datastore files) are
   streamed through the backend.
 - **Authorization.** Every call uses the signed-in user's own vCenter / SDDC Manager
-  session, so vCenter's RBAC decides. Cross-cloud access: the selected cloud must be one the
+  session, so vCenter's RBAC decides. Since Phase 39 the admin screens, NSX and service-account
+  extensions also need the platform admin role read at sign-in (vCenter
+  `HasPrivilegeOnEntities` for `Authorization.ModifyPermissions`, SDDC Manager ADMIN / OPERATOR);
+  a failed check means not admin. `[cloud.access]` is ignored. Cross-cloud access: the selected cloud must be one the
   session signed in to, and a vCenter id must be one of that login's vCenters.
 - **CSRF.** `x-rassvet-csrf` is required on every non-GET (verified: 403 without it).
   Downloads are GETs with no side effects.

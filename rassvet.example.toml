@@ -109,8 +109,8 @@ insecure_tls = false
 # # the SDDC Manager lists. "user" (default) uses the user's own account, sent only to managers
 # # in vcenter_domains or nsx_urls; NSX must know it (local, LDAP or VIDM user; VCF 9 identity
 # # broker users may not sign in to the NSX API with a password). "service" uses one NSX account
-# # for everyone (roles inside Rassvet then decide who may change what); its password file is
-# # read at each sign-in and should be readable by Rassvet only.
+# # for everyone; its password file is read at each sign-in and should be readable by Rassvet
+# # only. Either way, NSX pages are for admins of the cloud only (see the roles note below).
 # # nsx_auth = "user"
 # # nsx_user = "svc-rassvet@example.com"
 # # nsx_password_file = "/etc/rassvet/nsx-password"
@@ -119,8 +119,9 @@ insecure_tls = false
 # # VCF Operations (extension "vcf-operations": alerts, resource health). On by default for VCF
 # # clouds: found through the SDDC Manager unless url is set (a vCenter cloud needs url).
 # # auth "user" (default) uses the user's own account, sent only within vcenter_domains or to
-# # an explicit url; "service" uses one account for everyone. auth_source names an LDAP /
-# # Active Directory source (default: local users). enabled = false turns it off.
+# # an explicit url; "service" uses one account for everyone, and then only admins of the cloud
+# # may use it. auth_source names an LDAP / Active Directory source (default: local users).
+# # enabled = false turns it off.
 # # [cloud.extensions.vcf-operations]
 # # url = "https://ops.example.com"
 # # auth = "user"
@@ -128,7 +129,15 @@ insecure_tls = false
 # # password_file = "/etc/rassvet/operations-password"
 # # auth_source = "corp-ad"
 #
-# # Roles come from the platform, as OpenStack's from Keystone: an admin gets the admin screens
-# # (hosts, clusters, certificates, SDDC Manager, NSX), everyone else the user screens.
-# # vCenter: admin with Authorization.ModifyPermissions on the inventory root (Administrator).
-# # VCF: SDDC Manager role ADMIN or OPERATOR, or admin of one of its vCenter Servers.
+# # Roles come from the platform at sign-in, as OpenStack's come from Keystone; there is no
+# # role setting in Rassvet (an old [cloud.access] table is ignored, with a warning at start-up).
+# # Admins get a User / Admin switch: the Admin screens (under /admin) hold clusters, hosts,
+# # resource pools, datastore clusters, alarm definitions, roles, key providers, certificates,
+# # the appliance, SDDC Manager and NSX. Everyone else gets the User screens only (VMs,
+# # templates, folders, tags, datastores, networks, alarms, tasks, ...).
+# #   vCenter: admin with Authorization.ModifyPermissions on the inventory root (Administrator).
+# #   VCF: SDDC Manager role ADMIN or OPERATOR for the user's own account, or admin of one of its
+# #        vCenter Servers (SDDC Manager roles given through groups are found that way).
+# #   ESXi: the host account is admin.
+# # vCenter and SDDC Manager still check their own permissions on every call, since Rassvet
+# # calls them as the signed-in user.
