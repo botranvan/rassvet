@@ -42,7 +42,7 @@ are built in and enabled.
 
 These pages are on the **Admin** screens: admins switch to them with **User / Admin** at the top of the left
 menu. There, a VCF cloud has a group per product beside **Inventory** (workload domains and resource pools):
-**SDDC Manager** (clusters, hosts, certificates, tasks), **vCenter** (clusters, hosts) and **NSX** (segments,
+**SDDC Manager** (clusters, hosts, certificates, tasks, health checks), **vCenter** (clusters, hosts) and **NSX** (segments,
 gateways, distributed firewall).
 
 | # | Guide | You will learn to |

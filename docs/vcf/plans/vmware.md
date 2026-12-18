@@ -1307,11 +1307,11 @@ roles), the role comes from the platform at sign-in and splits the UI into a Use
   redirect to `/admin/...`.
 - Admin menu of a VCF cloud (user request): **Inventory** holds workload domains and resource pools only;
   what comes from one product has a group of its own instead of look-alike entries with the product in
-  brackets: **SDDC Manager** (Clusters, Hosts, Certificates, Tasks), **vCenter** (Clusters, Hosts) and **NSX**
-  (Segments, Gateways, Distributed firewall; the page titles lose "(NSX)" too). Then Storage, Network (network
-  pools, edge clusters), Monitoring, Management, Lifecycle, Operations (health checks). A vCenter cloud keeps
+  brackets: **SDDC Manager** (Clusters, Hosts, Certificates, Tasks, Health checks), **vCenter** (Clusters,
+  Hosts) and **NSX** (Segments, Gateways, Distributed firewall; the page titles lose "(NSX)" too). Then
+  Storage, Network (network pools, edge clusters), Monitoring, Management, Lifecycle. A vCenter cloud keeps
   Clusters, ESXi hosts and Resource pools in Inventory. `nav::tests` checks the groups and that no label has
-  brackets.
+  brackets. The overview's health card says **vCenter hosts** (and opens that list).
 - Config warnings (ignored `[cloud.access]`, plain `http://` URLs) are now logged after logging is
   set up; before, they were lost.
 - Tests: `reads_granted_privileges` (vim25 answer), `platform::roles` (SDDC role by confirmed name,

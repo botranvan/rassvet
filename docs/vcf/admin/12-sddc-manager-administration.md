@@ -6,7 +6,7 @@ SDDC Manager needs some housekeeping besides domains and upgrades: license keys 
 clusters it builds, the people and service accounts allowed to use it, the DNS and NTP servers of the whole
 platform, the depot account it downloads bundles with, and regular health checks. Its long operations run as
 tasks that sometimes fail and must be retried. These pages are **Management → License keys**,
-**Management → SDDC Manager users**, **Management → Settings**, **Operations → Health checks** and
+**Management → SDDC Manager users**, **Management → Settings**, **SDDC Manager → Health checks** and
 **SDDC Manager → Tasks**.
 
 ## License keys
@@ -101,7 +101,7 @@ configured, and the **Connection** status of that account as the SDDC Manager la
 
 ## Health checks
 
-**Operations → Health checks** runs SDDC Manager's health summary across the domains and keeps its reports.
+**SDDC Manager → Health checks** runs SDDC Manager's health summary across the domains and keeps its reports.
 The list shows **Started**, **Description**, **Status**, **Finished** and a **Report** link and refreshes every
 10 seconds.
 

@@ -186,6 +186,7 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             admin("SDDC Manager", "vcf-hosts", "Hosts", "/vcf/hosts", "server"),
             admin("SDDC Manager", "vcf-certificates", "Certificates", "/vcf/certificates", "badge-check"),
             admin("SDDC Manager", "vcf-tasks", "Tasks", "/vcf/tasks", "list-checks"),
+            admin("SDDC Manager", "vcf-health", "Health checks", "/vcf/health", "activity"),
             admin("vCenter", "vs-clusters", "Clusters", "/vsphere/clusters", "layers"),
             admin("vCenter", "vs-hosts", "Hosts", "/vsphere/hosts", "server-cog"),
             admin("NSX", "nsx-segments", "Segments", "/vcf/nsx/segments", "waypoints"),
@@ -209,7 +210,6 @@ pub fn platform(p: crate::config::Platform) -> Vec<NavItem> {
             admin("Lifecycle", "vcf-bundles", "Bundles", "/vcf/bundles", "package"),
             admin("Lifecycle", "vcf-upgrades", "Upgrades", "/vcf/upgrades", "rocket"),
             admin("Lifecycle", "vcf-cluster-images", "Cluster images", "/vcf/cluster-images", "image"),
-            admin("Operations", "vcf-health", "Health checks", "/vcf/health", "activity"),
         ]].concat(),
         _ => vec![],
     }
@@ -250,15 +250,20 @@ mod tests {
                 "Network",
                 "Monitoring",
                 "Management",
-                "Lifecycle",
-                "Operations"
+                "Lifecycle"
             ]
         );
         let labels = |g: &str| groups.iter().find(|(n, _)| n == g).unwrap().1.clone();
         assert_eq!(labels("Inventory"), ["Workload domains", "Resource pools"]);
         assert_eq!(
             labels("SDDC Manager"),
-            ["Clusters", "Hosts", "Certificates", "Tasks"]
+            [
+                "Clusters",
+                "Hosts",
+                "Certificates",
+                "Tasks",
+                "Health checks"
+            ]
         );
         assert_eq!(labels("vCenter"), ["Clusters", "Hosts"]);
         assert_eq!(

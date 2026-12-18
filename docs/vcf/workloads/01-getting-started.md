@@ -58,7 +58,7 @@ find the full overview below, with health, alarms, topology, tasks and component
   datacenters, datastores and networks.
 - **Capacity** — on VCF, CPU, memory and storage used on the hosts, plus datastore space on every vCenter.
   On a vCenter cloud only datastore space is shown (the vCenter REST API doesn't report host usage).
-- **Health** — **Workload domains** (VCF), **Hosts (vCenter)** and **Virtual machines**, split into
+- **Health** — **Workload domains** (VCF), **vCenter hosts** and **Virtual machines**, split into
   *Healthy*, *Warning*, *Critical*, *Disconnected* or *Unknown*, and *Powered on*, *Suspended*, *Powered off*.
   Click a title to open its list.
 - **Alarms** — the unacknowledged vCenter alarms, with the number of critical and warning ones. **All alarms**
@@ -111,7 +111,7 @@ use, and **Admin** for the infrastructure. Only admins have the **User / Admin**
 | Group | Pages |
 |-------|-------|
 | **Inventory** | Workload domains, Resource pools |
-| **SDDC Manager** | Clusters, Hosts (as the SDDC Manager knows them: commissioning, domains), Certificates, Tasks |
+| **SDDC Manager** | Clusters, Hosts (as the SDDC Manager knows them: commissioning, domains), Certificates, Tasks, Health checks |
 | **vCenter** | Clusters, Hosts (as the vCenter Servers see them: HA, DRS, vSAN, maintenance mode) |
 | **NSX** | Segments, Gateways, Distributed firewall |
 | **Storage** | Datastore clusters |
@@ -119,7 +119,6 @@ use, and **Admin** for the infrastructure. Only admins have the **User / Admin**
 | **Monitoring** | Alarm definitions |
 | **Management** | vCenter Servers, NSX Managers, vCenter roles, Key providers, vCenter certificates, vCenter appliance, Passwords, Backups, License keys, SDDC Manager users, Settings |
 | **Lifecycle** | Bundles, Upgrades, Cluster images |
-| **Operations** | Health checks |
 
 A vCenter cloud has the same User pages and an Admin menu with clusters, hosts, resource pools, datastore
 clusters, alarm definitions, vCenter roles, key providers, certificates and the appliance (no SDDC Manager,

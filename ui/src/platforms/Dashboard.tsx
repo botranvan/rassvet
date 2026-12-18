@@ -146,7 +146,7 @@ function HealthCard({ vcf }: { vcf: boolean }) {
       <ErrorNotice error={hosts.error ?? vms.error} />
       <div className="divide-y divide-line">
         {vcf && <Breakdown title={tr("Workload domains")} to="/admin/vcf/domains" total={domains.data?.length} parts={healthParts(domains.data, (d) => domainHealth(d.status))} />}
-        <Breakdown title={tr("Hosts (vCenter)")} total={hosts.rows?.length} parts={healthParts(hosts.rows, (h) => hostHealth(h.connection_state))} />
+        <Breakdown title={tr("vCenter hosts")} to="/admin/vsphere/hosts" total={hosts.rows?.length} parts={healthParts(hosts.rows, (h) => hostHealth(h.connection_state))} />
         <Breakdown
           title={tr("Virtual machines")}
           to="/vsphere/vms"

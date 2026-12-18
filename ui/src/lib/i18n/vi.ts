@@ -4934,7 +4934,6 @@ const vi: Record<string, string> = {
   "Storage (hosts)": "Lưu trữ (máy chủ)",
   "{used} of {total}": "{used} / {total}",
   "vCenter's REST API reports datastore capacity; host CPU and memory usage are not available from it.": "REST API của vCenter chỉ cho biết dung lượng datastore; không có mức dùng CPU và bộ nhớ của máy chủ.",
-  "Hosts (vCenter)": "Máy chủ (vCenter)",
   "Recent tasks": "Tác vụ gần đây",
   "All tasks": "Tất cả tác vụ",
   "Failed tasks: {n}": "Tác vụ thất bại: {n}",
