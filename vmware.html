@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VMware · Rassvet</title>
+  <meta name="description" content="Manage VMware vCenter, ESXi and VMware Cloud Foundation (VCF 5.2 and 9.x) next to OpenStack in Rassvet: VMs, hosts, storage, NSX and SDDC lifecycle.">
+  <meta name="theme-color" content="#f6f8fb">
+  <meta property="og:title" content="VMware · Rassvet">
+  <meta property="og:description" content="Single binary. Rust + React. Monitors, command palette and compile-time extensions for OpenStack.">
+  <meta property="og:image" content="assets/img/overview.png">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script>
+    try { var t = localStorage.getItem("rassvet-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+</head>
+<body data-page="vmware">
+  <div class="progress" aria-hidden="true"></div>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <!-- ============================== NAV -->
+  <header class="nav" id="top">
+    <div class="container nav__inner">
+      <a class="brand" href="index.html" aria-label="Rassvet home">
+        <img src="assets/img/logo.svg" alt="" width="30" height="30">
+        <span>rassvet</span>
+      </a>
+      <nav class="nav__links" aria-label="Main">
+        <a href="multi-cloud.html" data-page="multi-cloud">Multi-cloud</a>
+        <a href="vmware.html" data-page="vmware">VMware</a>
+        <a href="palette.html" data-page="palette">Palette</a>
+        <a href="monitors.html" data-page="monitors">Monitors</a>
+        <a href="extensions.html" data-page="extensions">Extensions</a>
+        <a href="design.html" data-page="design">Design</a>
+        <a href="docs.html" data-page="docs">Docs</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="kbd-btn" data-open-palette aria-label="Open command palette">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span>Search</span><kbd>⌘K</kbd>
+        </button>
+        <button class="icon-btn" id="theme-toggle" aria-label="Toggle theme">
+          <svg class="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+        <a class="btn btn--sm btn--ghost hide-sm" href="https://github.com/botranvan/rassvet" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" class="gh"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0C17.3 4.3 18.3 4.6 18.3 4.6c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg>
+          GitHub
+        </a>
+        <button class="icon-btn burger" aria-label="Menu" aria-expanded="false">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================== VMWARE -->
+    <section class="section section--page section--clouds" id="vmware">
+      <div class="container">
+        <header class="section__head reveal">
+          <span class="eyebrow">VMware</span>
+          <h1 class="page-title">vCenter, ESXi and VCF.<br><span class="grad">Next to your OpenStack.</span></h1>
+          <p>Each cloud in Rassvet has a platform: OpenStack, vCenter, ESXi or VMware Cloud Foundation.
+            Manage your virtual machines, hosts, storage, networks and SDDC lifecycle from the same dashboard,
+            with the same command palette, in the same session as your OpenStack clouds.</p>
+        </header>
+
+        <div class="platforms">
+          <article class="platform reveal" data-platform="openstack">
+            <div class="platform__i"><svg viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19h11.5z"/></svg></div>
+            <h4>OpenStack</h4>
+            <p>Keystone password, two-step verification (TOTP) or an application credential. 2026.1 Gazpacho to 2026.2 Hibiscus.</p>
+          </article>
+          <article class="platform reveal" data-platform="vcenter">
+            <div class="platform__i"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
+            <h4>vCenter</h4>
+            <p>Virtual machines, templates, hosts, clusters, datastores and networks, from the vCenter APIs.</p>
+          </article>
+          <article class="platform reveal" data-platform="esxi">
+            <div class="platform__i"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg></div>
+            <h4>ESXi</h4>
+            <p>A standalone host, as an overview. Hosts that belong to a vCenter or VCF are reached through it.</p>
+          </article>
+          <article class="platform platform--hot reveal" data-platform="vcf">
+            <span class="card__badge">5.2 · 9.x</span>
+            <div class="platform__i"><svg viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div>
+            <h4>VMware Cloud Foundation</h4>
+            <p>The SDDC Manager, plus every workload domain's vCenter and NSX Manager, with one sign-in.</p>
+          </article>
+        </div>
+
+        <div class="split vm-split">
+          <div class="split__copy reveal">
+            <h2>Pick a platform,<br><span class="grad">then sign in.</span></h2>
+            <p>Signing in is two steps: choose the platform, then fill in that platform's form. A VCF sign-in
+              reaches the SDDC Manager, every workload domain's vCenter and the NSX Managers at once, and shows
+              them together.</p>
+            <ul class="checks">
+              <li>A unified overview: product, VMs, hosts, clusters, datastores</li>
+              <li>OpenStack and VMware clouds in one session, switched from the cloud menu</li>
+              <li>The command palette and lists work the same on every platform</li>
+              <li>Hosts behind a vCenter or VCF need no entry in <code>rassvet.toml</code></li>
+            </ul>
+          </div>
+
+          <div class="picker reveal" id="picker">
+            <div class="picker__card">
+              <div class="picker__brand"><img src="assets/img/logo.svg" alt="" width="26" height="26"><b>rassvet</b></div>
+              <div class="picker__step"><span>1</span> Platform</div>
+              <div class="picker__tiles" role="radiogroup" aria-label="Platform">
+                <button role="radio" aria-checked="true" data-p="openstack">OpenStack</button>
+                <button role="radio" aria-checked="false" data-p="vcenter">vCenter</button>
+                <button role="radio" aria-checked="false" data-p="esxi">ESXi</button>
+                <button role="radio" aria-checked="false" data-p="vcf">VCF</button>
+              </div>
+              <div class="picker__step"><span>2</span> <em id="picker-title">Sign in to OpenStack</em></div>
+              <div class="picker__form" id="picker-form"></div>
+              <div class="picker__go">Sign in</div>
+            </div>
+            <p class="picker__hint">Click a platform to see its sign-in form</p>
+          </div>
+        </div>
+
+        <div class="ux-grid vm-grid">
+          <div class="ux reveal"><span>VMs</span><h4>Virtual machines</h4><p>Create from scratch, an ISO or a content library template. Power, resize, remote console, snapshots, templates, OVF export and bulk actions.</p></div>
+          <div class="ux reveal"><span>Hardware</span><h4>Devices and security</h4><p>vGPU, SR-IOV adapters, DirectPath I/O passthrough, serial and USB, vTPM and VM encryption with native or KMIP key providers, Fault Tolerance.</p></div>
+          <div class="ux reveal"><span>Compute</span><h4>Hosts and clusters</h4><p>Maintenance mode, host power and services, HA and DRS with VM and host rules, resource pools, performance charts and alarms.</p></div>
+          <div class="ux reveal"><span>Storage · Network</span><h4>Datastores and networks</h4><p>Datastore browser and file transfer, datastore clusters, vSAN health, storage policies, distributed port groups and host networking.</p></div>
+          <div class="ux reveal"><span>VCF</span><h4>SDDC lifecycle</h4><p>Workload domains, clusters and edge clusters. Upgrades with check sets, certificates, password rotation, backups and licenses.</p></div>
+          <div class="ux reveal"><span>NSX</span><h4>Software-defined networking</h4><p>Segments, tier-1 gateways and the tier-0 view, distributed firewall policies, rules and groups.</p></div>
+        </div>
+
+        <div class="clouds__grid clouds__grid--two">
+          <div class="code reveal">
+            <div class="code__bar"><span>rassvet.toml: a VCF cloud with roles</span><button class="copy" data-copy="#vmware-src">Copy</button></div>
+<pre id="vmware-src"><code>[[<span class="t">cloud</span>]]
+<span class="k">id</span>       = <span class="s">"vcf"</span>
+<span class="k">name</span>     = <span class="s">"VCF"</span>
+<span class="k">platform</span> = <span class="s">"vcf"</span>      <span class="c"># openstack | vcenter | esxi | vcf</span>
+<span class="k">url</span>      = <span class="s">"https://sddc-manager.example.com"</span>
+<span class="c"># the password is only sent to vCenters in these domains</span>
+<span class="k">vcenter_domains</span> = [<span class="s">"example.com"</span>]
+
+[<span class="t">cloud.access</span>]
+<span class="k">default_role</span> = <span class="s">"viewer"</span>
+<span class="k">admins</span>       = [<span class="s">"administrator@vsphere.local"</span>]
+<span class="k">operators</span>    = [<span class="s">"*@ops.example.com"</span>]</code></pre>
+          </div>
+
+          <div class="hood reveal">
+            <h3>Safe by design</h3>
+            <dl>
+              <div><dt>Roles inside Rassvet</dt><dd><code>viewer</code>, <code>operator</code> and <code>admin</code> per cloud, enforced by the server, on top of vCenter and SDDC Manager permissions.</dd></div>
+              <div><dt>Allowlisted gateways</dt><dd>Only the calls the pages make are forwarded, matched by method and path. Credentials stay on the server.</dd></div>
+              <div><dt>Audit log</dt><dd>Every change is logged on the <code>rassvet::audit</code> target, and oversized answers are refused.</dd></div>
+              <div><dt>VMware extensions</dt><dd>The same extension model, scoped to the vCenter paths an extension declares. Supervisors and vSphere Namespaces (VKS) ship built in.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+    <nav class="pager container" aria-label="More pages">
+      <a class="pager__link" href="multi-cloud.html"><small>← Previous</small><b>Multi-cloud</b></a>
+      <a class="pager__link pager__link--next" href="palette.html"><small>Next →</small><b>Command palette</b></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div class="brand"><img src="assets/img/logo.svg" alt="" width="26" height="26"><span>rassvet</span></div>
+      <p>Next-gen dashboard for OpenStack and VMware · Rust + React · Released under the license in the repository.</p>
+      <div class="footer__links">
+        <a href="https://github.com/botranvan/rassvet" target="_blank" rel="noopener">GitHub</a>
+        <a href="docs.html">Docs</a>
+        <a href="#top">Back to top ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ============================== REAL COMMAND PALETTE -->
+  <div class="cmdk" id="cmdk" role="dialog" aria-modal="true" aria-label="Command palette" hidden>
+    <div class="cmdk__backdrop" data-close></div>
+    <div class="cmdk__panel">
+      <div class="cmdk__input">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="cmdk-input" type="text" placeholder="Search sections, actions… try “mon” or “theme”" autocomplete="off" spellcheck="false">
+        <kbd>Esc</kbd>
+      </div>
+      <ul class="cmdk__list" id="cmdk-list" role="listbox"></ul>
+      <div class="cmdk__foot"><span>↑↓ to move</span><span>↵ to open</span><span class="r">This palette is a tiny tribute to the real one</span></div>
+    </div>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden><img alt=""><button class="icon-btn" aria-label="Close">✕</button></div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="assets/js/main.js" defer></script>
+</body>
+</html>

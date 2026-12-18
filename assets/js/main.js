@@ -87,7 +87,7 @@
     requestAnimationFrame(step);
   };
   // Stagger siblings that reveal together.
-  $$(".bento, .principles, .ux-grid, .gallery, .steps, .hero__copy, .monitor-grid, .flow, .benefits").forEach((g) =>
+  $$(".bento, .principles, .ux-grid, .gallery, .steps, .hero__copy, .monitor-grid, .flow, .benefits, .platforms").forEach((g) =>
     $$(":scope > .reveal", g).forEach((el, i) => el.style.setProperty("--d", `${Math.min(i, 8) * 0.07}s`)));
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
@@ -272,6 +272,7 @@
   const commands = [
     { g: "Pages", i: "layers", l: "Home", k: "overview features start", run: go("index.html") },
     { g: "Pages", i: "globe", l: "Multi-cloud", k: "several clouds switch sign in one session tabs", run: go("multi-cloud.html") },
+    { g: "Pages", i: "server", l: "VMware", k: "vcenter esxi vcf vsphere nsx vsan sddc", run: go("vmware.html") },
     { g: "Pages", i: "hash", l: "Command palette", k: "cmdk search keyboard ctrl k", run: go("palette.html") },
     { g: "Pages", i: "chart", l: "Monitors", k: "prometheus dashboards yaml charts cpu memory", run: go("monitors.html") },
     { g: "Pages", i: "code", l: "Extensions", k: "develop crate sdk plugin octavia magnum designate", run: go("extensions.html") },
@@ -692,6 +693,36 @@ ${k("export const")} cleanup: ${t("CleanupContribution")} = {
   });
   lb.addEventListener("click", closeLightbox);
 
+  /* ------------------------------------------------ platform picker */
+  if ($("#picker")) {
+    const FORMS = {
+      openstack: { title: "Sign in to OpenStack", fields: ["Domain|Default", "Username|alice", "Password|••••••••••"], note: "Two-step verification asks for an authentication code next. Or use an application credential." },
+      vcenter: { title: "Sign in to vCenter", fields: ["User name|administrator@vsphere.local", "Password|••••••••••"], note: "VMs, templates, hosts, clusters, datastores and networks from this vCenter." },
+      esxi: { title: "Sign in to an ESXi host", fields: ["User name|root", "Password|••••••••••"], note: "A standalone host, shown as an overview." },
+      vcf: { title: "Sign in to VMware Cloud Foundation", fields: ["User name|ops@vsphere.local", "Password|••••••••••"], note: "One sign-in reaches the SDDC Manager, every workload domain's vCenter and the NSX Managers." },
+    };
+    const form = $("#picker-form");
+    const title = $("#picker-title");
+    const tiles = $$("#picker .picker__tiles button");
+    let pickerTouched = false;
+    const pick = (id) => {
+      const f = FORMS[id];
+      tiles.forEach((t) => t.setAttribute("aria-checked", String(t.dataset.p === id)));
+      title.textContent = f.title;
+      form.innerHTML = f.fields.map((x, i) => { const [label, value] = x.split("|"); return `<label style="animation-delay:${i * 0.05}s">${label}<span class="mc__field">${value}</span></label>`; }).join("")
+        + `<p class="note" style="animation-delay:${f.fields.length * 0.05}s">${f.note}</p>`;
+    };
+    tiles.forEach((t) => t.addEventListener("click", () => { pickerTouched = true; pick(t.dataset.p); }));
+    pick("openstack");
+    // Walk through the platforms until the visitor picks one.
+    let pi = 0, pickerTimer;
+    new IntersectionObserver((e) => {
+      clearInterval(pickerTimer);
+      if (!e[0].isIntersecting || pickerTouched || reduced) return;
+      pickerTimer = setInterval(() => { if (pickerTouched) return clearInterval(pickerTimer); pi = (pi + 1) % tiles.length; pick(tiles[pi].dataset.p); }, 2600);
+    }, { threshold: 0.4 }).observe($("#picker"));
+  }
+
   /* ------------------------------------------------ multi-cloud demo */
   if ($("#mc")) {
     const CLOUDS = {
@@ -701,9 +732,10 @@ ${k("export const")} cleanup: ${t("CleanupContribution")} = {
       saigon: { name: "Saigon lab", user: "alice", project: "web-team", region: "RegionOne", release: "2026.1 Gazpacho", c: "#2d8cff",
         quota: [["Instances", 4, 10], ["vCPUs", 8, 20], ["RAM", 16, 50, " GiB"], ["Floating IPs", 1, 3], ["Volumes", 3, 10], ["Networks", 2, 5]],
         svc: ["Nova", "Neutron", "Cinder", "Glance", "Designate", "Swift"] },
-      prod: { name: "Production", user: "ops", project: "platform", region: "RegionTwo", release: "2026.2 Hibiscus", c: "#ff9f1c",
-        quota: [["Instances", 86, 200], ["vCPUs", 312, 800], ["RAM", 1180, 3200, " GiB"], ["Floating IPs", 41, 64], ["Volumes", 140, 400], ["Networks", 18, 40]],
-        svc: ["Nova", "Neutron", "Cinder", "Glance", "Octavia", "Magnum", "Designate", "Monitors"] },
+      prod: { name: "VCF production", user: "ops@vsphere.local", project: "mgmt-domain", region: "sfo-w01", release: "VCF 9.0", c: "#ff9f1c",
+        heading: "VCF production", sub: "Signed in as ops@vsphere.local to the SDDC Manager and 3 workload domains.",
+        quota: [["CPU", 182, 480, " GHz"], ["Memory", 2860, 6144, " GiB"], ["vSAN storage", 148, 320, " TiB"], ["Hosts connected", 31, 32], ["VMs powered on", 386, 412], ["Datastores", 18, 24]],
+        svc: ["SDDC Manager", "vCenter", "NSX", "vSAN", "vLCM", "VKS"] },
     };
     const mc = $("#mc");
     const el = (id) => $("#mc-" + id);
@@ -733,8 +765,8 @@ ${k("export const")} cleanup: ${t("CleanupContribution")} = {
       el("cloud-name").textContent = c.name;
       el("project").textContent = c.project;
       el("region").textContent = c.region;
-      el("heading").textContent = c.project;
-      el("sub").textContent = `Signed in as ${c.user} on ${c.name}, region ${c.region}.`;
+      el("heading").textContent = c.heading || c.project;
+      el("sub").textContent = c.sub || `Signed in as ${c.user} on ${c.name}, region ${c.region}.`;
       el("release").textContent = c.release;
       el("quota").innerHTML = c.quota.map(([n, u, m, suf = ""]) =>
         `<div><div class="q__row"><b>${n}</b><span>${u}${suf} of ${m}${suf}</span></div><div class="q__bar"><i data-w="${(u / m) * 100}"></i></div></div>`).join("");
@@ -778,7 +810,7 @@ ${k("export const")} cleanup: ${t("CleanupContribution")} = {
       dlg.hidden = false;
       el("dlg-user").textContent = ""; el("dlg-pass").textContent = "";
       await sleep(300);
-      await typeInto(el("dlg-user"), "ops");
+      await typeInto(el("dlg-user"), "ops@vsphere.local");
       await typeInto(el("dlg-pass"), "correcthorse", true);
       await sleep(250);
       el("dlg-ok").classList.add("is-press"); await sleep(160); el("dlg-ok").classList.remove("is-press");
@@ -787,7 +819,7 @@ ${k("export const")} cleanup: ${t("CleanupContribution")} = {
       signed.push("prod");
       current = "prod";
       render(true);
-      toast("Signed in to Production. Still signed in to the others");
+      toast("Signed in to VCF production. Still signed in to the OpenStack clouds");
     });
 
     reset();
