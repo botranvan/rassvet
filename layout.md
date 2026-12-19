@@ -127,16 +127,70 @@ Rules:
 - A new resource kind is cheap to search: prefer the API's name filter (`search`), else a `list`
   cached for a minute; never fetch details per row.
 
-## 5. Lists (`DataTable`)
+## 5. Lists, items and their menus
 
 Every list passes `tableId`, `noun`, `rowLabel`, `onRefresh`/`refreshing`, and `bulkActions` where
 actions exist. Tables never scroll sideways: give columns `width` and `hideBelow`; long text is cut
 with "…" unless the column sets `wrap: true`. Name cells are `font-medium` and link to the detail
-page; IDs are `mono`. Every resource row has a ⋮ menu (hidden on rows without entries). The empty
-text says what is missing and, when useful, how to add one ("No containers yet. Create one to
-start uploading files.").
+page; IDs are `mono`. The empty text says what is missing and, when useful, how to add one ("No
+containers yet. Create one to start uploading files."); a filtered list that matches nothing says
+so ("No endpoints match these filters.").
 
-## 6. Dialogs and forms
+**Row / item menu on the right.** Every row or item that has actions ends with a ⋮ button on its
+right that opens its menu:
+- `DataTable`: `rowActions={(row) => MenuEntry[]}` adds the ⋮ column as the last column (hidden on
+  rows without entries; disabled entries say why).
+- Rows of a `SimpleTable`, items of a card list or grid, tree nodes: a last cell / right-aligned
+  `<ActionMenu items={…} />` (kebab variant) with the same entries.
+- Detail page: the same entries in the header's `<ActionMenu variant="button" />`.
+- Entries come from one hook per resource (`{ items, dialogs }`), never built twice. Order: View
+  details / open, then everyday actions, then groups under `{ heading }` or `"-"` separators, the
+  red `danger` delete last. Long menus are grouped, not cut.
+
+## 6. Data: loading, paging, polling, errors
+
+**Async loading.** Data comes from TanStack Query hooks (`useOsList` / `useOsGet` / `useOsPaged`,
+VMware `useVs` / `useAcross`, extension hooks); pages never fetch in effects or block on a spinner.
+- The page frame renders at once: back link, `PageHeader` (a fallback title such as
+  `tr("Volume")` until the name arrives), tabs.
+- Lists show skeleton rows through `loading` (`isPending` of the query, only while there is
+  something to load: `loading={!!vc && q.isPending}`), never an empty-state text before the first
+  answer. Rows that arrive in parts use `loadingMore`; two-step lists show pending rows
+  (`remote.rowState`, `pendingCell`) and a "loaded n of m / retry" line (`remote.details`).
+- Detail cards render what is known and `"—"` for missing values; parts loaded separately (a
+  card, a tab count `"…"`) load on their own and do not hold back the page.
+- Refresh: the table's refresh button (`onRefresh` / `refreshing`) and the header actions never
+  remount the page; after a change the dialog invalidates the cached lists it touched
+  (`ActionDialog refresh`, `PlatformAction scope`) instead of reloading.
+- Polling only while something is in progress (`poll`: building, attaching, migrating, a task
+  running): every 4 s, stopped when the state settles; two-step lists poll the busy rows only.
+
+**Pagination.**
+- Default: client-side paging built into `DataTable` (10 / 20 / 50 / 100, default 20, remembered
+  per `tableId`), with sort, filter and CSV on all rows.
+- Lists that can grow large on an API with markers (Nova, Neutron, Cinder, Barbican…): server
+  paging through `useOsPaged` + `DataTable remote` (Previous / Next, page size, server filters and
+  sort). Heavy rows: two-step list (light list first, details row by row).
+- APIs without paging: fetch once, cap the size (gateway `all_pages` at 5000, Glance 2000) and show
+  the truncated notice; Keystone searches on the server (`onSearch`).
+- VMware lists read from several vCenters are merged by `useAcross` and paged on the client.
+- Never hand-roll paging controls; never load every page of a marker API just to count.
+
+**Errors.**
+- A failed query shows `ErrorNotice` (message + request ID) in place: at the top of the page or
+  of the tab / card that failed (`className="mb-4"`), next to whatever still loaded. One failing
+  source does not hide the others (`useAcross` lists the vCenters that failed, the rest show).
+- Optional or probing calls (a feature the server may not have) use `retry: false` and show the
+  missing part as "Not available" / a muted line, not a red error.
+- Operations: the dialog keeps the error inside it (`ActionDialog` / `PlatformAction`, submit stays
+  enabled to retry); success closes it with a `done` toast. Bulk actions show per-row results and
+  keep failed rows selected.
+- Not found (404) on a detail page: `ErrorNotice` under the header with the back link still there.
+- Permission errors: hide or disable (with the reason) what the user cannot do when it is known
+  in advance (admin role, service missing); otherwise show the API's 403 message as an error.
+- Never swallow an error, never show raw JSON or a stack, never retry operations silently.
+
+## 7. Dialogs and forms
 
 `ActionDialog` / `PlatformAction` for one operation: title as a question or a verb phrase,
 `submitLabel` repeats the verb ("Delete volume"), `done` toast after success, cached lists
@@ -146,7 +200,7 @@ Hints under a field explain consequences, not the label. Destructive operations 
 name the object. Disabled actions give the reason (`disabled: "Power off the virtual machine
 first"` in menus, `title` on buttons).
 
-## 7. Text and spacing
+## 8. Text and spacing
 
 - Sentence case everywhere, no all-caps. All UI text through `tr()`; add the Vietnamese line to
   `lib/i18n/vi.ts`.
@@ -155,12 +209,19 @@ first"` in menus, `title` on buttons).
   error blocks `mb-4`, card grids `gap-6`.
 - Rows inside cards that sit next to other columns (e.g. the wizard's step list) use container
   queries (`@container` + `@3xl:` / `@max-3xl:`), not viewport breakpoints.
-- Tabs: at most six visible, the rest go into the "Others" menu (built into `Tabs`); order the
-  most used first.
+- **Six + Others.** Every horizontal row of navigation or buttons shows at most six entries; the
+  rest go into an "Others" menu at its end, most used first:
+  - page tabs and sub-tabs (tabs inside a tab, view switches): `Tabs` does it (it shows fewer
+    when the row is too narrow, never scrolls sideways);
+  - page header actions, card actions, table toolbars: at most six controls (pickers included);
+    more go into an `ActionMenu variant="button"` as the last control (on detail pages the ⋮
+    `ActionMenu` already holds the resource's actions, so only the most used stay as buttons);
+  - the left menu groups, row menus and the command palette are lists, not rows: group them with
+    headings instead.
 - Colours come from the design tokens (see "Design system" in `PROJECT_CONTEXT.md`); admin mode is
   amber, status LEDs green / amber / red only for real state.
 
-## 8. Platforms and extensions
+## 9. Platforms and extensions
 
 VMware pages (`ui/src/platforms/vcf`, `ui/src/platforms/vsphere`) and extension UIs follow this
 file exactly like OpenStack pages; only the data hooks differ (`vs` / `vim` / `useAcross` /
@@ -168,11 +229,13 @@ file exactly like OpenStack pages; only the data hooks differ (`vs` / `vim` / `u
 never by hiding OpenStack code paths: changing a shared component must leave OpenStack pages as
 they were (check them on `ui/mock/openstack`).
 
-## 9. Checking a page
+## 10. Checking a page
 
 Run the page on the mock of its platform (`ui/mock/openstack`, `ui/mock/vcf`; see their
 READMEs), at 390 px and at 1440 px: no sideways scroll, header actions wrap under the title,
 the primary button opens the right dialog, every tab with a create action shows it in the header.
-Then press Ctrl K: the page is under "Go to", its "Create …" entry opens the same dialog (also
+Load it with the network slowed (skeleton rows, no "No …" flash), with one source failing
+(`ErrorNotice` in place, the rest shown), and past one page of rows (paging works, page size kept).
+Every row with actions has its ⋮ on the right. Then press Ctrl K: the page is under "Go to", its "Create …" entry opens the same dialog (also
 `<path>?new=1` typed in the address bar), and a resource's name or pasted ID finds it and lands on
 its detail page or row.
