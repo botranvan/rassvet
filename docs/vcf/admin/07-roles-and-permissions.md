@@ -57,15 +57,16 @@ which starts a custom role from them.
 ## Permissions on inventory objects
 
 A permission gives one user or group one role on one object, optionally for everything inside it. Each
-object's page has a **Permissions** tab; the lists open it straight from a row's **⋮** menu:
+object's page has a **Permissions** tab (on the host and VM pages it is in the **Others ▾** menu of the tab
+row); the lists open it straight from a row's **⋮** menu:
 
 | Object | Where |
 |--------|-------|
 | VM folder | **Compute → VM folders** → folder name, **Permissions** tab (or row **⋮ → Permissions**) |
 | Cluster | **vCenter → Clusters** (vCenter cloud: **Inventory → Clusters**) → cluster name, **Permissions** tab (or row **⋮ → Permissions**) |
-| ESXi host | **vCenter → Hosts** (vCenter cloud: **Inventory → ESXi hosts**) → host name, **Permissions** tab |
+| ESXi host | **vCenter → Hosts** (vCenter cloud: **Inventory → ESXi hosts**) → host name, **Others → Permissions** |
 | Datastore | **Storage → Datastores** → datastore name, **Permissions** tab (or row **⋮ → Permissions**) |
-| Virtual machine | VM page, **Permissions** tab (or **Actions → Permissions**) |
+| Virtual machine | VM page, **Others → Permissions** (or **Actions → Permissions**) |
 
 The tab lists each permission that applies to the object:
 

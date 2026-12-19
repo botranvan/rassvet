@@ -7,6 +7,7 @@ import {
   forwardRef,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -437,6 +438,11 @@ export function Ellipsis({
   );
 }
 
+/** Layout rule: a page shows at most six tabs; the rest are entries of the "Others" menu after them. */
+const MAIN_TABS = 6;
+const TAB = "shrink-0 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap";
+const OTHERS = "inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap";
+
 export function Tabs<T extends string>({
   value,
   onChange,
@@ -445,11 +451,43 @@ export function Tabs<T extends string>({
 }: {
   value: T;
   onChange: (v: T) => void;
+  /** Most used first: past the sixth, tabs go into the "Others" menu. */
   tabs: { id: T; label: string }[];
   className?: string;
 }) {
-  // Pages with many tabs scroll them sideways: keep the current one in view (e.g. opened by `?tab=`).
+  const row = useRef<HTMLDivElement>(null);
+  const sizes = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  // Tabs shown before "Others": six at most, fewer when the row is too narrow for them, so it never scrolls
+  // sideways. Measured on copies of the tabs and of the "Others" button; room is kept for its longest label
+  // ("Others: <tab>"), so the tabs stay put when another one is opened.
+  const [fit, setFit] = useState(() => Math.min(MAIN_TABS, tabs.length));
+  const labels = tabs.map((t) => t.label).join("\n");
+  useLayoutEffect(() => {
+    const box = row.current;
+    const copies = sizes.current;
+    if (!box || !copies) return;
+    const layout = () => {
+      const room = box.clientWidth;
+      if (!room) return; // not shown yet (a closed dialog, a hidden panel)
+      const tab = [...copies.querySelectorAll<HTMLElement>("[data-tab]")].map((e) => e.offsetWidth);
+      const more = [...copies.querySelectorAll<HTMLElement>("[data-others]")].map((e) => e.offsetWidth);
+      const gap = parseFloat(getComputedStyle(copies).columnGap) || 0;
+      const need = (n: number) =>
+        tab.slice(0, n).reduce((a, b) => a + b, 0) + gap * (n - 1) + (n < tab.length ? gap + Math.max(more[0], ...more.slice(n + 1)) : 0);
+      let n = Math.min(MAIN_TABS, tab.length);
+      while (n > 1 && need(n) > room) n--;
+      setFit(n);
+    };
+    layout();
+    const watch = new ResizeObserver(layout);
+    watch.observe(box);
+    watch.observe(copies);
+    return () => watch.disconnect();
+  }, [labels]);
+  const main = tabs.slice(0, fit);
+  const others = tabs.slice(fit);
+  // If even one tab and "Others" don't fit, the row scrolls: keep the current tab in view (e.g. opened by `?tab=`).
   useEffect(() => {
     const box = list.current;
     const el = box?.querySelector<HTMLElement>("[aria-selected=true]");
@@ -461,27 +499,110 @@ export function Tabs<T extends string>({
   return (
     // The base line is an inset shadow rather than a border so the active tab's underline can cover it without
     // overflowing the container — overflow-x-auto would otherwise make that 1px overflow scroll vertically.
-    <div
-      ref={list}
-      role="tablist"
-      className={cn("flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)]", className)}
-    >
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="tab"
-          aria-selected={value === t.id}
-          onClick={() => onChange(t.id)}
-          className={cn(
-            "shrink-0 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap text-muted hover:text-ink",
-            value === t.id ? "border-cable text-ink" : "border-transparent",
-          )}
-        >
-          {t.label}
-        </button>
-      ))}
+    <div ref={row} className={cn("relative flex min-w-0 shadow-[inset_0_-1px_0_var(--color-line)]", className)}>
+      <div ref={list} role="tablist" className="flex min-w-0 gap-1 overflow-x-auto overflow-y-hidden">
+        {main.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={value === t.id}
+            onClick={() => onChange(t.id)}
+            className={cn(TAB, "text-muted hover:text-ink", value === t.id ? "border-cable text-ink" : "border-transparent")}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {others.length > 0 && <OtherTabs tabs={others} value={value} onChange={onChange} />}
+      <div ref={sizes} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 flex h-0 w-max gap-1 overflow-hidden">
+        {tabs.map((t) => (
+          <span key={t.id} data-tab className={TAB}>
+            {t.label}
+          </span>
+        ))}
+        {[tr("Others"), ...tabs.map((t) => tr("Others: {tab}", { tab: t.label }))].map((l, i) => (
+          <span key={i} data-others className={OTHERS}>
+            {l}
+            <Icon name="chevron-down" className="size-3.5" />
+          </span>
+        ))}
+      </div>
     </div>
+  );
+}
+
+/** "Others ▾" after the main tabs: a menu of the remaining ones. Names the open tab when it is one of them. */
+function OtherTabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const current = tabs.find((t) => t.id === value);
+  const items = () => [...(menu.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+  useEffect(() => {
+    if (!open) return;
+    // Focus the open tab's entry (or the first) so the arrows and Enter work at once.
+    const t = setTimeout(() => (menu.current?.querySelector<HTMLButtonElement>("[aria-current=true]") ?? items()[0])?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [open]);
+  const move = (d: number | "first" | "last") => {
+    const all = items();
+    if (!all.length) return;
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    all[d === "first" ? 0 : d === "last" ? all.length - 1 : (i + d + all.length) % all.length].focus();
+  };
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && !open) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+        className={cn("ml-1", OTHERS, "text-muted hover:text-ink aria-expanded:text-ink", current ? "border-cable text-ink" : "border-transparent")}
+      >
+        {current ? tr("Others: {tab}", { tab: current.label }) : tr("Others")}
+        <Icon name="chevron-down" className={cn("size-3.5 transition-transform duration-150", open && "rotate-180")} />
+      </button>
+      <Floating anchor={btn.current} open={open} onClose={() => setOpen(false)} minWidth={200} maxHeight={440}>
+        <div
+          ref={menu}
+          role="menu"
+          aria-label={tr("Others")}
+          className="overflow-y-auto p-1.5"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") (e.preventDefault(), move(1));
+            else if (e.key === "ArrowUp") (e.preventDefault(), move(-1));
+            else if (e.key === "Home") (e.preventDefault(), move("first"));
+            else if (e.key === "End") (e.preventDefault(), move("last"));
+            else if (e.key === "Tab") setOpen(false);
+          }}
+        >
+          {tabs.map((t) => (
+            <MenuItem
+              key={t.id}
+              role="menuitem"
+              active={t.id === value}
+              aria-current={t.id === value || undefined}
+              onClick={() => {
+                setOpen(false);
+                onChange(t.id);
+                btn.current?.focus();
+              }}
+            >
+              <span className="min-w-0 flex-1">{t.label}</span>
+              {t.id === value && <Icon name="check" className="size-3.5" />}
+            </MenuItem>
+          ))}
+        </div>
+      </Floating>
+    </>
   );
 }
 

@@ -129,7 +129,8 @@ column and filter. The top bar shows where you are, the cloud switcher and your 
 have no projects, regions or command palette.
 
 In a list, click a name (or **⋮ → View details**) to open that item's page; the other ⋮ entries are quick
-actions. Every dropdown has a search box: type to narrow its choices.
+actions. Every dropdown has a search box: type to narrow its choices. A page shows at most six tabs (fewer in a
+narrow window); the others are in the **Others ▾** menu at the end of the tab row.
 
 ## Work with several clouds
 

@@ -7242,6 +7242,8 @@ const vi: Record<string, string> = {
   "Edge node": "Edge node",
   "Public cloud gateway": "Public cloud gateway",
   "Drop a zone file here, or choose one; or paste it below.": "Thả zone file vào đây hoặc chọn tệp; hoặc dán nội dung bên dưới.",
+  "Others": "Khác",
+  "Others: {tab}": "Khác: {tab}",
 };
 
 export default vi;

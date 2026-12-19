@@ -29,8 +29,15 @@ export default async ({ open, settle, shot, BASE }) => {
       await settle(page, 900);
     }
   };
+  /** Opens a tab; past the sixth, tabs are entries of the "Others" menu. */
   const tab = async (page, name) => {
-    await page.getByRole("tab", { name }).first().click();
+    const t = page.getByRole("tab", { name });
+    if (await t.count()) await t.first().click();
+    else {
+      await page.getByRole("button", { name: /^Others/ }).first().click();
+      await page.waitForTimeout(300);
+      await page.getByRole("menuitem", { name }).first().click();
+    }
     await settle(page, 900);
   };
   /** Opens a Picker (combobox) by label and picks an option. */

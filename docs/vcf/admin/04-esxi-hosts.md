@@ -69,7 +69,8 @@ the host's state.
 ## The host page
 
 The header shows the connection state, *In maintenance* when it is, the product version and the workload
-domain.
+domain. Up to six tabs are shown; **Events** and **Permissions** are in the **Others ▾** menu after them (in a
+narrow window, more tabs move there).
 
 | Tab | What you find |
 |---|---|
@@ -79,8 +80,8 @@ domain.
 | **Storage** | datastores and storage adapters |
 | **PCI devices** | DirectPath I/O passthrough and SR-IOV |
 | **Performance** | real-time CPU, memory, network and disk: the last hour, one sample every 20 seconds; **Show as table** switches to numbers |
-| **Events** | the newest 200 events vCenter keeps for the host: time, event type, message, user (**▸** shows a long message whole) |
-| **Permissions** | who has which vCenter role on the host; add, change and remove them ([Roles and permissions](07-roles-and-permissions.md)) |
+| **Others → Events** | the newest 200 events vCenter keeps for the host: time, event type, message, user (**▸** shows a long message whole) |
+| **Others → Permissions** | who has which vCenter role on the host; add, change and remove them ([Roles and permissions](07-roles-and-permissions.md)) |
 
 ![The Overview tab of a host](../images/admin/04-host-overview.png)
 

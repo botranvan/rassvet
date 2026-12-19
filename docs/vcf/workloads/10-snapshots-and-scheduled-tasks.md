@@ -50,7 +50,7 @@ To keep some snapshots and delete others, or to revert, open the VM and use its 
 
 ## Scheduled tasks
 
-Scheduled tasks belong to a VM. Open the VM and go to its **Scheduled tasks** tab. Creating, editing and
+Scheduled tasks belong to a VM. Open the VM and choose **Others → Scheduled tasks**. Creating, editing and
 deleting them needs the **admin** role.
 
 ![Scheduled tasks tab of a VM](../images/workloads/10-scheduled-tasks.png)

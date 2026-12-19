@@ -113,7 +113,7 @@ described in [Datastores and storage policies](08-datastores-and-storage-policie
 
 ## Security and devices
 
-The **Security and devices** tab groups the rest.
+The **Security and devices** tab (in the **Others ▾** menu of the tab row) groups the rest.
 
 ![Security and devices tab of a running VM](../images/workloads/04-security-devices.png)
 

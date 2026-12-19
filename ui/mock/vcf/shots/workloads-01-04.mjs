@@ -11,8 +11,15 @@ export default async ({ open, settle, shot, BASE }) => {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
   };
+  /** Opens a tab; past the sixth, tabs are entries of the "Others" menu. */
   const tab = async (page, name) => {
-    await page.getByRole("tab", { name }).first().click();
+    const t = page.getByRole("tab", { name });
+    if (await t.count()) await t.first().click();
+    else {
+      await page.getByRole("button", { name: /^Others/ }).first().click();
+      await page.waitForTimeout(300);
+      await page.getByRole("menuitem", { name }).first().click();
+    }
     await settle(page, 900);
   };
   const menu = async (page, item) => {
@@ -127,6 +134,12 @@ export default async ({ open, settle, shot, BASE }) => {
     await p.goto(BASE + VM);
     await settle(p, 2000);
     await shot(p, "workloads/03-vm-overview");
+    // Tabs past the sixth are in the Others menu.
+    await p.getByRole("button", { name: /^Others/ }).click();
+    await p.waitForTimeout(400);
+    await shot(p, "workloads/03-vm-others-menu");
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(300);
     await actions(p);
     await shot(p, "workloads/03-vm-actions-menu");
     await menu(p, /^Clone/);
@@ -243,8 +256,7 @@ export default async ({ open, settle, shot, BASE }) => {
     const p = b.page;
     await p.goto(BASE + "/vsphere/vms/w01-vc01/vm-206");
     await settle(p, 1500);
-    await p.getByRole("tab", { name: /^Security and devices/ }).click();
-    await settle(p, 1200);
+    await tab(p, /^Security and devices/);
     await p.getByRole("button", { name: "Encrypt" }).click();
     await settle(p, 800);
     await shot(p, "workloads/04-encrypt", { locator: dialog });
@@ -256,8 +268,7 @@ export default async ({ open, settle, shot, BASE }) => {
     // PCI passthrough and SR-IOV of a GPU VM
     await p.goto(BASE + "/vsphere/vms/w01-vc01/vm-210");
     await settle(p, 1500);
-    await p.getByRole("tab", { name: /^Security and devices/ }).click();
-    await settle(p, 1200);
+    await tab(p, /^Security and devices/);
     await p.getByRole("heading", { name: "USB controllers and GPUs" }).first().evaluate((el) => el.scrollIntoView({ block: "start" }));
     await p.waitForTimeout(300);
     await shot(p, "workloads/04-passthrough");

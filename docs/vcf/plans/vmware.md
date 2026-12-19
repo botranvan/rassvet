@@ -1436,6 +1436,15 @@ headings, the name opens the object's page, **⋮** for quick actions; forms and
   (also a folder's VMs tab), clusters, hosts, folders, datastores (also a host's storage and a datastore
   cluster's datastores), content libraries, storage policies, customization specs, datastore clusters, vCenter
   roles, key providers, workload domains, bundles, SDDC Manager tasks and NSX firewall policies.
+- Tabs follow a layout rule: at most six on a page, the rest in an **Others ▾** menu at the end of the row, so
+  the row never scrolls sideways. `Tabs` does it for every page: it measures copies of the tabs and shows
+  fewer than six when the row is too narrow (at 1280 px with the left menu expanded: five on the VM page),
+  keeping room for the longest *Others: <tab>* label, so the count depends on the width only and the tabs
+  don't move when another one is opened. The trigger reads *Others: Events* while a tab from the menu is open,
+  the menu works with the arrow keys, and `?tab=` links still open any tab. The VM page keeps Overview,
+  Performance, Disks, Network adapters, CD/DVD drives and Snapshots (Snapshots moved ahead of Security and
+  devices) and puts Security and devices, Scheduled tasks, Events and Permissions in **Others**; the host page
+  puts Events and Permissions there. No other page has more than six tabs; OpenStack pages look the same.
 - Not done: pages for NSX segments, tier-1 gateways and groups, and for VM networks; creating a cluster from a
   domain's **Clusters** tab (it stays on **SDDC Manager → Clusters**); links from the dashboard cards. The
   storage policy list call doesn't say which policies are built in, so the list's **⋮** still offers **Edit**

@@ -63,7 +63,7 @@ type Hw =
   | { kind: "network"; nic: string; current?: string }
   | { kind: "device"; op: DeviceOp };
 
-const TABS = ["overview", "performance", "disks", "nics", "cdroms", "devices", "snapshots", "scheduled", "events", "permissions"] as const;
+const TABS = ["overview", "performance", "disks", "nics", "cdroms", "snapshots", "devices", "scheduled", "events", "permissions"] as const;
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
@@ -175,8 +175,8 @@ export default function VmDetail() {
                 id: "cdroms",
                 label: tr("CD/DVD drives ({n})", { n: cdroms.length }),
               },
-              { id: "devices", label: tr("Security and devices") },
               { id: "snapshots", label: tr("Snapshots") },
+              { id: "devices", label: tr("Security and devices") },
               { id: "scheduled", label: tr("Scheduled tasks") },
               { id: "events", label: tr("Events") },
               { id: "permissions", label: tr("Permissions") },

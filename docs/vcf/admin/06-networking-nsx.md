@@ -97,7 +97,7 @@ objects are connected to it.
 Segments then show up as networks for VM network adapters (see
 [VM networks](../workloads/09-vm-networks.md)). An **SR-IOV network adapter** can also use an NSX segment, as
 long as the segment is on a distributed switch (NSX doesn't support SR-IOV on N-VDS networks); it is added on
-the VM's **Security and devices** tab (see
+the VM's **Others → Security and devices** tab (see
 [VM hardware and settings](../workloads/04-vm-hardware-and-settings.md)).
 
 ## Tier-1 gateways

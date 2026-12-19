@@ -23,18 +23,21 @@ every 20 seconds.
 ## The VM page
 
 The header shows power state, guest OS, vCPUs, memory and (on VCF) the workload domain, with a
-**Remote console** button and an **Actions** menu. The tabs:
+**Remote console** button and an **Actions** menu. Up to six tabs are shown (fewer in a narrow window);
+**Others ▾** at the end of the row lists the rest (it reads *Others: Events* while one of them is open):
 
 | Tab | What you see |
 |-----|--------------|
 | **Overview** | details (ID, guest OS, firmware, hardware version, instance UUID, vCenter Server), guest host name, IP and OS, guest networking and storage, hardware, VMware Tools, storage policy, resource allocation, boot options, tags, notes, custom attributes |
 | **Performance** | real-time charts: CPU usage, memory usage, network and disk |
 | **Disks**, **Network adapters**, **CD/DVD drives** | the VM's devices; see [VM hardware and settings](04-vm-hardware-and-settings.md) |
-| **Security and devices** | encryption, vTPM, Fault Tolerance, serial ports, USB, vGPU, PCI and SR-IOV devices |
 | **Snapshots** | the snapshot tree |
-| **Scheduled tasks** | vCenter scheduled tasks of this VM ([Snapshots and scheduled tasks](10-snapshots-and-scheduled-tasks.md)) |
-| **Events** | the newest 200 vCenter events of the VM: time, event type, message, user; errors in red |
-| **Permissions** | who has which vCenter role on the VM, set on it or inherited from its folders, cluster and datacenter ([Roles and permissions](../admin/07-roles-and-permissions.md)) |
+| **Others → Security and devices** | encryption, vTPM, Fault Tolerance, serial ports, USB, vGPU, PCI and SR-IOV devices |
+| **Others → Scheduled tasks** | vCenter scheduled tasks of this VM ([Snapshots and scheduled tasks](10-snapshots-and-scheduled-tasks.md)) |
+| **Others → Events** | the newest 200 vCenter events of the VM: time, event type, message, user; errors in red |
+| **Others → Permissions** | who has which vCenter role on the VM, set on it or inherited from its folders, cluster and datacenter ([Roles and permissions](../admin/07-roles-and-permissions.md)) |
+
+![The Others menu of the VM page](../images/workloads/03-vm-others-menu.png)
 
 ![The Overview tab of a VM](../images/workloads/03-vm-overview.png)
 
@@ -115,7 +118,7 @@ Templates and libraries are described in [Templates and content libraries](05-te
 - **Actions → Rename** changes the name in vCenter only (not the guest host name or the datastore folder).
 - **Actions → Move to folder** moves it to another VM folder; the VM keeps running where it is
   ([Folders, tags and attributes](07-folders-tags-attributes.md)).
-- **Actions → Permissions** opens the **Permissions** tab: vCenter permissions on the VM
+- **Actions → Permissions** opens the **Permissions** tab (in **Others**): vCenter permissions on the VM
   ([Roles and permissions](../admin/07-roles-and-permissions.md)).
 
 ## Change CPU and memory
@@ -174,7 +177,7 @@ bulk delete asks you to type `delete`.
 
 ![Performance tab](../images/workloads/03-performance.png)
 
-The **Events** tab lists what happened to the VM in vCenter (power changes, snapshots, migrations by DRS,
+**Others → Events** lists what happened to the VM in vCenter (power changes, snapshots, migrations by DRS,
 reconfigurations), newest first, with **Time**, **Event type**, **Message** and **User**; failures are shown in
 red. Long messages are cut in the row: click **▸** to read the whole message.
 

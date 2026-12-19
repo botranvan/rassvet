@@ -123,7 +123,7 @@ on a provider, or **Set as default** on its page; VMs already encrypted keep the
 
 ## How VMs use the key provider
 
-On the VM page, tab **Security and devices**:
+On the VM page, **Others → Security and devices**:
 
 - **Encrypt** asks for the **Key provider** (*Default (…)* or a named one), **What to encrypt** (*VM files and
   disks* or *VM files only*) and, for disks, the **Encryption storage policy** (e.g. *VM Encryption Policy*).
