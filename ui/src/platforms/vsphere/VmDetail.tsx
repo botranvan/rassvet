@@ -14,6 +14,7 @@ import {
   Tabs,
 } from "@/components/ui";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
 import {
   type GuestIdentity,
   type VmInfo,
@@ -32,7 +33,7 @@ import { BootCard, NotesCard, ResourcesCard } from "./VmSettings";
 import { ConsolidationNotice, CustomAttributesCard } from "./CustomAttributes";
 import { CompatibilityValue, QuestionNotice } from "./VmUpkeep";
 import { EjectIsoDialog, InsertIsoDialog } from "./DatastoreIso";
-import { PermissionsDialog } from "./Permissions";
+import { PermissionsPanel } from "./Permissions";
 import { PerformancePanel } from "./Performance";
 import { DevicesPanel, ExportOvfDialog, ScreenshotDialog } from "./VmDevices";
 import { ScheduledTasksPanel } from "./ScheduledTasks";
@@ -49,7 +50,7 @@ import {
   ToolsCard,
 } from "./vmManage";
 
-type Tab = "overview" | "performance" | "disks" | "nics" | "cdroms" | "devices" | "snapshots" | "scheduled" | "events";
+const TABS = ["overview", "performance", "disks", "nics", "cdroms", "devices", "snapshots", "scheduled", "events", "permissions"] as const;
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
@@ -67,9 +68,9 @@ export default function VmDetail() {
   const vcs = useVcenters();
   const invalidate = useVsInvalidate();
   const actions = useVmActions(() => navigate("/vsphere/vms"));
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useTab(TABS, "overview");
   const [hw, setHw] = useState<
-    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" | "permissions" | "screenshot" | "ovf" }
+    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" | "screenshot" | "ovf" }
     | { kind: "insert"; cdrom: string; label: string }
     | { kind: "eject"; cdrom: string; label: string; iso: string }
     | { kind: "extend"; disk: string; label: string; capacity?: number }
@@ -132,7 +133,7 @@ export default function VmDetail() {
                   "-",
                   { label: tr("Rename"), icon: "pencil", onSelect: () => setHw({ kind: "rename" }) },
                   { label: tr("Move to folder"), icon: "folder-up", onSelect: () => setHw({ kind: "move" }) },
-                  { label: tr("Permissions"), icon: "shield", onSelect: () => setHw({ kind: "permissions" }) },
+                  { label: tr("Permissions"), icon: "shield", onSelect: () => setTab("permissions") },
                   { label: tr("Console screenshot"), icon: "camera", disabled: !on && tr("Power on the virtual machine first"), onSelect: () => setHw({ kind: "screenshot" }) },
                   { label: tr("Export as OVF to a library"), icon: "download", onSelect: () => setHw({ kind: "ovf" }) },
                   {
@@ -173,6 +174,7 @@ export default function VmDetail() {
               { id: "snapshots", label: tr("Snapshots") },
               { id: "scheduled", label: tr("Scheduled tasks") },
               { id: "events", label: tr("Events") },
+              { id: "permissions", label: tr("Permissions") },
             ]}
           />
           {ref && <QuestionNotice vm={ref} />}
@@ -287,6 +289,7 @@ export default function VmDetail() {
           {tab === "snapshots" && ref && <SnapshotsPanel vm={ref} />}
           {tab === "scheduled" && ref && <ScheduledTasksPanel vm={ref} />}
           {tab === "events" && ref && <EventsPanel vm={ref} />}
+          {tab === "permissions" && <PermissionsPanel target={{ vc, type: "VirtualMachine", id: vm, name: v.name }} />}
           {tab === "performance" && <PerformancePanel vc={vc} type="VirtualMachine" entity={vm} />}
           {tab === "disks" && (
             <List
@@ -453,7 +456,6 @@ export default function VmDetail() {
       {ref && hw?.kind === "eject" && <EjectIsoDialog vc={vc} vm={vm} cdrom={hw.cdrom} label={hw.label} iso={hw.iso} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "screenshot" && <ScreenshotDialog vc={vc} vm={vm} name={ref.name} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "ovf" && <ExportOvfDialog vc={vc} vm={vm} name={ref.name} onClose={() => setHw(null)} />}
-      {ref && hw?.kind === "permissions" && <PermissionsDialog target={{ vc, type: "VirtualMachine", id: vm, name: ref.name }} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "rename" && <RenameDialog vm={ref} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "move" && <MoveToFolderDialog vm={ref} onClose={() => setHw(null)} />}
       {ref && hw?.kind === "extend" && <ExtendDiskDialog vm={ref} disk={hw.disk} label={hw.label} capacity={hw.capacity} onClose={() => setHw(null)} />}

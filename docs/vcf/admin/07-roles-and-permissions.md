@@ -48,26 +48,34 @@ Built-in roles (Administrator, Read-only, …) can't be changed: **⋮ → View 
 
 ## Permissions on inventory objects
 
-A permission gives one user or group one role on one object, optionally for everything inside it. The
-**Permissions** action is on:
+A permission gives one user or group one role on one object, optionally for everything inside it. Each
+object's page has a **Permissions** tab; the lists open it straight from a row's **⋮** menu:
 
 | Object | Where |
 |--------|-------|
-| VM folder | **Compute → VM folders**, row **⋮ → Permissions** |
-| Cluster | **vCenter → Clusters** (vCenter cloud: **Inventory → Clusters**), row **⋮ → Permissions** |
-| ESXi host | host page (**vCenter → Hosts** → host; vCenter cloud: **Inventory → ESXi hosts**), **Permissions** button |
-| Datastore | **Storage → Datastores**, row **⋮ → Permissions** |
-| Virtual machine | VM page, actions menu → **Permissions** |
+| VM folder | **Compute → VM folders** → folder name, **Permissions** tab (or row **⋮ → Permissions**) |
+| Cluster | **vCenter → Clusters** (vCenter cloud: **Inventory → Clusters**) → cluster name, **Permissions** tab (or row **⋮ → Permissions**) |
+| ESXi host | **vCenter → Hosts** (vCenter cloud: **Inventory → ESXi hosts**) → host name, **Permissions** tab |
+| Datastore | **Storage → Datastores** → datastore name, **Permissions** tab (or row **⋮ → Permissions**) |
+| Virtual machine | VM page, **Permissions** tab (or **Actions → Permissions**) |
 
-The **Permissions on …** dialog lists each **User or group**, its **Role** (with *This object only* when it
-doesn't propagate) and where it is **Defined in**: *This object*, or *Inherited from* a parent folder,
-cluster or datacenter. Inherited permissions are changed on the parent.
+The tab lists each permission that applies to the object:
 
-![Permissions on a cluster](../images/admin/07-permissions.png)
+| Column | What it shows |
+|--------|---------------|
+| **User or group** | the name, with its domain and *User* or *Group* underneath |
+| **Role** | the vCenter role, with *This object and its children* or *This object only* underneath |
+| **Defined in** | the object the permission is set on, with *Set on this object* or *Inherited from the* folder, cluster or datacenter |
+
+Long names (such as `VSPHERE.LOCAL\certificateauthority-…`) are shortened; point at one to see it whole. The picker next to the filter shows **All permissions**, only those **Set on this
+object**, or only the **Inherited** ones. Inherited permissions are changed on the object they are set on, so
+their rows have no menu.
+
+![Permissions tab of a cluster](../images/admin/07-permissions.png)
 
 ### Add a permission
 
-1. Open the object's **Permissions** and click **Add permission**.
+1. Open the object's **Permissions** tab and click **Add permission**.
 2. Enter the **User or group** as vCenter knows it, e.g. `VSPHERE.LOCAL\vm-operators` or
    `ops@rainpole.io`. Turn on **This is a group** for a group.
 3. Choose the **Role** (Read-only is preselected).
@@ -79,11 +87,22 @@ cluster or datacenter. Inherited permissions are changed on the parent.
 
 > Choosing *Administrator* gives every privilege on the object; the dialog warns you.
 
+### Change a role
+
+Click the name of a user or group whose permission is set on this object (or use **⋮ → Change role**), choose
+the **Role**, keep or change **Propagate to children**, and click **Save**. vCenter replaces the permission.
+Taking *Administrator* away warns you, as removing it does.
+
+![Change role dialog](../images/admin/07-change-role.png)
+
 ### Remove a permission
 
-Click the trash icon on a row set on this object. Permissions inherited from parents still apply. When you
-remove an *Administrator* permission, make sure someone keeps administrator access, or you may lock yourself
-out of the object.
+**⋮ → Remove** on a permission set on this object, then **Remove**. Permissions inherited from parents still
+apply. When you remove an *Administrator* permission, make sure someone keeps administrator access, or you may
+lock yourself out of the object.
+
+Rassvet changes and removes permissions of users and groups whose names have letters, digits, spaces and
+`. _ - @ \` only; for any other name, **Change role** and **Remove** are greyed out: use the vSphere Client.
 
 ## vCenter permissions and the Rassvet screens
 

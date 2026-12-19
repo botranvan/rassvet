@@ -21,8 +21,8 @@ Rassvet shows the clusters of all of them on one page: **vCenter → Clusters** 
 | **vSphere HA** / **DRS** | *On* or *Off* |
 | **ID** | the vCenter managed object ID |
 
-The row's **⋮** menu has **Edit HA and DRS**, **DRS rules**, **Rename**, **Permissions** (see
-[Roles and permissions](07-roles-and-permissions.md)) and **Delete**.
+The row's **⋮** menu has **Edit HA and DRS**, **DRS rules**, **Rename**, **Permissions** (opens the cluster
+page on its **Permissions** tab, see [Roles and permissions](07-roles-and-permissions.md)) and **Delete**.
 
 ![Clusters in vCenter](../images/admin/03-clusters.png)
 
@@ -75,7 +75,8 @@ can't be deleted, and groups can't be renamed.
 
 ## 3. The cluster page
 
-Click a cluster name. It has three tabs.
+Click a cluster name. It has four tabs: **Overview**, **vSAN**, **Image and updates** and **Permissions**
+(see [Roles and permissions](07-roles-and-permissions.md)).
 
 ### Overview
 

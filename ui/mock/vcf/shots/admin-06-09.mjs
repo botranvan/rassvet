@@ -137,8 +137,10 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "admin/07-edit-role", { locator: DIALOG });
     await close();
 
+    // ⋮ → Permissions opens the cluster page on its Permissions tab.
     await go("/admin/vsphere/clusters");
     await rowMenu("w01-cl01", "Permissions");
+    await page.mouse.move(1430, 890);
     await settle(page, 500);
     await shot(page, "admin/07-permissions");
     await button("Add permission").click();
@@ -147,6 +149,12 @@ export default async ({ open, settle, shot, BASE }) => {
     await page.getByRole("switch", { name: "This is a group" }).click().catch(() => page.getByText("This is a group").click());
     await choose(page.getByLabel("Role", { exact: true }), "App team - VM admin");
     await shot(page, "admin/07-add-permission", { locator: DIALOG });
+    await close();
+    // A permission set here opens from its name.
+    await button("svc-backup").click();
+    await settle(page, 400);
+    await choose(page.getByLabel("Role", { exact: true }), "Read-only");
+    await shot(page, "admin/07-change-role", { locator: DIALOG });
     await close();
   }
 

@@ -1,7 +1,8 @@
 // Admin pages 06–09: network pools and edge clusters (SDDC Manager), NSX Policy API
 // (segments, gateways, distributed firewall), vCenter roles / privileges / permissions,
 // key providers (native + KMIP), SDDC Manager and vCenter certificates, passwords, backups.
-import { domains, iso, nsxClusters } from "../data.mjs";
+import { domains, inv, iso, nsxClusters } from "../data.mjs";
+import { folders } from "./11-workloads.mjs";
 
 const list = (rows) => ({ elements: rows, pageMetadata: { pageNumber: 0, pageSize: rows.length, totalElements: rows.length, totalPages: 1 } });
 const days = (n) => new Date(Date.now() + n * 86_400_000).toISOString();
@@ -200,8 +201,11 @@ const permsSet = {
   "w01-vc01": [
     perm("VSPHERE.LOCAL\\Administrators", true, -1, true, "group-d1", "Folder", "Datacenters"),
     perm("VSPHERE.LOCAL\\vpxd-extension-6c1f7a52", false, -1, true, "group-d1", "Folder", "Datacenters"),
+    perm("VSPHERE.LOCAL\\certificateauthority-9b2e4d71-3a5c-4f86-b0d9-7e1c2a6f8d43", false, -2, true, "group-d1", "Folder", "Datacenters"),
     perm("VCF.LAB\\vcf-auditors", true, 1004, true, "group-d1", "Folder", "Datacenters"),
     perm("VCF.LAB\\vm-operators", true, 1001, true, "datacenter-2", "Datacenter", "w01-dc01"),
+    perm("VCF.LAB\\prod-app-owners", true, 1002, true, "group-v310", "Folder", "Production"),
+    perm("svc-deploy-pipeline@vcf.lab", false, 2, false, "group-v310", "Folder", "Production"),
     perm("VCF.LAB\\app-team", true, 1002, true, "domain-c20", "ClusterComputeResource", "w01-cl01"),
     perm("svc-backup@vcf.lab", false, 1003, true, "domain-c20", "ClusterComputeResource", "w01-cl01"),
     perm("VCF.LAB\\ml-engineers", true, 2, true, "domain-c21", "ClusterComputeResource", "w01-cl02-gpu"),
@@ -215,9 +219,19 @@ const permsSet = {
 /** The parents of an object (closest last) as vCenter's inherited permissions name them. */
 function parentsOf(vc, type, id) {
   const dc = vc === "w01-vc01" ? "datacenter-2" : "datacenter-1";
+  const tree = folders[vc] ?? [];
+  /** A VM folder and the folders above it, the datacenter's VM folder first. */
+  const up = (f) => {
+    const out = [];
+    for (let x = tree.find((y) => y.folder === f); x && out.length < 64; x = tree.find((y) => y.folder === x.parent)) out.unshift(x.folder);
+    return out;
+  };
   const chain = ["group-d1", dc];
+  if (type === "Folder") chain.push(...up(id));
   if (type === "VirtualMachine") {
-    // VMs inherit through their cluster in this mock (hosts' cluster).
+    // VMs inherit through their folders and their cluster (hosts' cluster in this mock).
+    const vm = inv[vc]?.vms.find((v) => v.vm === id);
+    if (vm?.folder) chain.push(...up(vm.folder));
     chain.push(vc === "w01-vc01" ? "domain-c20" : "domain-c10");
   }
   return chain.filter((x) => x !== id);

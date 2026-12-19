@@ -69,7 +69,7 @@ the host's state.
 ## The host page
 
 The header shows the connection state, *In maintenance* when it is, the product version and the workload
-domain. **Permissions** sets vCenter permissions on the host ([Roles and permissions](07-roles-and-permissions.md)).
+domain.
 
 | Tab | What you find |
 |---|---|
@@ -80,6 +80,7 @@ domain. **Permissions** sets vCenter permissions on the host ([Roles and permiss
 | **PCI devices** | DirectPath I/O passthrough and SR-IOV |
 | **Performance** | real-time CPU, memory, network and disk: the last hour, one sample every 20 seconds; **Show as table** switches to numbers |
 | **Events** | the newest 200 events vCenter keeps for the host |
+| **Permissions** | who has which vCenter role on the host; add, change and remove them ([Roles and permissions](07-roles-and-permissions.md)) |
 
 ![The Overview tab of a host](../images/admin/04-host-overview.png)
 

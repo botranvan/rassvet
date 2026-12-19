@@ -34,6 +34,7 @@ The header shows power state, guest OS, vCPUs, memory and (on VCF) the workload 
 | **Snapshots** | the snapshot tree |
 | **Scheduled tasks** | vCenter scheduled tasks of this VM ([Snapshots and scheduled tasks](10-snapshots-and-scheduled-tasks.md)) |
 | **Events** | the newest 200 vCenter events of the VM, with the user; errors in red |
+| **Permissions** | who has which vCenter role on the VM, set on it or inherited from its folders, cluster and datacenter ([Roles and permissions](../admin/07-roles-and-permissions.md)) |
 
 ![The Overview tab of a VM](../images/workloads/03-vm-overview.png)
 
@@ -112,7 +113,7 @@ Templates and libraries are described in [Templates and content libraries](05-te
 - **Actions → Rename** changes the name in vCenter only (not the guest host name or the datastore folder).
 - **Actions → Move to folder** moves it to another VM folder; the VM keeps running where it is
   ([Folders, tags and attributes](07-folders-tags-attributes.md)).
-- **Actions → Permissions** shows and sets vCenter permissions on the VM
+- **Actions → Permissions** opens the **Permissions** tab: vCenter permissions on the VM
   ([Roles and permissions](../admin/07-roles-and-permissions.md)).
 
 ## Change CPU and memory
@@ -140,8 +141,8 @@ switches are in the same dialog; see [VM hardware and settings](04-vm-hardware-a
 
 - **Remove from inventory** (powered-off VM) — vCenter forgets the VM but its files stay on the datastore. Its
   snapshots stay; its tags, permissions and scheduled tasks are lost.
-- To bring it back, open **Storage → Datastores**, **⋮ → Browse files**, find the `.vmx` file and click
-  **Register virtual machine**. Enter a **Name** (empty keeps the name in the `.vmx`), a **Folder** and where it
+- To bring it back, open **Storage → Datastores**, **⋮ → Browse files**, find the `.vmx` file and choose
+  **⋮ → Register virtual machine**. Enter a **Name** (empty keeps the name in the `.vmx`), a **Folder** and where it
   **Runs in** (a cluster or resource pool), then **Register**. See
   [Datastores and storage policies](08-datastores-and-storage-policies.md).
 

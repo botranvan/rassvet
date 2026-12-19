@@ -87,7 +87,8 @@ import { Datastores as VsDatastores, Networks as VsNetworks, Templates as VsTemp
 import { Clusters as VsClusters, Hosts as VsHosts, ResourcePools as VsResourcePools } from "@/platforms/vsphere/Inventory";
 import VsTags from "@/platforms/vsphere/Tags";
 import { Alarms as VsAlarms, RecentTasks as VsRecentTasks, SnapshotReport as VsSnapshotReport } from "@/platforms/vsphere/Monitoring";
-import VsFolders from "@/platforms/vsphere/Folders";
+import VsFolders, { FolderDetail as VsFolderDetail } from "@/platforms/vsphere/Folders";
+import { DatastoreDetail as VsDatastoreDetail } from "@/platforms/vsphere/DatastoreDetail";
 import VsRoles from "@/platforms/vsphere/Roles";
 import { CustomizationSpecs as VsCustomizationSpecs, StoragePolicies as VsStoragePolicies } from "@/platforms/vsphere/Policies";
 import { AlarmDefinitions as VsAlarmDefinitions, DatastoreClusters as VsDatastoreClusters } from "@/platforms/vsphere/PolicyAdmin";
@@ -155,11 +156,13 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/vms/:vc/:vm" element={<VmDetail />} />
           <Route path="vsphere/templates" element={<VsTemplates />} />
           <Route path="vsphere/datastores" element={<VsDatastores />} />
+          <Route path="vsphere/datastores/:vc/:datastore" element={<VsDatastoreDetail />} />
           <Route path="vsphere/networks" element={<VsNetworks />} />
           <Route path="vsphere/tags" element={<VsTags />} />
           <Route path="vsphere/alarms" element={<VsAlarms />} />
           <Route path="vsphere/tasks" element={<VsRecentTasks />} />
           <Route path="vsphere/folders" element={<VsFolders />} />
+          <Route path="vsphere/folders/:vc/:folder" element={<VsFolderDetail />} />
           <Route path="vsphere/snapshots" element={<VsSnapshotReport />} />
           <Route path="vsphere/storage-policies" element={<VsStoragePolicies />} />
           <Route path="vsphere/customization-specs" element={<VsCustomizationSpecs />} />

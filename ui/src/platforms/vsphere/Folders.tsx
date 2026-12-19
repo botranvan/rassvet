@@ -1,29 +1,39 @@
 /**
  * VM folders of every vCenter (vim25 through `/api/platform/vim/<vc>/folders`): the tree,
- * create, rename, and delete empty folders. VMs are moved into folders from the VM page.
+ * create, rename, and delete empty folders, and a folder's page (its subfolders, virtual
+ * machines through `vcenter/vm?folders=`, and permissions). VMs are moved into folders from
+ * the VM page.
  */
 import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
+import { ActionMenu } from "@/components/Menu";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
-import { type At, type FolderInfo, folderTree, useAcross, useVcenters, vim, waitTask } from "./api";
+import { type At, type FolderInfo, type VmSummary, folderTree, mib, powerLabel, powerTone, useAcross, useVcenters, useVs, useVsInvalidate, vim, waitTask } from "./api";
 import { folderOptions, useFolders } from "./vimActions";
-import { PermissionsDialog, type PermissionTarget } from "./Permissions";
+import { PermissionsPanel } from "./Permissions";
+import { vmPath } from "./VirtualMachines";
+import { useVmActions } from "./vmActions";
 
 const enc = encodeURIComponent;
 type Row = { f: At<FolderInfo>; depth: number; path: string };
 
+export const folderPath = (vc: string, folder: string) => `/vsphere/folders/${enc(vc)}/${enc(folder)}`;
+
 /** The datacenter's own VM folder: it can't be renamed or deleted. */
 const isRoot = (f: FolderInfo) => !f.parent;
 const nameOk = (n: string) => n.trim().length > 0 && n.trim().length <= 80 && !/[/\\%]/.test(n);
+const isEmpty = (f: FolderInfo) => f.vms + f.folders + f.other === 0;
 
 export default function Folders() {
   const list = useAcross<FolderInfo>("folders", { vim: true });
+  const navigate = useNavigate();
   const [creating, setCreating] = useState<{ vc?: string; parent?: string } | null>(null);
   const [renaming, setRenaming] = useState<At<FolderInfo> | null>(null);
-  const [perm, setPerm] = useState<PermissionTarget | null>(null);
   const [deleting, setDeleting] = useState<At<FolderInfo> | null>(null);
   const label = (vc: string) => list.vcenters?.find((v) => v.id === vc)?.label ?? vc;
   // Tree order per vCenter, vCenters one after the other.
@@ -35,9 +45,9 @@ export default function Folders() {
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: `${r.depth * 1.25}rem` }}>
           <Icon name="folder" className="size-4 shrink-0 text-muted" />
-          <span className="truncate font-medium" title={r.path}>
+          <Link to={folderPath(r.f.vc, r.f.folder)} className="truncate font-medium text-cable hover:underline" title={r.path}>
             {r.f.name}
-          </span>
+          </Link>
           {isRoot(r.f) && <Badge>{tr("Datacenter root")}</Badge>}
         </span>
       ),
@@ -48,7 +58,6 @@ export default function Folders() {
     ...(list.many ? [{ key: "domain", header: tr("Workload domain"), hideBelow: "md" as const, cell: (r: Row) => label(r.f.vc), value: (r: Row) => label(r.f.vc) }] : []),
     { key: "id", header: tr("ID"), width: "9rem", hideBelow: "lg", mono: true, cell: (r) => r.f.folder, value: (r) => r.f.folder },
   ];
-  const empty = (f: FolderInfo) => f.vms + f.folders + f.other === 0;
   return (
     <>
       <PageHeader
@@ -75,32 +84,196 @@ export default function Folders() {
         refreshing={list.fetching}
         rowActions={(r) => [
           { label: tr("Create subfolder"), icon: "folder-plus", onSelect: () => setCreating({ vc: r.f.vc, parent: r.f.folder }) },
-          { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: r.f.vc, type: "Folder", id: r.f.folder, name: r.path }) },
+          { label: tr("Permissions"), icon: "shield", onSelect: () => navigate(`${folderPath(r.f.vc, r.f.folder)}?tab=permissions`) },
           ...(isRoot(r.f)
             ? []
             : [
+                "-" as const,
                 { label: tr("Rename"), icon: "pencil", onSelect: () => setRenaming(r.f) },
-                { label: tr("Delete folder"), icon: "trash", danger: true, disabled: !empty(r.f) && tr("Only empty folders can be deleted"), onSelect: () => setDeleting(r.f) },
+                { label: tr("Delete folder"), icon: "trash", danger: true, disabled: !isEmpty(r.f) && tr("Only empty folders can be deleted"), onSelect: () => setDeleting(r.f) },
               ]),
         ]}
       />
       {creating && <CreateFolder initial={creating} onClose={() => setCreating(null)} />}
       {renaming && <RenameFolder f={renaming} onClose={() => setRenaming(null)} />}
-      {perm && <PermissionsDialog target={perm} onClose={() => setPerm(null)} />}
-      {deleting && (
-        <PlatformAction
-          scope="vsphere"
-          danger
-          onClose={() => setDeleting(null)}
-          title={tr("Delete {name}?", { name: deleting.name })}
-          submitLabel={tr("Delete folder")}
-          done={tr("{name} deleted", { name: deleting.name })}
-          run={async () => waitTask(deleting.vc, await vim.del<{ task: string }>(deleting.vc, `folders/${enc(deleting.folder)}`))}
-        >
-          <p className="text-sm">{tr("The folder is empty; permissions set on it are removed with it.")}</p>
-        </PlatformAction>
-      )}
+      {deleting && <DeleteFolder f={deleting} onClose={() => setDeleting(null)} />}
     </>
+  );
+}
+
+// ------------------------------------------------------------------ one folder
+
+const TABS = ["overview", "vms", "permissions"] as const;
+
+/** A VM folder's page: where it is, its subfolders and virtual machines, its permissions. */
+export function FolderDetail() {
+  const { vc = "", folder = "" } = useParams();
+  const navigate = useNavigate();
+  const folders = useFolders(vc);
+  const vcs = useVcenters();
+  const where = vcs.data?.find((v) => v.id === vc);
+  const [tab, setTab] = useTab(TABS, "overview");
+  const [op, setOp] = useState<"create" | "rename" | "delete" | null>(null);
+  const tree = folderTree(folders.data ?? []);
+  const me = tree.find((r) => r.f.folder === folder);
+  const f: At<FolderInfo> | undefined = me && { ...me.f, vc };
+  const parent = f?.parent ? tree.find((r) => r.f.folder === f.parent) : undefined;
+  const subfolders = tree.filter((r) => r.f.parent === folder);
+  const vms = useVs<VmSummary[]>(vc, f && tab === "vms" ? `vcenter/vm?folders=${enc(folder)}` : null);
+  const actions = useVmActions();
+  const invalidate = useVsInvalidate();
+  const vmColumns: Column<VmSummary>[] = [
+    {
+      key: "name",
+      header: tr("Name"),
+      cell: (v) => (
+        <Link to={vmPath(vc, v.vm)} className="truncate font-medium text-cable hover:underline">
+          {v.name}
+        </Link>
+      ),
+      value: (v) => v.name,
+    },
+    { key: "power", header: tr("Power"), width: "9rem", cell: (v) => <StatusDot status={powerTone(v.power_state)} label={powerLabel(v.power_state)} />, value: (v) => v.power_state },
+    { key: "cpu", header: tr("vCPUs"), width: "6rem", hideBelow: "sm", cell: (v) => v.cpu_count ?? "—", value: (v) => v.cpu_count },
+    { key: "memory", header: tr("Memory"), width: "7rem", hideBelow: "sm", cell: (v) => mib(v.memory_size_MiB), value: (v) => v.memory_size_MiB, csv: (v) => v.memory_size_MiB },
+    { key: "id", header: tr("ID"), width: "8rem", hideBelow: "lg", mono: true, cell: (v) => v.vm, value: (v) => v.vm },
+  ];
+  return (
+    <>
+      <Link to="/vsphere/folders" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <Icon name="arrow-left" className="size-3.5" />
+        {tr("VM folders")}
+      </Link>
+      <PageHeader
+        title={f?.name ?? tr("Folder")}
+        description={
+          me && (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <span>{me.path}</span>
+              {isRoot(me.f) && <Badge>{tr("Datacenter root")}</Badge>}
+              {where && vcs.many && <span>· {where.label}</span>}
+            </span>
+          )
+        }
+        actions={
+          f && (
+            <>
+              <Button onClick={() => setOp("create")}>
+                <Icon name="folder-plus" />
+                {tr("Create subfolder")}
+              </Button>
+              {!isRoot(f) && (
+                <ActionMenu
+                  variant="button"
+                  items={() => [
+                    { label: tr("Rename"), icon: "pencil", onSelect: () => setOp("rename") },
+                    { label: tr("Delete folder"), icon: "trash", danger: true, disabled: !isEmpty(f) && tr("Only empty folders can be deleted"), onSelect: () => setOp("delete") },
+                  ]}
+                />
+              )}
+            </>
+          )
+        }
+      />
+      <ErrorNotice error={folders.error} className="mb-4" />
+      {folders.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
+      {folders.data && !me && <p className="text-sm text-muted">{tr("This folder is not in the vCenter any more: it was deleted or moved out of the VM folders.")}</p>}
+      {me && f && (
+        <>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            className="mb-5"
+            tabs={[
+              { id: "overview", label: tr("Overview") },
+              { id: "vms", label: tr("Virtual machines ({n})", { n: f.vms }) },
+              { id: "permissions", label: tr("Permissions") },
+            ]}
+          />
+          {tab === "overview" && (
+            <section className="grid items-start gap-6 lg:grid-cols-2">
+              <Card title={tr("Details")}>
+                <dl>
+                  <Detail label={tr("Name")}>{f.name}</Detail>
+                  <Detail label={tr("Path")}>{me.path}</Detail>
+                  <Detail label={tr("Parent folder")}>
+                    {parent ? (
+                      <Link to={folderPath(vc, parent.f.folder)} className="text-cable hover:underline">
+                        {parent.path}
+                      </Link>
+                    ) : (
+                      tr("None: the datacenter's VM folder")
+                    )}
+                  </Detail>
+                  {where && <Detail label={tr("vCenter Server")}>{where.label}</Detail>}
+                  <Detail label={tr("Contents")}>{tr("{vms} virtual machines · {folders} subfolders", { vms: f.vms, folders: f.folders })}</Detail>
+                  <Detail label={tr("ID")}>
+                    <Mono>{f.folder}</Mono>
+                  </Detail>
+                </dl>
+              </Card>
+              <Card flush title={tr("Subfolders ({n})", { n: subfolders.length })}>
+                {subfolders.length === 0 ? (
+                  <p className="px-5 py-4 text-sm text-muted">{tr("No subfolders.")}</p>
+                ) : (
+                  <ul className="divide-y divide-line">
+                    {subfolders.map((r) => (
+                      <li key={r.f.folder} className="flex items-center gap-3 px-5 py-2.5 text-sm">
+                        <Icon name="folder" className="size-4 shrink-0 text-muted" />
+                        <Link to={folderPath(vc, r.f.folder)} className="min-w-0 flex-1 truncate font-medium text-cable hover:underline">
+                          {r.f.name}
+                        </Link>
+                        <span className="shrink-0 text-xs text-muted">{tr("{vms} VMs · {folders} folders", { vms: r.f.vms, folders: r.f.folders })}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </section>
+          )}
+          {tab === "vms" && (
+            <>
+              <ErrorNotice error={vms.error} className="mb-4" />
+              <DataTable
+                rows={vms.data}
+                columns={vmColumns}
+                rowKey={(v) => v.vm}
+                loading={vms.isPending && !vms.error}
+                tableId="vs-folder-vms"
+                noun={tr("virtual machines")}
+                rowLabel={(v) => v.name}
+                empty={tr("No virtual machines in this folder.")}
+                onRefresh={() => vms.refetch()}
+                refreshing={vms.isFetching}
+                rowActions={(v) => actions.menu({ ...v, vc }, invalidate)}
+              />
+              {actions.dialogs}
+            </>
+          )}
+          {tab === "permissions" && <PermissionsPanel target={{ vc, type: "Folder", id: folder, name: me.path }} />}
+        </>
+      )}
+      {op === "create" && f && <CreateFolder initial={{ vc, parent: f.folder }} onClose={() => setOp(null)} />}
+      {op === "rename" && f && <RenameFolder f={f} onClose={() => setOp(null)} />}
+      {op === "delete" && f && <DeleteFolder f={f} onClose={() => setOp(null)} onDone={() => navigate("/vsphere/folders")} />}
+    </>
+  );
+}
+
+function DeleteFolder({ f, onClose, onDone }: { f: At<FolderInfo>; onClose: () => void; onDone?: () => void }) {
+  return (
+    <PlatformAction
+      scope="vsphere"
+      danger
+      onClose={onClose}
+      onDone={onDone}
+      title={tr("Delete {name}?", { name: f.name })}
+      submitLabel={tr("Delete folder")}
+      done={tr("{name} deleted", { name: f.name })}
+      run={async () => waitTask(f.vc, await vim.del<{ task: string }>(f.vc, `folders/${enc(f.folder)}`))}
+    >
+      <p className="text-sm">{tr("The folder is empty; permissions set on it are removed with it.")}</p>
+    </PlatformAction>
   );
 }
 

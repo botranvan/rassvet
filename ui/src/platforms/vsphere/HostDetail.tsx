@@ -8,10 +8,11 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, Card, Detail, ErrorNotice, Icon, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
-import { PermissionsDialog } from "./Permissions";
+import { Badge, Card, Detail, ErrorNotice, Icon, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
+import { PermissionsPanel } from "./Permissions";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
 import { PlatformAction, Usage } from "../vcf/common";
 import { bytes, useVcenters, vim } from "./api";
 import { HostPciPanel } from "./DirectPath";
@@ -70,14 +71,15 @@ function speed(n: Nic) {
 
 type Op = { svc: Service; action?: "start" | "stop" | "restart"; policy?: string };
 
+const TABS = ["overview", "services", "networking", "storage", "pci", "performance", "events", "permissions"] as const;
+
 export function HostDetail() {
   const { vc = "", host = "" } = useParams();
   const q = useQuery({ queryKey: ["vsphere", vc, "vim:host", host], queryFn: () => vim.get<Details>(vc, `hosts/${enc(host)}/details`), retry: false, refetchInterval: 30_000 });
   const vcs = useVcenters();
   const where = vcs.data?.find((v) => v.id === vc);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useTab(TABS, "overview");
   const [op, setOp] = useState<Op | null>(null);
-  const [perm, setPerm] = useState(false);
   const d = q.data;
   const ref = { vc, vm: host, name: d?.name ?? host };
   const cpuTotal = d ? d.cpu_mhz * d.cpu_cores : 0;
@@ -106,12 +108,6 @@ export function HostDetail() {
             </span>
           )
         }
-        actions={
-          <Button onClick={() => setPerm(true)}>
-            <Icon name="shield" />
-            {tr("Permissions")}
-          </Button>
-        }
       />
       <ErrorNotice error={q.error} className="mb-4" />
       {q.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
@@ -129,6 +125,7 @@ export function HostDetail() {
               { id: "pci", label: tr("PCI devices") },
               { id: "performance", label: tr("Performance") },
               { id: "events", label: tr("Events") },
+              { id: "permissions", label: tr("Permissions") },
             ]}
           />
           {tab === "overview" && (
@@ -205,9 +202,9 @@ export function HostDetail() {
           {tab === "pci" && <HostPciPanel vc={vc} host={host} hostName={d.name ?? host} />}
           {tab === "performance" && <PerformancePanel vc={vc} type="HostSystem" entity={host} />}
           {tab === "events" && <EventsPanel vm={ref} type="HostSystem" />}
+          {tab === "permissions" && <PermissionsPanel target={{ vc, type: "HostSystem", id: host, name: d.name ?? host }} />}
         </>
       )}
-      {perm && <PermissionsDialog target={{ vc, type: "HostSystem", id: host, name: d?.name ?? host }} onClose={() => setPerm(false)} />}
       {op && d && <ServiceDialog vc={vc} host={host} hostName={d.name} op={op} onClose={() => setOp(null)} />}
     </>
   );

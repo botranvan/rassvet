@@ -17,9 +17,25 @@ Creating, renaming and deleting folders, tags, categories and attributes needs t
 ## VM folders
 
 The page shows the folder tree of each vCenter with the number of **Virtual machines** and **Subfolders** in
-each. The datacenter's own VM folder is marked **Datacenter root**.
+each. The datacenter's own VM folder is marked **Datacenter root**. Click a folder's name to open its page; the
+row's **⋮** menu has the quick actions (**Create subfolder**, **Permissions**, **Rename**, **Delete folder**).
 
 ![VM folders page](../images/workloads/07-folders.png)
+
+### The folder page
+
+The header shows the folder's path (and, with several vCenter Servers, which one), a **Create subfolder** button
+and an **Actions** menu (**Rename**, **Delete folder**; not on the datacenter root). The tabs:
+
+| Tab | What you see |
+|-----|--------------|
+| **Overview** | the name, path, **Parent folder** (click it to go up), vCenter Server, contents and ID, and the **Subfolders** with their VMs and folders (click one to open it) |
+| **Virtual machines** | the VMs directly in this folder, with power state, vCPUs and memory; click a name to open the VM, or use its **⋮** for power and the other VM actions |
+| **Permissions** | who has which vCenter role on the folder: set on it, or inherited from the folders above and the datacenter ([Roles and permissions](../admin/07-roles-and-permissions.md)) |
+
+![A folder page](../images/workloads/07-folder-page.png)
+
+![The Permissions tab of a folder](../images/workloads/07-folder-permissions.png)
 
 ### Create a folder
 
@@ -32,11 +48,12 @@ each. The datacenter's own VM folder is marked **Datacenter root**.
 
 ### Rename, delete, set permissions
 
-- **⋮ → Rename** changes the name.
+- **⋮ → Rename** (or **Actions → Rename** on the folder page) changes the name.
 - **⋮ → Delete folder** works only on empty folders (no VMs, subfolders or other objects); otherwise it is greyed
-  out with *Only empty folders can be deleted*. Permissions set on the folder go with it.
-- **⋮ → Permissions** grants vCenter roles on the folder to users or groups; see
-  [Roles and permissions](../admin/07-roles-and-permissions.md).
+  out with *Only empty folders can be deleted*. Permissions set on the folder go with it. Deleted from its
+  page, you go back to the folder list.
+- **⋮ → Permissions** opens the folder page on its **Permissions** tab, where you grant vCenter roles on the
+  folder to users or groups; see [Roles and permissions](../admin/07-roles-and-permissions.md).
 
 The datacenter root can't be renamed or deleted.
 

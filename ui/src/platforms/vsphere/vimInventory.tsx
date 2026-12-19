@@ -1,11 +1,12 @@
 /**
- * Inventory dialogs through vim25 (`/api/platform/vim/<vc>/...`): the datastore browser
- * (with new folder, upload, download, delete, and registering a VM from its .vmx file),
- * cluster HA / DRS settings, and a host's performance.
+ * Inventory through vim25 (`/api/platform/vim/<vc>/...`): a datastore's files, the Files tab
+ * of its page (with new folder, upload, download, delete, and registering a VM from its .vmx
+ * file), and the cluster HA / DRS settings and host performance dialogs.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { cloudHeaders, withCloud } from "@/lib/api";
+import { type Column, DataTable } from "@/components/DataTable";
 import { Dialog } from "@/components/Dialog";
 import { Picker } from "@/components/Picker";
 import { Button, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui";
@@ -37,7 +38,8 @@ const KIND: Record<string, { icon: string; label: string }> = {
   file: { icon: "file", label: "File" },
 };
 
-export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string; datastore: string; name: string; onClose: () => void }) {
+/** The files tab of a datastore's page: its folders and files, as vCenter reports them. */
+export function DatastoreFiles({ vc, datastore, name }: { vc: string; datastore: string; name: string }) {
   const [path, setPath] = useState("");
   const [sub, setSub] = useState<{ kind: "folder" } | { kind: "upload" } | { kind: "delete" | "register"; file: DsFile } | null>(null);
   const q = useQuery({
@@ -46,121 +48,96 @@ export function DatastoreBrowser({ vc, datastore, name, onClose }: { vc: string;
     retry: false,
   });
   const parts = path ? path.split("/") : [];
+  const full = (f: DsFile) => (path ? `${path}/${f.name}` : f.name);
+  const download = (f: DsFile) => {
+    const a = document.createElement("a");
+    a.href = withCloud(`/api/platform/vim/${enc(vc)}/datastores/${enc(datastore)}/download?path=${enc(full(f))}`);
+    a.download = f.name;
+    a.click();
+  };
+  const columns: Column<DsFile>[] = [
+    {
+      key: "name",
+      header: tr("Name"),
+      cell: (f) => {
+        const k = KIND[f.kind] ?? KIND.file;
+        return (
+          <span className="flex min-w-0 items-center gap-2">
+            <Icon name={k.icon} className="size-4 shrink-0 text-muted" />
+            {f.kind === "folder" ? (
+              <button type="button" className="truncate text-left font-medium text-cable hover:underline" onClick={() => setPath(full(f))}>
+                {f.name}
+              </button>
+            ) : (
+              <span className="truncate">{f.name}</span>
+            )}
+          </span>
+        );
+      },
+      value: (f) => f.name,
+    },
+    { key: "kind", header: tr("Type"), width: "12rem", hideBelow: "sm", cell: (f) => tr((KIND[f.kind] ?? KIND.file).label), value: (f) => tr((KIND[f.kind] ?? KIND.file).label) },
+    { key: "size", header: tr("Size"), width: "7rem", className: "text-right", cell: (f) => (f.kind === "folder" ? "—" : bytes(f.size ?? undefined)), value: (f) => (f.kind === "folder" ? -1 : (f.size ?? 0)) },
+    { key: "modified", header: tr("Modified"), width: "13rem", hideBelow: "md", cell: (f) => fmtDate(f.modified), value: (f) => f.modified ?? "" },
+  ];
   return (
     <>
-      <Dialog
-        open={!sub}
-        onClose={() => !sub && onClose()}
-        size="xl"
-        title={tr("Browse {name}", { name })}
-        description={tr("The datastore's folders and files, as vCenter reports them. Upload and download files, create folders, or delete what you no longer need.")}
-        footer={
+      <nav aria-label={tr("Path")} className="mb-3 flex flex-wrap items-center gap-1 text-sm">
+        <Icon name="hard-drive" className="mr-1 size-4 text-muted" />
+        <button type="button" className="rounded px-1.5 py-0.5 font-mono text-cable hover:bg-ink/5" onClick={() => setPath("")}>
+          [{name}]
+        </button>
+        {parts.map((p, i) => (
+          <span key={i} className="flex items-center gap-1">
+            <span className="text-muted">/</span>
+            <button type="button" className="rounded px-1.5 py-0.5 text-cable hover:bg-ink/5" onClick={() => setPath(parts.slice(0, i + 1).join("/"))}>
+              {p}
+            </button>
+          </span>
+        ))}
+      </nav>
+      <ErrorNotice error={q.error} className="mb-4" />
+      <DataTable
+        rows={q.data?.files}
+        columns={columns}
+        rowKey={(f) => `${path}/${f.name}`}
+        loading={q.isPending && !q.error}
+        tableId="vs-datastore-files"
+        noun={tr("files")}
+        rowLabel={(f) => f.name}
+        empty={tr("This folder is empty.")}
+        onRefresh={() => q.refetch()}
+        refreshing={q.isFetching}
+        toolbar={
           <>
-            <Button onClick={() => setSub({ kind: "upload" })} disabled={!q.data}>
+            {parts.length > 0 && (
+              <Button className="h-9" onClick={() => setPath(parts.slice(0, -1).join("/"))}>
+                <Icon name="folder-up" />
+                {tr("Up one level")}
+              </Button>
+            )}
+            <Button className="h-9" onClick={() => setSub({ kind: "upload" })} disabled={!q.data}>
               <Icon name="upload" />
               {tr("Upload file")}
             </Button>
-            <Button onClick={() => setSub({ kind: "folder" })} disabled={!q.data}>
+            <Button className="h-9" onClick={() => setSub({ kind: "folder" })} disabled={!q.data}>
               <Icon name="folder-plus" />
               {tr("New folder")}
             </Button>
-            <Button onClick={onClose}>{tr("Close")}</Button>
           </>
         }
-      >
-        <nav aria-label={tr("Path")} className="flex flex-wrap items-center gap-1 text-sm">
-          <button type="button" className="rounded px-1.5 py-0.5 font-mono text-cable hover:bg-ink/5" onClick={() => setPath("")}>
-            [{name}]
-          </button>
-          {parts.map((p, i) => (
-            <span key={i} className="flex items-center gap-1">
-              <span className="text-muted">/</span>
-              <button type="button" className="rounded px-1.5 py-0.5 text-cable hover:bg-ink/5" onClick={() => setPath(parts.slice(0, i + 1).join("/"))}>
-                {p}
-              </button>
-            </span>
-          ))}
-        </nav>
-        <ErrorNotice error={q.error} />
-        {q.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
-        {q.data && q.data.files.length === 0 && <p className="text-sm text-muted">{tr("This folder is empty.")}</p>}
-        {q.data && q.data.files.length > 0 && (
-          <table className="w-full text-sm">
-            <thead className="text-left text-muted">
-              <tr className="border-b border-line">
-                <th className="py-2 pr-3 font-medium">{tr("Name")}</th>
-                <th className="hidden py-2 pr-3 font-medium sm:table-cell">{tr("Type")}</th>
-                <th className="py-2 pr-3 text-right font-medium">{tr("Size")}</th>
-                <th className="hidden py-2 font-medium md:table-cell">{tr("Modified")}</th>
-                <th className="w-20 py-2">
-                  <span className="sr-only">{tr("Actions")}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {q.data.files.map((f) => {
-                const k = KIND[f.kind] ?? KIND.file;
-                return (
-                  <tr key={f.name}>
-                    <td className="py-1.5 pr-3">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <Icon name={k.icon} className="size-4 shrink-0 text-muted" />
-                        {f.kind === "folder" ? (
-                          <button type="button" className="truncate text-left text-cable hover:underline" onClick={() => setPath(path ? `${path}/${f.name}` : f.name)}>
-                            {f.name}
-                          </button>
-                        ) : (
-                          <span className="truncate">{f.name}</span>
-                        )}
-                      </span>
-                    </td>
-                    <td className="hidden py-1.5 pr-3 text-muted sm:table-cell">{tr(k.label)}</td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{f.kind === "folder" ? "—" : bytes(f.size ?? undefined)}</td>
-                    <td className="hidden py-1.5 text-muted md:table-cell">{fmtDate(f.modified)}</td>
-                    <td className="py-1.5 text-right whitespace-nowrap">
-                      {f.kind === "config" && /\.vmx$/i.test(f.name) && (
-                        <button
-                          type="button"
-                          aria-label={tr("Register {name} as a virtual machine", { name: f.name })}
-                          title={tr("Register virtual machine")}
-                          className="rounded-md p-1 text-muted hover:bg-ink/5 hover:text-ink"
-                          onClick={() => setSub({ kind: "register", file: f })}
-                        >
-                          <Icon name="plus" className="size-4" />
-                        </button>
-                      )}
-                      {f.kind !== "folder" && (
-                        <a
-                          href={withCloud(`/api/platform/vim/${enc(vc)}/datastores/${enc(datastore)}/download?path=${enc(path ? `${path}/${f.name}` : f.name)}`)}
-                          download
-                          aria-label={tr("Download {name}", { name: f.name })}
-                          title={tr("Download")}
-                          className="inline-block rounded-md p-1 text-muted hover:bg-ink/5 hover:text-ink"
-                        >
-                          <Icon name="download" className="size-4" />
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={tr("Delete {name}", { name: f.name })}
-                        title={tr("Delete")}
-                        className="rounded-md p-1 text-muted hover:bg-ink/5 hover:text-led-red"
-                        onClick={() => setSub({ kind: "delete", file: f })}
-                      >
-                        <Icon name="trash" className="size-4" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </Dialog>
+        rowActions={(f) => [
+          f.kind === "folder" && { label: tr("Open"), icon: "folder-open", onSelect: () => setPath(full(f)) },
+          f.kind !== "folder" && { label: tr("Download"), icon: "download", onSelect: () => download(f) },
+          f.kind === "config" && /\.vmx$/i.test(f.name) && { label: tr("Register virtual machine"), icon: "plus", onSelect: () => setSub({ kind: "register", file: f }) },
+          "-",
+          { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setSub({ kind: "delete", file: f }) },
+        ]}
+      />
       {sub?.kind === "upload" && <UploadFileDialog vc={vc} datastore={datastore} name={name} path={path} existing={q.data?.files ?? []} onClose={() => setSub(null)} />}
       {sub?.kind === "folder" && <NewFolderDialog vc={vc} datastore={datastore} name={name} path={path} onClose={() => setSub(null)} />}
-      {sub?.kind === "register" && <RegisterVmDialog vc={vc} datastore={datastore} dsName={name} path={path ? `${path}/${sub.file.name}` : sub.file.name} onClose={() => setSub(null)} />}
-      {sub?.kind === "delete" && <DeleteFileDialog vc={vc} datastore={datastore} name={name} path={path ? `${path}/${sub.file.name}` : sub.file.name} file={sub.file} onClose={() => setSub(null)} />}
+      {sub?.kind === "register" && <RegisterVmDialog vc={vc} datastore={datastore} dsName={name} path={full(sub.file)} onClose={() => setSub(null)} />}
+      {sub?.kind === "delete" && <DeleteFileDialog vc={vc} datastore={datastore} name={name} path={full(sub.file)} file={sub.file} onClose={() => setSub(null)} />}
     </>
   );
 }

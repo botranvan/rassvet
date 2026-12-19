@@ -109,6 +109,12 @@ export default async ({ open, settle, shot, BASE }) => {
     await page.locator(dialog).getByLabel("Name", { exact: true }).fill("batch");
     await shot(page, "workloads/07-create-folder", { locator: dialog });
     await esc(page);
+    // A folder's name opens its page.
+    await page.getByRole("link", { name: "Production", exact: true }).click();
+    await settle(page, 900);
+    await shot(page, "workloads/07-folder-page");
+    await tab(page, "Permissions");
+    await shot(page, "workloads/07-folder-permissions");
     await go(page, "/vsphere/tags");
     await shot(page, "workloads/07-tags");
     await tab(page, "Categories");
@@ -135,11 +141,15 @@ export default async ({ open, settle, shot, BASE }) => {
   if (want("08")) {
     await go(page, "/vsphere/datastores");
     await shot(page, "workloads/08-datastores");
+    await page.getByRole("link", { name: "w01-nfs-iso", exact: true }).click();
+    await settle(page, 900);
+    await shot(page, "workloads/08-datastore-page");
+    // ⋮ → Browse files opens the page on its Files tab.
+    await go(page, "/vsphere/datastores");
     await rowMenu(page, "w01-nfs-iso", "Browse files");
-    await page.locator(dialog).getByRole("button", { name: "iso", exact: true }).first().click().catch(() => {});
+    await page.getByRole("button", { name: "iso", exact: true }).first().click();
     await settle(page, 900);
     await shot(page, "workloads/08-browse");
-    await esc(page);
     await go(page, "/vsphere/storage-policies");
     await shot(page, "workloads/08-storage-policies");
     await rowMenu(page, "Gold - FTT2 RAID-6", "View rules");

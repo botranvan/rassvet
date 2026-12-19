@@ -65,7 +65,10 @@ export function ActionMenu({
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const entries = open ? tidy(typeof items === "function" ? items() : items) : [];
+  // The entries stay as they were while the menu animates out (not "No actions available").
+  const last = useRef<ReturnType<typeof tidy>>([]);
+  if (open) last.current = tidy(typeof items === "function" ? items() : items);
+  const entries = last.current;
 
   const buttons = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("button[role=menuitem]:not([aria-disabled=true])") ?? [])];
   useEffect(() => {

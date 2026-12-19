@@ -13,9 +13,11 @@ import { Picker } from "@/components/Picker";
 import { Badge, Button, Card, Checkbox, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, type Status, StatusDot, Switch, Tabs } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
 import { PlatformAction, Usage } from "../vcf/common";
 import { bytes, type Cluster, type Host, useVcenters, useVs, vim, vs, waitCisTask, waitTask } from "./api";
 import { hostPath } from "./HostDetail";
+import { PermissionsPanel } from "./Permissions";
 
 const enc = encodeURIComponent;
 
@@ -57,6 +59,8 @@ const COMPLIANCE: Record<string, { status: Status; label: string }> = {
   UNAVAILABLE: { status: "off", label: "Not checked yet" },
 };
 
+const TABS = ["overview", "vsan", "image", "permissions"] as const;
+
 export function ClusterDetail() {
   const { vc = "", cluster = "" } = useParams();
   const list = useVs<Cluster[]>(vc, "vcenter/cluster");
@@ -64,7 +68,7 @@ export function ClusterDetail() {
   const vcs = useVcenters();
   const where = vcs.data?.find((v) => v.id === vc);
   const c = list.data?.find((x) => x.cluster === cluster);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useTab(TABS, "overview");
   const hostName = (id: string) => hosts.data?.find((h) => h.host === id)?.name ?? id;
   return (
     <>
@@ -82,6 +86,7 @@ export function ClusterDetail() {
           { id: "overview", label: tr("Overview") },
           { id: "vsan", label: tr("vSAN") },
           { id: "image", label: tr("Image and updates") },
+          { id: "permissions", label: tr("Permissions") },
         ]}
       />
       {tab === "overview" && (
@@ -116,6 +121,7 @@ export function ClusterDetail() {
       )}
       {tab === "vsan" && <VsanPanel vc={vc} cluster={cluster} name={c?.name ?? cluster} />}
       {tab === "image" && <ImagePanel vc={vc} cluster={cluster} name={c?.name ?? cluster} hostName={hostName} hosts={hosts.data ?? []} />}
+      {tab === "permissions" && <PermissionsPanel target={{ vc, type: "ClusterComputeResource", id: cluster, name: c?.name ?? cluster }} />}
     </>
   );
 }

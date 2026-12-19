@@ -24,21 +24,36 @@ Use the type picker in the table toolbar (**All types**, or one type) to filter 
 
 ![Datastores page](../images/workloads/08-datastores.png)
 
-Each row's **⋮** menu has **Browse files**, **Rename** and **Permissions** (see
-[Roles and permissions](../admin/07-roles-and-permissions.md)).
+Click a datastore's name to open its page. Each row's **⋮** menu has **Browse files** and **Permissions**
+(they open the page on its **Files** or **Permissions** tab, see
+[Roles and permissions](../admin/07-roles-and-permissions.md)) and **Rename**.
+
+### The datastore page
+
+The header shows whether the datastore is accessible, its type and free space, with a **Rename** button. The
+tabs:
+
+| Tab | What you see |
+|-----|--------------|
+| **Overview** | **Details** (type, state, *Shared by hosts*, thin provisioning support, vCenter Server, ID) and **Capacity** (a usage bar, capacity, used and free) |
+| **Files** | the datastore's folders and files (see [Browse a datastore](#browse-a-datastore)) |
+| **Permissions** | who has which vCenter role on the datastore |
+
+![A datastore page](../images/workloads/08-datastore-page.png)
 
 ### Rename a datastore
 
-**⋮ → Rename**, enter the **New name** (1 to 42 characters, without `/ \ %`) and click **Rename**. VMs keep
+**⋮ → Rename** (or **Rename** on its page), enter the **New name** (1 to 42 characters, without `/ \ %`) and click **Rename**. VMs keep
 working: vCenter updates their paths to the new name.
 
 ## Browse a datastore
 
-**⋮ → Browse files** opens the datastore browser. The path at the top (`[datastore] / folder / …`) is
-clickable to go back up; click a folder name to open it. Files are listed with **Type** (*Virtual disk*,
-*ISO image*, *VM configuration*, *Log*, *Snapshot*…), **Size** and **Modified**.
+The **Files** tab of the datastore page (**⋮ → Browse files** in the list) shows one folder at a time. The
+path above the table (`[datastore] / folder / …`) is clickable to go back up, and so is **Up one level**; click a
+folder name (or **⋮ → Open**) to open it. Files are listed with **Type** (*Virtual disk*, *ISO image*, *VM
+configuration*, *Log*, *Snapshot*…), **Size** and **Modified**; the filter finds a name in the folder.
 
-![Datastore browser in the iso folder](../images/workloads/08-browse.png)
+![The Files tab of a datastore in the iso folder](../images/workloads/08-browse.png)
 
 ### Upload a file (for example an ISO)
 
@@ -55,11 +70,11 @@ instead, see [Templates and content libraries](05-templates-and-content-librarie
 
 ### Download, delete, register
 
-- The download icon on a file row downloads it to your computer.
-- The trash icon deletes a file, or a folder with everything in it (type the folder name to confirm). This
+- **⋮ → Download** on a file downloads it to your computer.
+- **⋮ → Delete** deletes a file, or a folder with everything in it (type the folder name to confirm). This
   can't be undone. vCenter refuses files a running VM holds open, but a disk of a powered-off or unregistered
   VM **is** deleted — check twice.
-- On a `.vmx` file, the **+** icon (**Register virtual machine**) adds that VM back to the inventory, powered
+- On a `.vmx` file, **⋮ → Register virtual machine** adds that VM back to the inventory, powered
   off; its disks stay where they are. Leave **Name** empty to use the name in the `.vmx` file.
 
 ## Storage policies

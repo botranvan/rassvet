@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
   forwardRef,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -445,10 +446,21 @@ export function Tabs<T extends string>({
   tabs: { id: T; label: string }[];
   className?: string;
 }) {
+  // Pages with many tabs scroll them sideways: keep the current one in view (e.g. opened by `?tab=`).
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = list.current;
+    const el = box?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (!box || !el) return;
+    const b = box.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.left < b.left || r.right > b.right) box.scrollLeft += r.left - b.left - (b.width - r.width) / 2;
+  }, [value]);
   return (
     // The base line is an inset shadow rather than a border so the active tab's underline can cover it without
     // overflowing the container — overflow-x-auto would otherwise make that 1px overflow scroll vertically.
     <div
+      ref={list}
       role="tablist"
       className={cn("flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)]", className)}
     >

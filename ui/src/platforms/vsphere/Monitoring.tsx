@@ -30,6 +30,9 @@ import {
   vim,
   waitTask,
 } from "./api";
+import { clusterPath } from "./ClusterDetail";
+import { datastorePath } from "./DatastoreDetail";
+import { hostPath } from "./HostDetail";
 
 const enc = encodeURIComponent;
 const DAY = 86_400_000;
@@ -63,11 +66,11 @@ function entityLink(a: At<AlarmState>, admin: boolean) {
     case "VirtualMachine":
       return `/vsphere/vms/${enc(a.vc)}/${enc(a.entity)}`;
     case "HostSystem":
-      return admin ? "/admin/vsphere/hosts" : null;
+      return admin ? hostPath(a.vc, a.entity) : null;
     case "ClusterComputeResource":
-      return admin ? "/admin/vsphere/clusters" : null;
+      return admin ? clusterPath(a.vc, a.entity) : null;
     case "Datastore":
-      return "/vsphere/datastores";
+      return datastorePath(a.vc, a.entity);
     case "ResourcePool":
       return admin ? "/admin/vsphere/resource-pools" : null;
     default:

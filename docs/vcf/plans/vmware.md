@@ -1318,3 +1318,30 @@ roles), the role comes from the platform at sign-in and splits the UI into a Use
   NSX gate), `old_access_tables_still_parse`; checked live against the mocks (VCF admin, VCF
   user, vCenter admin, vCenter user: roles, nav, NSX 403) and in the browser (mode switch,
   redirects).
+
+## Phase 40: object pages instead of large dialogs
+
+User request: the **Permissions on …** dialog broke its layout with long user names (the role and "defined
+in" columns were pushed out, rows grew, a scrollbar appeared); open objects in a page instead, by their
+name, with the row's **⋮** for quick actions.
+
+- `PermissionsPanel` (`Permissions.tsx`) replaces `PermissionsDialog`: a `DataTable` tab on the object's page
+  (user or group with domain and kind, role with propagation, where it is defined), a filter (all / set on this
+  object / inherited), **Add permission**, and on a permission set here its name or **⋮ → Change role**
+  (vim25 `SetEntityPermissions` through the same `POST permissions/{type}/{id}`, which replaces it) and
+  **⋮ → Remove**. Inherited rows have no menu; principals the server would refuse
+  (`permissions::principal_ok`) have the actions greyed out. No server change.
+- Permissions tab on the VM, host and cluster pages; the VM, host and cluster pages keep the tab in the URL
+  (`?tab=`), so list menus (**⋮ → Permissions**) open the page on that tab. The host page loses its
+  **Permissions** button.
+- New folder page `/vsphere/folders/{vc}/{folder}` (overview with parent and subfolders, the folder's VMs
+  through `vcenter/vm?folders=`, permissions) and datastore page `/vsphere/datastores/{vc}/{datastore}`
+  (overview from `vcenter/datastore/{id}` and the capacity from `vcenter/datastore?datastores=`, files,
+  permissions). The datastore browser dialog becomes the **Files** tab (`DatastoreFiles`: a `DataTable` with
+  **Up one level**, and Open / Download / Register virtual machine / Delete in the row menu).
+- Folder and datastore names in their lists, and alarm entities (datastore; host and cluster for admins), link
+  to these pages. `Tabs` scrolls the current tab into view (the VM page has ten); `ActionMenu` keeps its
+  entries while it closes instead of flashing "No actions available".
+- Mock lab: permissions on the Production folder, a long `certificateauthority-…` user at the root, and inheritance
+  through the VM folders. Checked in the browser against the mock (change role, remove, filter, menus that open
+  tabs, files, alarm links); screenshots retaken.

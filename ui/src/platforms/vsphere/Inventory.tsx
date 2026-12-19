@@ -5,7 +5,7 @@
  * `vcenter/cluster`, `vcenter/host`, `vcenter/resource-pool`).
  */
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot, Switch } from "@/components/ui";
@@ -20,7 +20,6 @@ import { PoolAllocationDialog } from "./PoolAllocation";
 import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
 import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
 import { RenameEntityDialog } from "./VmTemplates";
-import { PermissionsDialog, type PermissionTarget } from "./Permissions";
 
 const enc = encodeURIComponent;
 
@@ -44,7 +43,7 @@ export function Clusters() {
   const label = useLabel(list.vcenters);
   const [rules, setRules] = useState<At<Cluster> | null>(null);
   const [editing, setEditing] = useState<At<Cluster> | null>(null);
-  const [perm, setPerm] = useState<PermissionTarget | null>(null);
+  const navigate = useNavigate();
   const [renaming, setRenaming] = useState<At<Cluster> | null>(null);
   const [admin, setAdmin] = useState<"cluster" | "datacenters" | At<Cluster> | null>(null);
   const columns: Column<At<Cluster>>[] = [
@@ -90,7 +89,7 @@ export function Clusters() {
         empty={tr("No clusters.")}
         onRefresh={list.refetch}
         refreshing={list.fetching}
-        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }, { label: tr("DRS rules"), icon: "layers", onSelect: () => setRules(c) }, { label: tr("Rename"), icon: "pencil", onSelect: () => setRenaming(c) }, "-", { label: tr("Permissions"), icon: "shield", onSelect: () => setPerm({ vc: c.vc, type: "ClusterComputeResource", id: c.cluster, name: c.name }) }, { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setAdmin(c) }]}
+        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }, { label: tr("DRS rules"), icon: "layers", onSelect: () => setRules(c) }, { label: tr("Rename"), icon: "pencil", onSelect: () => setRenaming(c) }, "-", { label: tr("Permissions"), icon: "shield", onSelect: () => navigate(`${clusterPath(c.vc, c.cluster)}?tab=permissions`) }, { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setAdmin(c) }]}
       />
       {admin === "cluster" && <NewClusterDialog onClose={() => setAdmin(null)} />}
       {admin === "datacenters" && <DatacentersDialog onClose={() => setAdmin(null)} />}
@@ -98,7 +97,6 @@ export function Clusters() {
       {renaming && <RenameEntityDialog vc={renaming.vc} type="ClusterComputeResource" id={renaming.cluster} name={renaming.name} onClose={() => setRenaming(null)} />}
       {editing && <ClusterSettingsDialog vc={editing.vc} cluster={editing.cluster} name={editing.name} onClose={() => setEditing(null)} />}
       {rules && <DrsRulesDialog vc={rules.vc} cluster={rules.cluster} name={rules.name} onClose={() => setRules(null)} />}
-      {perm && <PermissionsDialog target={perm} onClose={() => setPerm(null)} />}
     </>
   );
 }
