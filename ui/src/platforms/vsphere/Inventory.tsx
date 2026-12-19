@@ -45,16 +45,24 @@ const CLUSTER_TABS = ["clusters", "datacenters"] as const;
 export function Clusters() {
   const [tab, setTab] = useTab(CLUSTER_TABS, "clusters");
   const [creating, setCreating] = useState(false);
+  const [addingDc, setAddingDc] = useState(false);
+  const vcs = useVcenters();
+  const connected = (vcs.data ?? []).filter((v) => v.connected);
   return (
     <>
       <PageHeader
         title={tr("Clusters")}
         description={tr("vSphere clusters of the vCenter Servers, with their high availability and load balancing settings.")}
         actions={
-          tab === "clusters" && (
+          tab === "clusters" ? (
             <Button variant="primary" onClick={() => setCreating(true)}>
               <Icon name="plus" />
               {tr("New cluster")}
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={() => setAddingDc(true)} disabled={!connected.length}>
+              <Icon name="plus" />
+              {tr("New datacenter")}
             </Button>
           )
         }
@@ -70,6 +78,7 @@ export function Clusters() {
       />
       {tab === "clusters" ? <ClusterList /> : <Datacenters />}
       {creating && <NewClusterDialog onClose={() => setCreating(false)} />}
+      {addingDc && <NewDatacenterDialog vcenters={connected} onClose={() => setAddingDc(false)} />}
     </>
   );
 }
@@ -135,7 +144,6 @@ type Datacenter = { datacenter: string; name: string };
 function Datacenters() {
   const list = useAcross<Datacenter>("vcenter/datacenter");
   const label = useLabel(list.vcenters);
-  const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<At<Datacenter> | null>(null);
   const columns: Column<At<Datacenter>>[] = [
     { key: "name", header: tr("Name"), cell: (d) => <span className="truncate font-medium">{d.name}</span>, value: (d) => d.name },
@@ -156,15 +164,8 @@ function Datacenters() {
         empty={tr("No datacenters.")}
         onRefresh={list.refetch}
         refreshing={list.fetching}
-        toolbar={
-          <Button className="h-9" onClick={() => setAdding(true)} disabled={!list.vcenters?.some((v) => v.connected)}>
-            <Icon name="plus" />
-            {tr("New datacenter")}
-          </Button>
-        }
         rowActions={(d) => [{ label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setDeleting(d) }]}
       />
-      {adding && <NewDatacenterDialog vcenters={(list.vcenters ?? []).filter((v) => v.connected)} onClose={() => setAdding(false)} />}
       {deleting && <DeleteEntityDialog vc={deleting.vc} kind="datacenter" id={deleting.datacenter} name={deleting.name} onClose={() => setDeleting(null)} />}
     </>
   );

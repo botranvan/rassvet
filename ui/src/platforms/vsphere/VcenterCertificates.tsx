@@ -121,7 +121,7 @@ export function VcenterCertificates() {
             onRefresh={() => roots.refetch()}
             refreshing={roots.isFetching}
             toolbar={
-              <Button variant="primary" disabled={!vc} onClick={() => setOp("add")}>
+              <Button disabled={!vc} onClick={() => setOp("add")}>
                 <Icon name="plus" />
                 {tr("Add root certificate")}
               </Button>

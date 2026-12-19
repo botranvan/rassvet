@@ -100,7 +100,7 @@ export function AlarmDefinitions() {
         title={tr("Alarm definitions")}
         description={tr("The alarms defined for the whole vCenter Server: what they watch, when they turn yellow or red, and who is emailed. Built-in alarms can be turned off, not removed.")}
         actions={
-          <Button onClick={() => setOp({ kind: "new" })}>
+          <Button variant="primary" onClick={() => setOp({ kind: "new" })}>
             <Icon name="plus" />
             {tr("New usage alarm")}
           </Button>
@@ -284,7 +284,7 @@ export function DatastoreClusters() {
         title={tr("Datastore clusters")}
         description={tr("Groups of datastores that Storage DRS balances: it places new disks and moves them when a datastore fills past the space threshold.")}
         actions={
-          <Button onClick={() => setOp({ kind: "new" })}>
+          <Button variant="primary" onClick={() => setOp({ kind: "new" })}>
             <Icon name="plus" />
             {tr("New datastore cluster")}
           </Button>

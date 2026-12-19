@@ -110,19 +110,12 @@ export function CustomAttributesTable({ connected, many }: { connected: { id: st
         empty={tr("No custom attributes.")}
         onRefresh={() => results.forEach((r) => r.refetch())}
         refreshing={results.some((r) => r.isFetching)}
-        toolbar={
-          <Button className="h-9" onClick={() => setOp({ kind: "add" })} disabled={!connected.length}>
-            <Icon name="plus" />
-            {tr("Add attribute")}
-          </Button>
-        }
         rowActions={(f) => [
           { label: tr("Rename"), icon: "pencil", onSelect: () => setOp({ kind: "rename", f }) },
           "-",
           { label: tr("Remove attribute"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "remove", f }) },
         ]}
       />
-      {op?.kind === "add" && <AddField vcs={connected} onClose={() => setOp(null)} />}
       {op?.kind === "rename" && <RenameField vc={op.f.vc} f={op.f} onClose={() => setOp(null)} />}
       {op?.kind === "remove" && (
         <PlatformAction
@@ -141,7 +134,7 @@ export function CustomAttributesTable({ connected, many }: { connected: { id: st
   );
 }
 
-function AddField({ vcs, onClose }: { vcs: { id: string; label: string }[]; onClose: () => void }) {
+export function AddField({ vcs, onClose }: { vcs: { id: string; label: string }[]; onClose: () => void }) {
   const [name, setName] = useState("");
   const [type, setType] = useState("VirtualMachine");
   const [picked, setVc] = useState("");

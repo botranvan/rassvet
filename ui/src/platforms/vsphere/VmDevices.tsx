@@ -109,7 +109,7 @@ export function DevicesPanel({ vc, vm, name, powered }: { vc: string; vm: string
           rowLabel={(s) => s.label}
           empty={list.isPending ? tr("Loading…") : tr("No serial ports.")}
           toolbar={
-            <Button variant="primary" disabled={powered} title={powered ? tr("Power off the virtual machine first") : undefined} onClick={() => setOp("serial")}>
+            <Button disabled={powered} title={powered ? tr("Power off the virtual machine first") : undefined} onClick={() => setOp("serial")}>
               <Icon name="plus" />
               {tr("Add serial port")}
             </Button>

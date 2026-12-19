@@ -9,18 +9,19 @@ import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Tabs } from
 import { tr } from "@/lib/i18n";
 import { useTab } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
-import { CustomAttributesTable } from "./CustomAttributes";
+import { AddField, CustomAttributesTable } from "./CustomAttributes";
 import { EditDialog } from "./Libraries";
 import { type At, type Tag, type TagCategory, useAllTagging, useTagging, vs } from "./api";
 
 const enc = encodeURIComponent;
 type Tab = "tags" | "categories";
+type Creating = Tab | "attributes";
 const TABS = ["tags", "categories", "attributes"] as const;
 
 export default function Tags() {
   const t = useAllTagging();
   const [tab, setTab] = useTab(TABS, "tags");
-  const [creating, setCreating] = useState<Tab | null>(null);
+  const [creating, setCreating] = useState<Creating | null>(null);
   const [deleting, setDeleting] = useState<{ kind: Tab; vc: string; id: string; name: string } | null>(null);
   const [editing, setEditing] = useState<{ kind: Tab; vc: string; id: string; name: string; description?: string } | null>(null);
   const label = (vc: string) => t.vcenters?.find((v) => v.id === vc)?.label ?? vc;
@@ -53,6 +54,24 @@ export default function Tags() {
       <PageHeader
         title={tr("Tags")}
         description={tr("vSphere tags label virtual machines (owner, environment, backup policy…). Each tag belongs to a category. Custom attributes give objects a value of their own, such as an owner or a cost center.")}
+        actions={
+          tab === "tags" ? (
+            <Button variant="primary" onClick={() => setCreating("tags")} disabled={!t.categories?.length}>
+              <Icon name="plus" />
+              {tr("Create tag")}
+            </Button>
+          ) : tab === "categories" ? (
+            <Button variant="primary" onClick={() => setCreating("categories")}>
+              <Icon name="plus" />
+              {tr("Create category")}
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={() => setCreating("attributes")} disabled={!t.connected.length}>
+              <Icon name="plus" />
+              {tr("Add attribute")}
+            </Button>
+          )
+        }
       />
       <ErrorNotice error={t.error} className="mb-4" />
       <Tabs
@@ -78,12 +97,6 @@ export default function Tags() {
           empty={tr("No tags.")}
           onRefresh={t.refetch}
           refreshing={t.fetching}
-          toolbar={
-            <Button className="h-9" onClick={() => setCreating("tags")} disabled={!t.categories?.length}>
-              <Icon name="plus" />
-              {tr("Create tag")}
-            </Button>
-          }
           rowActions={(x) => [
             { label: tr("Edit name and description"), icon: "pencil", onSelect: () => setEditing({ kind: "tags", ...x }) },
             "-",
@@ -103,12 +116,6 @@ export default function Tags() {
           empty={tr("No categories.")}
           onRefresh={t.refetch}
           refreshing={t.fetching}
-          toolbar={
-            <Button className="h-9" onClick={() => setCreating("categories")}>
-              <Icon name="plus" />
-              {tr("Create category")}
-            </Button>
-          }
           rowActions={(c) => [
             { label: tr("Edit name and description"), icon: "pencil", onSelect: () => setEditing({ kind: "categories", ...c }) },
             "-",
@@ -118,6 +125,7 @@ export default function Tags() {
       )}
       {creating === "categories" && <CreateCategory vcs={t.connected} onClose={() => setCreating(null)} />}
       {creating === "tags" && <CreateTag vcs={t.connected} onClose={() => setCreating(null)} />}
+      {creating === "attributes" && <AddField vcs={t.connected} onClose={() => setCreating(null)} />}
       {editing && (
         <EditDialog
           title={editing.kind === "tags" ? tr("Edit tag {name}", { name: editing.name }) : tr("Edit category {name}", { name: editing.name })}

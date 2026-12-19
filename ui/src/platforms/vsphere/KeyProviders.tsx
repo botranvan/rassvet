@@ -106,11 +106,25 @@ export function KeyProviders() {
         title={tr("Key providers")}
         description={tr("Where vCenter gets the keys that encrypt VMs, vTPMs and vSAN. VM encryption uses the default provider unless another is chosen.")}
         actions={
-          list.length > 1 && (
-            <div className="w-64">
-              <Picker id="vc-kms-vc" value={vc} onChange={setPicked} options={list.map((v) => ({ value: v.id, label: v.label }))} />
-            </div>
-          )
+          <>
+            {list.length > 1 && (
+              <div className="w-64">
+                <Picker id="vc-kms-vc" value={vc} onChange={setPicked} options={list.map((v) => ({ value: v.id, label: v.label }))} />
+              </div>
+            )}
+            <Button disabled={!vc} onClick={() => setOp("restore")}>
+              <Icon name="upload" />
+              {tr("Restore backup…")}
+            </Button>
+            <Button disabled={!vc} onClick={() => setOp("standard")}>
+              <Icon name="server" />
+              {tr("Add standard key provider")}
+            </Button>
+            <Button variant="primary" disabled={!vc} onClick={() => setOp("add")}>
+              <Icon name="plus" />
+              {tr("Add native key provider")}
+            </Button>
+          </>
         }
       />
       <ErrorNotice error={vcs.error ?? providers.error} className="mb-4" />
@@ -128,22 +142,6 @@ export function KeyProviders() {
           health.refetch();
         }}
         refreshing={providers.isFetching}
-        toolbar={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" disabled={!vc} onClick={() => setOp("add")}>
-              <Icon name="plus" />
-              {tr("Add native key provider")}
-            </Button>
-            <Button disabled={!vc} onClick={() => setOp("standard")}>
-              <Icon name="server" />
-              {tr("Add standard key provider")}
-            </Button>
-            <Button disabled={!vc} onClick={() => setOp("restore")}>
-              <Icon name="upload" />
-              {tr("Restore backup…")}
-            </Button>
-          </div>
-        }
         rowActions={(p) => [
           { label: tr("View details"), icon: "eye", onSelect: () => navigate(keyProviderPath(vc, p.id)) },
           "-",

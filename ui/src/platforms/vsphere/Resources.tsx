@@ -36,6 +36,27 @@ export function Templates() {
       <PageHeader
         title={tr("Templates")}
         description={tr("VM templates, OVF templates and ISO images of the vCenter content libraries, and vCenter's own VM templates: the images new virtual machines start from. Save or convert a virtual machine to a template from its menu.")}
+        actions={
+          tab === "items" ? (
+            <>
+              <Button onClick={() => setImporting("url")}>
+                <Icon name="link" />
+                {tr("Import from URL")}
+              </Button>
+              <Button variant="primary" onClick={() => setImporting("file")}>
+                <Icon name="upload" />
+                {tr("Upload file")}
+              </Button>
+            </>
+          ) : (
+            tab === "libraries" && (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <Icon name="plus" />
+                {tr("Create content library")}
+              </Button>
+            )
+          )
+        }
       />
       <Tabs
         value={tab}
@@ -49,15 +70,7 @@ export function Templates() {
       />
       {tab === "vcenter" && <VmTemplatesTable />}
       {tab === "libraries" && (
-        <LibrariesTable
-          items={list.rows}
-          toolbar={
-            <Button className="h-9" onClick={() => setCreating(true)}>
-              <Icon name="plus" />
-              {tr("Create content library")}
-            </Button>
-          }
-        />
+        <LibrariesTable items={list.rows} />
       )}
       {tab === "items" && (
         <>
@@ -74,18 +87,6 @@ export function Templates() {
             empty={tr("No content library items.")}
             onRefresh={list.refetch}
             refreshing={list.fetching}
-            toolbar={
-              <>
-                <Button className="h-9" onClick={() => setImporting("file")}>
-                  <Icon name="upload" />
-                  {tr("Upload file")}
-                </Button>
-                <Button className="h-9" onClick={() => setImporting("url")}>
-                  <Icon name="link" />
-                  {tr("Import from URL")}
-                </Button>
-              </>
-            }
             rowActions={items.menu}
           />
         </>

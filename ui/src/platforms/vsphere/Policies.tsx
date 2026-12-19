@@ -46,7 +46,7 @@ export function StoragePolicies() {
         title={tr("Storage policies")}
         description={tr("VM storage policies (vSAN, VMFS, vVols rules) of the vCenter Servers. Change a virtual machine's policy from its page.")}
         actions={
-          <Button onClick={() => setOp({ kind: "new" })}>
+          <Button variant="primary" onClick={() => setOp({ kind: "new" })}>
             <Icon name="plus" />
             {tr("New vSAN policy")}
           </Button>
@@ -107,7 +107,7 @@ export function CustomizationSpecs() {
         title={tr("Customization specs")}
         description={tr("Guest customization specifications: host name, network and domain settings applied when a VM template is deployed, or to a powered-off VM from its menu.")}
         actions={
-          <Button onClick={() => setOp({ kind: "import" })}>
+          <Button variant="primary" onClick={() => setOp({ kind: "import" })}>
             <Icon name="upload" />
             {tr("Import spec")}
           </Button>

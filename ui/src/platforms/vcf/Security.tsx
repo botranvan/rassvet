@@ -158,12 +158,33 @@ export function Certificates() {
         description={tr("Certificates of the SDDC Manager, vCenter Server and NSX Manager of each workload domain. Replace them with ones from your certificate authority: generate CSRs, then let SDDC Manager get them signed by the configured CA, or upload certificates you had signed.")}
         actions={
           tab !== "ca" && (
-            <div className="flex items-center gap-2">
-              <label htmlFor="vcf-cert-domain" className="shrink-0 text-sm text-muted">
-                {tr("Workload domain")}
-              </label>
-              <Picker id="vcf-cert-domain" value={id} onChange={setDomainId} loading={domains.isPending} className="w-56" options={(domains.data ?? []).map((d) => ({ value: d.id, label: d.name, description: words(d.type) }))} />
-            </div>
+            <>
+              <div className="flex items-center gap-2">
+                <label htmlFor="vcf-cert-domain" className="shrink-0 text-sm text-muted">
+                  {tr("Workload domain")}
+                </label>
+                <Picker id="vcf-cert-domain" value={id} onChange={setDomainId} loading={domains.isPending} className="w-56" options={(domains.data ?? []).map((d) => ({ value: d.id, label: d.name, description: words(d.type) }))} />
+              </div>
+              <Button onClick={() => setOp({ kind: "upload" })} disabled={!id}>
+                <Icon name="upload" />
+                {tr("Upload signed certificate")}
+              </Button>
+              {tab === "certificates" ? (
+                <>
+                  <Button onClick={() => setOp({ kind: "install" })} disabled={!id}>
+                    {tr("Install certificates")}
+                  </Button>
+                  <Button variant="primary" onClick={() => setOp({ kind: "generate" })} disabled={!id}>
+                    {tr("Generate certificates")}
+                  </Button>
+                </>
+              ) : (
+                <Button variant="primary" onClick={() => setOp({ kind: "csr" })} disabled={!id}>
+                  <Icon name="plus" />
+                  {tr("Generate CSRs")}
+                </Button>
+              )}
+            </>
           )
         }
       />
@@ -191,20 +212,6 @@ export function Certificates() {
             empty={tr("No certificates.")}
             onRefresh={() => certs.refetch()}
             refreshing={certs.isFetching}
-            toolbar={
-              <>
-                <Button className="h-9" onClick={() => setOp({ kind: "generate" })} disabled={!id}>
-                  {tr("Generate certificates")}
-                </Button>
-                <Button className="h-9" onClick={() => setOp({ kind: "install" })} disabled={!id}>
-                  {tr("Install certificates")}
-                </Button>
-                <Button className="h-9" onClick={() => setOp({ kind: "upload" })} disabled={!id}>
-                  <Icon name="upload" />
-                  {tr("Upload signed certificate")}
-                </Button>
-              </>
-            }
             expand={(c) => <CertDetails c={c} />}
             rowActions={certActions}
           />
@@ -225,18 +232,6 @@ export function Certificates() {
             empty={tr("No CSRs: generate them first.")}
             onRefresh={() => csrs.refetch()}
             refreshing={csrs.isFetching}
-            toolbar={
-              <>
-                <Button className="h-9" onClick={() => setOp({ kind: "csr" })} disabled={!id}>
-                  <Icon name="plus" />
-                  {tr("Generate CSRs")}
-                </Button>
-                <Button className="h-9" onClick={() => setOp({ kind: "upload" })} disabled={!id}>
-                  <Icon name="upload" />
-                  {tr("Upload signed certificate")}
-                </Button>
-              </>
-            }
             expand={(c) => (c.csrEncodedContent ? <CodeBlock code={c.csrEncodedContent} filename={`${fileOf(c.resource?.fqdn)}.csr`} /> : <p className="py-2 text-sm text-muted">—</p>)}
             rowActions={(c) => [
               { label: tr("Copy CSR"), icon: "copy", disabled: !c.csrEncodedContent, onSelect: () => copy(c.csrEncodedContent ?? "") },
