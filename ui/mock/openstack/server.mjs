@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Mock of Rassvet's own HTTP API for an OpenStack cloud, used to take the
 // screenshots of docs/openstack. It serves the built UI (ui/dist) and answers /api/... the way
-// the Rassvet server does once signed in to an OpenStack project (with Octavia, Magnum, Designate).
-// Nothing here talks to OpenStack.
+// the Rassvet server does once signed in to an OpenStack project (with Octavia, Magnum, Designate
+// and Monitors). Nothing here talks to OpenStack; the data is in data.mjs (see README.md).
 //
 //   cd ui && pnpm build && node mock/openstack/server.mjs   # http://127.0.0.1:8091
 //   PORT=8092 node mock/openstack/server.mjs
