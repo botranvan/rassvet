@@ -88,7 +88,7 @@ function OperationsPage() {
       {info.data?.present && !ready && (
         <p className="mb-4 rounded-md border border-line bg-surface px-3 py-2 text-xs text-muted">{tr("Not signed in to VCF Operations {fqdn}: {error}", { fqdn: info.data.fqdn ?? "", error: info.data.error ?? "" })}</p>
       )}
-      <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "alerts", label: tr("Alerts") }, { id: "health", label: tr("Resource health") }]} />
+      <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ id: "alerts", label: tr("Alerts") }, { id: "health", label: tr("Resource health") }]} />
       {tab === "alerts" ? <Alerts ready={ready} /> : <Health ready={ready} />}
     </>
   );

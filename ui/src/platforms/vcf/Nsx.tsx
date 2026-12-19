@@ -385,7 +385,7 @@ export function NsxGateways() {
         }
       />
       {m.notice}
-      <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "t1", label: tr("Tier-1 gateways") }, { id: "t0", label: tr("Tier-0 gateways") }, { id: "edges", label: tr("Edge clusters") }, { id: "tz", label: tr("Transport zones") }]} />
+      <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ id: "t1", label: tr("Tier-1 gateways") }, { id: "t0", label: tr("Tier-0 gateways") }, { id: "edges", label: tr("Edge clusters") }, { id: "tz", label: tr("Transport zones") }]} />
       {tab === "t1" && (
         <>
           <ErrorNotice error={t1.error} className="mb-4" />
@@ -567,7 +567,7 @@ export function NsxFirewall() {
         }
       />
       {m.notice}
-      <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "policies", label: tr("Policies") }, { id: "groups", label: tr("Groups") }]} />
+      <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ id: "policies", label: tr("Policies") }, { id: "groups", label: tr("Groups") }]} />
       {tab === "policies" && (
         <>
           <ErrorNotice error={pols.error} className="mb-4" />

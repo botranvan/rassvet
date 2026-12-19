@@ -189,7 +189,7 @@ export function Certificates() {
         }
       />
       <Tabs
-        className="mb-4"
+        className="mb-5"
         value={tab}
         onChange={setTab}
         tabs={[
@@ -610,7 +610,7 @@ export function Passwords() {
         description={tr("Accounts SDDC Manager manages on every component. Rotating gives an account a new random password chosen by SDDC Manager. Passwords are never shown here: look them up in SDDC Manager when you need one.")}
       />
       <Tabs
-        className="mb-4"
+        className="mb-5"
         value={tab}
         onChange={setTab}
         tabs={[
