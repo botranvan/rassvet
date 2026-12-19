@@ -1,13 +1,13 @@
 /**
  * vCenter Server certificates (vSphere Automation `vcenter/certificate-management/vcenter/*`):
  * the machine SSL (TLS) certificate (renew with VMCA, replace with a VMCA-signed or a custom
- * certificate) and the trusted root certificate chains (view, add, remove). Private keys go
- * to vCenter through the server and are never shown again.
+ * certificate) and the trusted root certificate chains (their certificates under each row,
+ * add, remove). Private keys go to vCenter through the server and are never shown again.
  */
 import { useState } from "react";
+import { CodeBlock } from "@/components/CodeBlock";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
-import { Dialog } from "@/components/Dialog";
 import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, Textarea } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
@@ -48,7 +48,7 @@ export function VcenterCertificates() {
   const vc = picked || list[0]?.id || "";
   const tls = useVs<Tls>(vc || undefined, TLS, { retry: false });
   const roots = useVs<{ chain: string }[]>(vc || undefined, ROOTS, { retry: false });
-  const [op, setOp] = useState<"renew" | "vmca" | "custom" | "add" | { view: string } | { remove: string } | null>(null);
+  const [op, setOp] = useState<"renew" | "vmca" | "custom" | "add" | { remove: string } | null>(null);
   const t = tls.data;
   const left = daysLeft(t?.valid_to);
   const columns: Column<{ chain: string }>[] = [{ key: "chain", header: tr("Trusted root chain"), mono: true, cell: (r) => r.chain, value: (r) => r.chain }];
@@ -107,35 +107,34 @@ export function VcenterCertificates() {
             </dl>
           )}
         </Card>
-        <DataTable
-          rows={roots.data ?? []}
-          columns={columns}
-          rowKey={(r) => r.chain}
-          tableId="vs-trusted-roots"
-          noun={tr("root chains")}
-          rowLabel={(r) => r.chain}
-          empty={roots.isPending ? tr("Loading…") : tr("No trusted root chains.")}
-          onRefresh={() => roots.refetch()}
-          refreshing={roots.isFetching}
-          toolbar={
-            <Button variant="primary" disabled={!vc} onClick={() => setOp("add")}>
-              <Icon name="plus" />
-              {tr("Add root certificate")}
-            </Button>
-          }
-          rowActions={(r) => [
-            { label: tr("View"), icon: "eye", onSelect: () => setOp({ view: r.chain }) },
-            "-",
-            { label: tr("Remove"), icon: "trash", danger: true, onSelect: () => setOp({ remove: r.chain }) },
-          ]}
-        />
-        <ErrorNotice error={roots.error} />
+        <div>
+          <ErrorNotice error={roots.error} className="mb-4" />
+          <DataTable
+            rows={roots.data}
+            columns={columns}
+            rowKey={(r) => r.chain}
+            loading={!!vc && roots.isPending}
+            tableId="vs-trusted-roots"
+            noun={tr("root chains")}
+            rowLabel={(r) => r.chain}
+            empty={tr("No trusted root chains.")}
+            onRefresh={() => roots.refetch()}
+            refreshing={roots.isFetching}
+            toolbar={
+              <Button variant="primary" disabled={!vc} onClick={() => setOp("add")}>
+                <Icon name="plus" />
+                {tr("Add root certificate")}
+              </Button>
+            }
+            expand={(r) => <RootChain vc={vc} chain={r.chain} />}
+            rowActions={(r) => [{ label: tr("Remove"), icon: "trash", danger: true, onSelect: () => setOp({ remove: r.chain }) }]}
+          />
+        </div>
       </div>
       {op === "renew" && <RenewDialog vc={vc} onClose={() => setOp(null)} />}
       {op === "vmca" && <VmcaDialog vc={vc} onClose={() => setOp(null)} />}
       {op === "custom" && <CustomDialog vc={vc} onClose={() => setOp(null)} />}
       {op === "add" && <AddRootDialog vc={vc} onClose={() => setOp(null)} />}
-      {op && typeof op === "object" && "view" in op && <ViewRootDialog vc={vc} chain={op.view} onClose={() => setOp(null)} />}
       {op && typeof op === "object" && "remove" in op && <RemoveRootDialog vc={vc} chain={op.remove} onClose={() => setOp(null)} />}
     </>
   );
@@ -160,7 +159,7 @@ function RenewDialog({ vc, onClose }: { vc: string; onClose: () => void }) {
       <Field label={tr("Valid for (days)")} hint={tr("1–730 days.")}>
         {(id) => <Input id={id} type="number" min={1} max={730} value={days} onChange={(e) => setDays(Number(e.target.value))} />}
       </Field>
-      <p className="text-xs text-warn">{tr(RESTART)}</p>
+      <p className="text-xs text-[#9a6412] dark:text-led-amber">{tr(RESTART)}</p>
     </PlatformAction>
   );
 }
@@ -206,7 +205,7 @@ function VmcaDialog({ vc, onClose }: { vc: string; onClose: () => void }) {
         <Field label={tr("Email")}>{(id) => <Input id={id} type="email" value={f.email_address} onChange={set("email_address")} />}</Field>
         <Field label={tr("Alternative names (optional)")} hint={tr("Host names or IP addresses, separated by commas.")}>{(id) => <Input id={id} value={f.san} onChange={set("san")} />}</Field>
       </div>
-      <p className="text-xs text-warn">{tr(RESTART)}</p>
+      <p className="text-xs text-[#9a6412] dark:text-led-amber">{tr(RESTART)}</p>
     </PlatformAction>
   );
 }
@@ -238,7 +237,7 @@ function CustomDialog({ vc, onClose }: { vc: string; onClose: () => void }) {
       <Field label={tr("Root and intermediate certificates (PEM, optional)")} hint={tr("Needed when vCenter does not trust your certificate authority yet.")}>
         {(id) => <Textarea id={id} rows={4} className="font-mono text-xs" value={root} onChange={(e) => setRoot(e.target.value)} />}
       </Field>
-      <p className="text-xs text-warn">{tr(RESTART)}</p>
+      <p className="text-xs text-[#9a6412] dark:text-led-amber">{tr(RESTART)}</p>
     </PlatformAction>
   );
 }
@@ -266,18 +265,18 @@ function AddRootDialog({ vc, onClose }: { vc: string; onClose: () => void }) {
   );
 }
 
-function ViewRootDialog({ vc, chain, onClose }: { vc: string; chain: string; onClose: () => void }) {
+/** The certificates (PEM) of a trusted root chain, under its row. */
+function RootChain({ vc, chain }: { vc: string; chain: string }) {
   const q = useVs<{ cert_chain: { cert_chain: string[] } }>(vc, `${ROOTS}/${enc(chain)}`, { retry: false });
+  const certs = q.data?.cert_chain.cert_chain ?? [];
   return (
-    <Dialog open onClose={onClose} title={chain} size="lg">
+    <div className="space-y-3 pt-1">
       <ErrorNotice error={q.error} />
       {q.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
-      {q.data?.cert_chain.cert_chain.map((c, i) => (
-        <pre key={i} className="mb-3 max-h-64 overflow-auto rounded-md bg-panel p-3 font-mono text-xs select-all">
-          {c}
-        </pre>
+      {certs.map((c, i) => (
+        <CodeBlock key={i} code={c} filename={certs.length > 1 ? `${chain}-${i + 1}.pem` : `${chain}.pem`} />
       ))}
-    </Dialog>
+    </div>
   );
 }
 

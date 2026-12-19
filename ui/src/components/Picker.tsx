@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Floating } from "./Floating";
 import { Icon } from "./ui";
@@ -20,11 +20,18 @@ export interface PickOption {
   keywords?: string;
 }
 
+/**
+ * Pickers inside show their search box whatever their number of options (unless one says
+ * `searchable={false}`). The VMware pages use it: most of their lists are inventory.
+ */
+const SearchAlways = createContext(false);
+export const PickerSearchAlways = SearchAlways.Provider;
+
 type Common = {
   id?: string;
   options: PickOption[];
   placeholder?: string;
-  /** Show the search box; defaults to on when there are more than 7 options. */
+  /** Show the search box; defaults to on when there are more than 7 options (always under `PickerSearchAlways`). */
   searchable?: boolean;
   searchPlaceholder?: string;
   emptyText?: ReactNode;
@@ -161,7 +168,8 @@ function PickerBase({
   const search = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
-  const showSearch = searchable ?? options.length > 7;
+  const always = useContext(SearchAlways);
+  const showSearch = searchable ?? (always || options.length > 7);
 
   const shown = useMemo(() => {
     const n = q.trim().toLowerCase();

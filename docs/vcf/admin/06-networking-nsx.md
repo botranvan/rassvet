@@ -48,10 +48,11 @@ cluster gives a workload domain north-south routing (a tier-0 and a tier-1 gatew
 3. Choose **Tier-0 availability**: *Active-active* (up to 8 edge nodes) or *Active-standby* (at most 2).
 4. Choose **Tier-0 routing**: *eBGP* (enter the **Local ASN**) or *Static*. Set the **MTU** (1600–9000).
 5. Optionally name the gateways with **Tier-0 name (optional)** and **Tier-1 name (optional)**.
-6. For each **Edge node** enter its FQDN, the vSphere cluster to deploy it on, the management IP/prefix and
-   gateway, **TEP 1** and **TEP 2** IP/prefix, the TEP gateway and **TEP VLAN**. For both uplinks enter the
-   VLAN, the interface IP/prefix and the **BGP peer IP** (with *eBGP*: **Peer ASN** and an optional
-   **BGP password**) or the **Next hop IP** (with *Static*). Use **Add edge node** or **Remove the last edge
+6. For each **Edge node** enter its **FQDN**, the **vSphere cluster** to deploy it on, the **Management
+   IP/prefix** and **Management gateway**, **TEP 1 IP/prefix** and **TEP 2 IP/prefix**, the
+   **TEP gateway** and **TEP VLAN**. The two uplinks are rows under the headings **VLAN**,
+   **Interface IP/prefix** and **BGP peer IP** (with *eBGP*, also **Peer ASN** and an optional
+   **BGP password (optional)**) or **Next hop IP** (with *Static*). Use **Add edge node** or **Remove the last edge
    node** to change the count.
 7. Click **Validate and create**. SDDC Manager validates the spec first; the edge cluster is created only if
    it passes. Follow the creation under **SDDC Manager → Tasks**.
@@ -122,9 +123,10 @@ the VM's **Security and devices** tab (see
 
 **NSX → Distributed firewall** manages the east-west firewall applied at every VM's network
 adapter. Policies run by category (Ethernet, Emergency, Infrastructure, Environment, Application), then by
-sequence number; the first matching rule wins.
+sequence number; the first matching rule wins. The page has two tabs, **Policies** and **Groups**; with
+several NSX Managers, choose one in the **NSX Manager** selector.
 
-![Distributed firewall policies and the rules of one policy](../images/admin/06-nsx-firewall.png)
+![Distributed firewall policies](../images/admin/06-nsx-firewall.png)
 
 ### Groups
 
@@ -133,16 +135,25 @@ On the **Groups** tab, **New IP address group** creates a group from addresses, 
 
 ### Policies and rules
 
-1. On **Policies and rules** click **New policy**: enter the **Name**, the **Category**, the
-   **Sequence number** (lower runs first; the next free number is suggested) and whether it is **Stateful**
-   (fixed once created). Click **Create**.
-2. Choose **⋮ → Show rules** on the policy (or pick it in the **Rules** card) and click **New rule**.
-3. Enter the **Name** and **Sequence number**, pick **Sources**, **Destinations** and **Services** (none
-   chosen means *Any*), the **Action** (*ALLOW*, *DROP*, *REJECT*, *JUMP_TO_APPLICATION*) and **Direction**,
-   and optionally **Log matches** or **Disabled**. Click **Create**.
+The **Policies** tab lists each **Policy** with its **Category**, **Sequence**, whether it is **Stateful**,
+and its **ID**.
+
+1. Click **New policy**: enter the **Name**, the **Category**, the **Sequence number** (lower runs first; the
+   next free number is suggested) and whether it is **Stateful** (fixed once created). Click **Create**.
+2. Click the policy's name. Its page shows the category, sequence and stateful setting, and the rules in
+   sequence order: **Sequence**, **Rule**, **Sources**, **Destinations**, **Services**, **Direction** and
+   **Action** (a disabled rule is struck through and marked *Disabled*). **Edit policy** and
+   **Delete policy** are at the top.
+
+   ![A firewall policy's page with its rules](../images/admin/06-nsx-firewall-policy.png)
+3. Click **New rule**. Enter the **Name** and **Sequence number**, pick **Sources**, **Destinations** and
+   **Services** (none chosen means *Any*), the **Action** (*Allow*, *Drop*, *Reject* or
+   *Jump to application*) and **Direction** (*In and out*, *In* or *Out*), and optionally **Log matches** or
+   **Disabled**. Click **Create**.
 
 ![New rule dialog](../images/admin/06-new-firewall-rule.png)
 
+A rule's **⋮** has **Edit** and **Delete**; a policy's **⋮** in the list has **Edit** and **Delete**.
 Deleting a policy deletes its rules; traffic they matched falls to the next policies.
 
 > Rassvet reads each NSX object, applies your change and sends it back whole, so settings the form doesn't

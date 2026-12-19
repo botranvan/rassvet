@@ -2,17 +2,18 @@
  * An ESXi host's standard networking and storage (vim25 through `/api/platform/vim/<vc>/hosts/<host>/…`):
  * standard switches (uplinks, MTU), port groups (VLAN), VMkernel adapters (IP, MTU, services);
  * datastores and adapters, rescan, new VMFS datastore on a free disk, NFS mount / unmount.
- * Also new and empty-only deletion of datacenters and clusters.
+ * Also the dialogs that create datacenters and clusters and delete empty ones.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Dialog } from "@/components/Dialog";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, Card, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
 import { bytes, useAcross, vim, waitTask } from "./api";
+import { datastorePath } from "./DatastoreDetail";
 
 const enc = encodeURIComponent;
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
@@ -75,30 +76,60 @@ export function NetworkingPanel({ vc, host }: { vc: string; host: string }) {
   return (
     <div className="space-y-6">
       <ErrorNotice error={q.error} />
-      <Card title={tr("Standard switches")} flush actions={<Button className="h-8 px-2.5" onClick={() => setOp({ kind: "switch" })} disabled={!n}><Icon name="plus" />{tr("Add switch")}</Button>}>
-        <DataTable rows={n?.vswitches} columns={swCols} rowKey={(s) => s.name} loading={q.isPending} tableId="vs-host-vswitches" noun={tr("switches")} rowLabel={(s) => s.name} empty={tr("No standard switches.")} rowActions={(s) => [{ label: tr("Edit uplinks and MTU"), icon: "pencil", onSelect: () => setOp({ kind: "switch", sw: s }) }, { label: tr("Remove"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delswitch", sw: s }) }]} />
-        {n && n.free_nics.length > 0 && <p className="border-t border-line px-5 py-2 text-xs text-muted">{tr("Unused physical adapters: {list}", { list: n.free_nics.join(", ") })}</p>}
-      </Card>
-      <Card title={tr("Port groups")} flush actions={<Button className="h-8 px-2.5" onClick={() => setOp({ kind: "pg" })} disabled={!n?.vswitches.length}><Icon name="plus" />{tr("Add port group")}</Button>}>
-        <DataTable rows={n?.portgroups} columns={pgCols} rowKey={(p) => p.name} loading={q.isPending} tableId="vs-host-portgroups" noun={tr("port groups")} rowLabel={(p) => p.name} empty={tr("No port groups.")} rowActions={(p) => [{ label: tr("Change VLAN"), icon: "pencil", onSelect: () => setOp({ kind: "pg", pg: p }) }, { label: tr("Remove"), icon: "trash", danger: true, disabled: p.used_ports > 0, onSelect: () => setOp({ kind: "delpg", pg: p }) }]} />
-      </Card>
-      <Card title={tr("VMkernel adapters")} flush actions={<Button className="h-8 px-2.5" onClick={() => setOp({ kind: "vmk" })} disabled={!n?.portgroups.length}><Icon name="plus" />{tr("Add VMkernel adapter")}</Button>}>
-        <DataTable
-          rows={n?.vmknics}
-          columns={vmkCols}
-          rowKey={(v) => v.device}
-          loading={q.isPending}
-          tableId="vs-host-vmknics"
-          noun={tr("adapters")}
-          rowLabel={(v) => v.device}
-          empty={tr("No VMkernel adapters.")}
-          rowActions={(v) => [
-            { label: tr("Edit IP settings"), icon: "pencil", onSelect: () => setOp({ kind: "vmk", nic: v }) },
-            { label: tr("Services"), icon: "settings", onSelect: () => setOp({ kind: "services", nic: v }) },
-            { label: tr("Remove"), icon: "trash", danger: true, disabled: v.services.includes("management"), onSelect: () => setOp({ kind: "delvmk", nic: v }) },
-          ]}
-        />
-      </Card>
+      {!q.error && (
+        <>
+          <section>
+            <h2 className="mb-2 text-sm font-semibold">{tr("Standard switches")}</h2>
+            <DataTable
+              rows={n?.vswitches}
+              columns={swCols}
+              rowKey={(s) => s.name}
+              loading={q.isPending}
+              tableId="vs-host-vswitches"
+              noun={tr("switches")}
+              rowLabel={(s) => s.name}
+              empty={tr("No standard switches.")}
+              toolbar={<Button className="h-9" onClick={() => setOp({ kind: "switch" })} disabled={!n}><Icon name="plus" />{tr("Add switch")}</Button>}
+              rowActions={(s) => [{ label: tr("Edit uplinks and MTU"), icon: "pencil", onSelect: () => setOp({ kind: "switch", sw: s }) }, { label: tr("Remove"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delswitch", sw: s }) }]}
+            />
+            {n && n.free_nics.length > 0 && <p className="mt-2 text-xs break-words text-muted">{tr("Unused physical adapters: {list}", { list: n.free_nics.join(", ") })}</p>}
+          </section>
+          <section>
+            <h2 className="mb-2 text-sm font-semibold">{tr("Port groups")}</h2>
+            <DataTable
+              rows={n?.portgroups}
+              columns={pgCols}
+              rowKey={(p) => p.name}
+              loading={q.isPending}
+              tableId="vs-host-portgroups"
+              noun={tr("port groups")}
+              rowLabel={(p) => p.name}
+              empty={tr("No port groups.")}
+              toolbar={<Button className="h-9" onClick={() => setOp({ kind: "pg" })} disabled={!n?.vswitches.length}><Icon name="plus" />{tr("Add port group")}</Button>}
+              rowActions={(p) => [{ label: tr("Change VLAN"), icon: "pencil", onSelect: () => setOp({ kind: "pg", pg: p }) }, { label: tr("Remove"), icon: "trash", danger: true, disabled: p.used_ports > 0, onSelect: () => setOp({ kind: "delpg", pg: p }) }]}
+            />
+          </section>
+          <section>
+            <h2 className="mb-2 text-sm font-semibold">{tr("VMkernel adapters")}</h2>
+            <DataTable
+              rows={n?.vmknics}
+              columns={vmkCols}
+              rowKey={(v) => v.device}
+              loading={q.isPending}
+              tableId="vs-host-vmknics"
+              noun={tr("adapters")}
+              rowLabel={(v) => v.device}
+              empty={tr("No VMkernel adapters.")}
+              toolbar={<Button className="h-9" onClick={() => setOp({ kind: "vmk" })} disabled={!n?.portgroups.length}><Icon name="plus" />{tr("Add VMkernel adapter")}</Button>}
+              rowActions={(v) => [
+                { label: tr("Edit IP settings"), icon: "pencil", onSelect: () => setOp({ kind: "vmk", nic: v }) },
+                { label: tr("Services"), icon: "settings", onSelect: () => setOp({ kind: "services", nic: v }) },
+                { label: tr("Remove"), icon: "trash", danger: true, disabled: v.services.includes("management"), onSelect: () => setOp({ kind: "delvmk", nic: v }) },
+              ]}
+            />
+          </section>
+        </>
+      )}
       {n && op?.kind === "switch" && <SwitchDialog vc={vc} host={host} net={n} sw={op.sw} onClose={() => setOp(null)} />}
       {n && op?.kind === "pg" && <PortGroupDialog vc={vc} host={host} net={n} pg={op.pg} onClose={() => setOp(null)} />}
       {n && op?.kind === "vmk" && <VmkDialog vc={vc} host={host} net={n} nic={op.nic} onClose={() => setOp(null)} />}
@@ -275,10 +306,20 @@ type Storage = { datastores: Ds[]; adapters: Adapter[] };
 type Disk = { name: string; canonical_name: string; device_path: string; capacity: number; ssd: boolean };
 
 export function StoragePanel({ vc, host }: { vc: string; host: string }) {
+  const navigate = useNavigate();
   const q = useQuery({ queryKey: ["vsphere", vc, "vim:host-storage", host], queryFn: () => vim.get<Storage>(vc, `hosts/${enc(host)}/storage`) });
   const [op, setOp] = useState<"vmfs" | "nfs" | "rescan" | Ds | null>(null);
   const cols: Column<Ds>[] = [
-    { key: "name", header: tr("Datastore"), cell: (d) => <span className="font-medium">{d.name}</span>, value: (d) => d.name },
+    {
+      key: "name",
+      header: tr("Datastore"),
+      cell: (d) => (
+        <Link to={datastorePath(vc, d.id)} className="truncate font-medium text-cable hover:underline">
+          {d.name}
+        </Link>
+      ),
+      value: (d) => d.name,
+    },
     { key: "kind", header: tr("Type"), width: "7rem", cell: (d) => d.kind, value: (d) => d.kind },
     { key: "used", header: tr("Used"), width: "14rem", cell: (d) => <Usage pct={d.capacity ? ((d.capacity - d.free) / d.capacity) * 100 : null} text={`${bytes(d.capacity - d.free)} / ${bytes(d.capacity)}`} />, value: (d) => (d.capacity ? (d.capacity - d.free) / d.capacity : 0) },
     { key: "vms", header: tr("VMs"), width: "5rem", cell: (d) => d.vms, value: (d) => d.vms },
@@ -293,22 +334,35 @@ export function StoragePanel({ vc, host }: { vc: string; host: string }) {
   return (
     <div className="space-y-6">
       <ErrorNotice error={q.error} />
-      <Card
-        title={tr("Datastores")}
-        flush
-        actions={
-          <>
-            <Button className="h-8 px-2.5" onClick={() => setOp("rescan")}><Icon name="refresh" />{tr("Rescan storage")}</Button>
-            <Button className="h-8 px-2.5" onClick={() => setOp("vmfs")}><Icon name="plus" />{tr("New VMFS datastore")}</Button>
-            <Button className="h-8 px-2.5" onClick={() => setOp("nfs")}><Icon name="plus" />{tr("Mount NFS")}</Button>
-          </>
-        }
-      >
-        <DataTable rows={q.data?.datastores} columns={cols} rowKey={(d) => d.id} loading={q.isPending} tableId="vs-host-datastores" noun={tr("datastores")} rowLabel={(d) => d.name} empty={tr("No datastores.")} rowActions={(d) => [d.kind.startsWith("NFS") && { label: tr("Unmount"), icon: "unplug", danger: true, disabled: d.vms > 0, onSelect: () => setOp(d) }]} />
-      </Card>
-      <Card title={tr("Storage adapters")} flush>
-        <DataTable rows={q.data?.adapters} columns={acols} rowKey={(a) => a.device} loading={q.isPending} tableId="vs-host-adapters" noun={tr("adapters")} rowLabel={(a) => a.device} empty={tr("No storage adapters.")} />
-      </Card>
+      {!q.error && (
+        <>
+          <section>
+            <h2 className="mb-2 text-sm font-semibold">{tr("Datastores")}</h2>
+            <DataTable
+              rows={q.data?.datastores}
+              columns={cols}
+              rowKey={(d) => d.id}
+              loading={q.isPending}
+              tableId="vs-host-datastores"
+              noun={tr("datastores")}
+              rowLabel={(d) => d.name}
+              empty={tr("No datastores.")}
+              toolbar={
+                <>
+                  <Button className="h-9" onClick={() => setOp("rescan")}><Icon name="refresh" />{tr("Rescan storage")}</Button>
+                  <Button className="h-9" onClick={() => setOp("vmfs")}><Icon name="plus" />{tr("New VMFS datastore")}</Button>
+                  <Button className="h-9" onClick={() => setOp("nfs")}><Icon name="plus" />{tr("Mount NFS")}</Button>
+                </>
+              }
+              rowActions={(d) => [{ label: tr("View details"), icon: "eye", onSelect: () => navigate(datastorePath(vc, d.id)) }, "-", d.kind.startsWith("NFS") && { label: tr("Unmount"), icon: "unplug", danger: true, disabled: d.vms > 0, onSelect: () => setOp(d) }]}
+            />
+          </section>
+          <section>
+            <h2 className="mb-2 text-sm font-semibold">{tr("Storage adapters")}</h2>
+            <DataTable rows={q.data?.adapters} columns={acols} rowKey={(a) => a.device} loading={q.isPending} tableId="vs-host-adapters" noun={tr("adapters")} rowLabel={(a) => a.device} empty={tr("No storage adapters.")} />
+          </section>
+        </>
+      )}
       {op === "rescan" && (
         <PlatformAction scope="vsphere" onClose={() => setOp(null)} title={tr("Rescan storage?")} submitLabel={tr("Rescan")} done={tr("Storage rescanned")} run={() => vim.post(vc, `hosts/${enc(host)}/storage/rescan`)}>
           <p className="text-sm">{tr("The host looks for new disks on every adapter, then for new VMFS volumes. It can take a minute.")}</p>
@@ -411,37 +465,7 @@ export function NewClusterDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The datacenters of every vCenter: new, and delete when empty. */
-export function DatacentersDialog({ onClose }: { onClose: () => void }) {
-  const dcs = useDatacenters();
-  const label = (vc: string) => dcs.vcenters?.find((v) => v.id === vc)?.label ?? vc;
-  const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<Dc | null>(null);
-  const busy = adding || !!removing;
-  return (
-    <>
-      <Dialog open={!busy} onClose={() => !busy && onClose()} size="md" title={tr("Datacenters")} footer={<><Button onClick={() => setAdding(true)}><Icon name="plus" />{tr("New datacenter")}</Button><Button onClick={onClose}>{tr("Close")}</Button></>}>
-        <ErrorNotice error={dcs.error} />
-        <ul className="divide-y divide-line rounded-md border border-line text-sm">
-          {((dcs.rows ?? []) as Dc[]).map((d) => (
-            <li key={`${d.vc}/${d.datacenter}`} className="flex items-center gap-3 px-3 py-2">
-              <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
-              {dcs.many && <span className="text-muted">{label(d.vc)}</span>}
-              <span className="font-mono text-xs text-muted">{d.datacenter}</span>
-              <Button className="h-8 px-2.5" variant="ghost" onClick={() => setRemoving(d)} aria-label={tr("Delete {name}", { name: d.name })}>
-                <Icon name="trash" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </Dialog>
-      {adding && <NewDatacenterDialog vcenters={(dcs.vcenters ?? []).filter((v) => v.connected)} onClose={() => setAdding(false)} />}
-      {removing && <DeleteEntityDialog vc={removing.vc} kind="datacenter" id={removing.datacenter} name={removing.name} onClose={() => setRemoving(null)} />}
-    </>
-  );
-}
-
-function NewDatacenterDialog({ vcenters, onClose }: { vcenters: { id: string; label: string }[]; onClose: () => void }) {
+export function NewDatacenterDialog({ vcenters, onClose }: { vcenters: { id: string; label: string }[]; onClose: () => void }) {
   const [vc, setVc] = useState(vcenters[0]?.id ?? "");
   const [name, setName] = useState("");
   return (

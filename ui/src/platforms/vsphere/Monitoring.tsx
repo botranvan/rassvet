@@ -32,6 +32,7 @@ import {
 } from "./api";
 import { clusterPath } from "./ClusterDetail";
 import { datastorePath } from "./DatastoreDetail";
+import { folderPath } from "./Folders";
 import { hostPath } from "./HostDetail";
 
 const enc = encodeURIComponent;
@@ -60,8 +61,9 @@ const ENTITY: Record<string, string> = {
   VmwareDistributedVirtualSwitch: "Distributed switch",
 };
 
-/** Where the entity of an alarm is shown in Rassvet, if anywhere. */
-function entityLink(a: At<AlarmState>, admin: boolean) {
+/** Where an object (of an alarm or a task) is shown in Rassvet, if anywhere. */
+function entityLink(a: { vc: string; entity_type?: string | null; entity?: string | null }, admin: boolean) {
+  if (!a.entity) return null;
   switch (a.entity_type) {
     case "VirtualMachine":
       return `/vsphere/vms/${enc(a.vc)}/${enc(a.entity)}`;
@@ -71,6 +73,8 @@ function entityLink(a: At<AlarmState>, admin: boolean) {
       return admin ? clusterPath(a.vc, a.entity) : null;
     case "Datastore":
       return datastorePath(a.vc, a.entity);
+    case "Folder":
+      return folderPath(a.vc, a.entity);
     case "ResourcePool":
       return admin ? "/admin/vsphere/resource-pools" : null;
     default:
@@ -347,7 +351,7 @@ export function SnapshotReport() {
       header: tr("Virtual machine"),
       cell: (r) => (
         <Link
-          to={`/vsphere/vms/${enc(r.vc)}/${enc(r.vm)}`}
+          to={`/vsphere/vms/${enc(r.vc)}/${enc(r.vm)}?tab=snapshots`}
           className="truncate font-medium text-cable hover:underline"
         >
           {r.name}
@@ -511,9 +515,10 @@ export function RecentTasks() {
   const rows = list.rows
     ?.filter((t) => !show || (show === "running" ? t.state === "running" || t.state === "queued" : t.state === show))
     .sort((a, b) => (b.queue_time ?? "").localeCompare(a.queue_time ?? ""));
+  const admin = !!useSession().data?.is_admin;
   const target = (t: At<RecentTask>) =>
-    t.entity_type === "VirtualMachine" && t.entity ? (
-      <Link to={`/vsphere/vms/${enc(t.vc)}/${enc(t.entity)}`} className="truncate text-cable hover:underline">
+    entityLink(t, admin) ? (
+      <Link to={entityLink(t, admin)!} className="truncate text-cable hover:underline">
         {t.entity_name ?? t.entity}
       </Link>
     ) : (

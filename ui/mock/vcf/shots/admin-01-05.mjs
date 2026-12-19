@@ -55,6 +55,13 @@ export default async ({ open, settle, shot, BASE }) => {
     if (want("02")) {
       await go("/admin/vcf/domains");
       await shot(page, "admin/02-workload-domains");
+      // A domain's name opens its page.
+      await page.getByRole("link", { name: "w01", exact: true }).first().click();
+      await settle(page, 900);
+      await page.getByRole("tab", { name: /^Clusters/ }).click();
+      await settle(page, 600);
+      await page.mouse.move(1430, 890);
+      await shot(page, "admin/02-domain-page");
 
       await go("/admin/vcf/hosts");
       await shot(page, "admin/02-hosts");
@@ -115,10 +122,12 @@ export default async ({ open, settle, shot, BASE }) => {
       await rowMenu("w01-cl01", "Edit HA and DRS");
       await shot(page, "admin/03-ha-drs", { locator: DIALOG });
       await close();
+      // ⋮ → DRS rules opens the DRS rules tab of the cluster page.
       await rowMenu("w01-cl01", "DRS rules");
-      await settle(page, 500);
-      await shot(page, "admin/03-drs-rules", { locator: DIALOG });
-      await close();
+      await settle(page, 1200);
+      await page.getByRole("button", { name: "Show details of windows-on-licensed-hosts" }).click();
+      await settle(page, 400);
+      await shot(page, "admin/03-drs-rules");
 
       await go("/admin/vsphere/clusters/w01-vc01/domain-c20");
       await page.getByRole("tab", { name: "vSAN" }).click();
@@ -174,6 +183,11 @@ export default async ({ open, settle, shot, BASE }) => {
       await settle(page, 300);
       await shot(page, "admin/05-new-datastore-cluster", { locator: DIALOG });
       await close();
+      // The Datastores number opens the cluster's page on its Datastores tab.
+      await page.getByRole("row", { name: /w01-dsc-nfs01/ }).getByRole("link", { name: "1", exact: true }).click();
+      await settle(page, 900);
+      await page.mouse.move(1430, 890);
+      await shot(page, "admin/05-datastore-cluster-page");
     }
   } finally {
     await role("admin");

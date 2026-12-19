@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { cloudHeaders, withCloud } from "@/lib/api";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Dialog } from "@/components/Dialog";
+import { FileDrop } from "@/components/FileDrop";
 import { Picker } from "@/components/Picker";
 import { Button, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
@@ -15,7 +15,6 @@ import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { bytes, vim, waitTask } from "./api";
 import { usePlacement } from "./Placement";
-import { PerformancePanel } from "./Performance";
 
 const enc = encodeURIComponent;
 
@@ -203,27 +202,27 @@ function UploadFileDialog({ vc, datastore, name, path, existing, onClose }: { vc
         <Field
           label={tr("File")}
           hint={
-            !file
-              ? tr("Any file of at most 64 GiB, for example an ISO image to mount on virtual machines.")
-              : !nameOk
-                ? tr("This file name can't be used on a datastore: rename the file first.")
-                : file.size > MAX_FILE
-                  ? tr("The file is larger than 64 GiB.")
-                  : clash?.kind === "folder"
-                    ? tr("A folder with this name exists here.")
-                    : `${file.name} · ${bytes(file.size)}`
+            !file ? (
+              tr("Any file of at most 64 GiB, for example an ISO image to mount on virtual machines.")
+            ) : !nameOk ? (
+              <span className="text-led-red">{tr("This file name can't be used on a datastore: rename the file first.")}</span>
+            ) : file.size > MAX_FILE ? (
+              <span className="text-led-red">{tr("The file is larger than 64 GiB.")}</span>
+            ) : clash?.kind === "folder" ? (
+              <span className="text-led-red">{tr("A folder with this name exists here.")}</span>
+            ) : undefined
           }
         >
           {(id) => (
-            <input
+            <FileDrop
               id={id}
-              type="file"
-              disabled={sent !== null}
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null);
+              file={file}
+              onFile={(f) => {
+                setFile(f);
                 setOverwrite(false);
               }}
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-panel file:px-3 file:py-1.5 file:text-sm hover:file:bg-ink/5"
+              prompt={tr("Drop a file here, or choose one.")}
+              disabled={sent !== null}
             />
           )}
         </Field>
@@ -237,7 +236,7 @@ function UploadFileDialog({ vc, datastore, name, path, existing, onClose }: { vc
               <span>{Math.round((sent / Math.max(1, file.size)) * 100)}%</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-ink/10">
-              <div className="h-full bg-accent transition-[width]" style={{ width: `${Math.min(100, (sent / Math.max(1, file.size)) * 100)}%` }} />
+              <div className="h-full bg-cable transition-[width]" style={{ width: `${Math.min(100, (sent / Math.max(1, file.size)) * 100)}%` }} />
             </div>
           </div>
         )}
@@ -376,13 +375,5 @@ export function ClusterSettingsDialog({ vc, cluster, name, onClose }: { vc: stri
         </div>
       )}
     </PlatformAction>
-  );
-}
-
-export function HostPerformanceDialog({ vc, host, name, onClose }: { vc: string; host: string; name: string; onClose: () => void }) {
-  return (
-    <Dialog open onClose={onClose} size="xl" title={tr("Performance of {name}", { name })} footer={<Button onClick={onClose}>{tr("Close")}</Button>}>
-      <PerformancePanel vc={vc} type="HostSystem" entity={host} />
-    </Dialog>
   );
 }

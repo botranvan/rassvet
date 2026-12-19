@@ -1,6 +1,6 @@
 /**
- * VCF Operations extension: alerts (symptoms, recommendations, notes; suspend, cancel, take /
- * release ownership) and resource health, through `/api/ext/vcf-operations/*`. The server holds
+ * VCF Operations extension: alerts (symptoms, recommendations and notes under each alert's row;
+ * suspend, cancel, take / release ownership) and resource health, through `/api/ext/vcf-operations/*`. The server holds
  * the VCF Operations token; the browser only sees these answers.
  */
 import { useState } from "react";
@@ -10,7 +10,6 @@ import {
   Button,
   type Column,
   DataTable,
-  Dialog,
   ErrorNotice,
   type ExtensionUi,
   Field,
@@ -97,7 +96,7 @@ function OperationsPage() {
 
 /* ------------------------------------------------------------------ alerts */
 
-type AlertOp = { suspend: Alert } | { cancel: Alert } | { own: Alert } | { release: Alert } | { detail: Alert } | { notes: Alert };
+type AlertOp = { suspend: Alert } | { cancel: Alert } | { own: Alert } | { release: Alert } | { note: Alert };
 
 function Alerts({ ready }: { ready: boolean }) {
   const [active, setActive] = useState("active");
@@ -145,9 +144,9 @@ function Alerts({ ready }: { ready: boolean }) {
             </div>
           </div>
         }
+        expand={(a) => <AlertPanel a={a} />}
         rowActions={(a) => [
-          { label: tr("Details"), icon: "info", onSelect: () => setOp({ detail: a }) },
-          { label: tr("Notes"), icon: "scroll-text", onSelect: () => setOp({ notes: a }) },
+          { label: tr("Add note"), icon: "scroll-text", onSelect: () => setOp({ note: a }) },
           ...(a.status !== "CANCELED"
             ? [
                 a.ownerName ? { label: tr("Release ownership"), icon: "user", onSelect: () => setOp({ release: a }) } : { label: tr("Take ownership"), icon: "user-plus", onSelect: () => setOp({ own: a }) },
@@ -170,8 +169,7 @@ function Alerts({ ready }: { ready: boolean }) {
           <p className="text-sm">{tr("Owner: {name}", { name: op.release.ownerName ?? "" })}</p>
         </AlertAction>
       )}
-      {op && "detail" in op && <AlertDetail a={op.detail} resource={resName(op.detail)} onClose={close} />}
-      {op && "notes" in op && <NotesDialog a={op.notes} onClose={close} />}
+      {op && "note" in op && <AddNote a={op.note} onClose={close} />}
     </>
   );
 }
@@ -209,19 +207,24 @@ interface Detail {
   recommendations: { id: string; description?: string }[];
 }
 
-function AlertDetail({ a, resource, onClose }: { a: Alert; resource: string; onClose: () => void }) {
+/** Under an alert's row (▸): what it means, its symptoms and recommendations, and its notes. */
+function AlertPanel({ a }: { a: Alert }) {
   const q = useQuery({
     queryKey: [ID, "detail", a.alertId],
     retry: false,
     queryFn: () => api.get<Detail>(`${base}/alerts/${enc(a.alertId)}/detail${a.alertDefinitionId ? `?definition=${enc(a.alertDefinitionId)}` : ""}`),
   });
+  const notes = useQuery({ queryKey: [ID, "notes", a.alertId], queryFn: () => api.get<{ notes: Note[] }>(`${base}/alerts/${enc(a.alertId)}/notes`), retry: false });
+  const [add, setAdd] = useState(false);
+  const [del, setDel] = useState<Note | null>(null);
   const d = q.data;
+  const list = [...(notes.data?.notes ?? [])].sort((x, y) => (y.creationTimeUTC ?? 0) - (x.creationTimeUTC ?? 0));
   return (
-    <Dialog open onClose={onClose} size="lg" title={a.alertDefinitionName ?? a.alertId} description={tr("{level} alert on {resource}, started {t}", { level: level(a.alertLevel), resource, t: when(a.startTimeUTC) })} footer={<Button onClick={onClose}>{tr("Close")}</Button>}>
-      <div className="space-y-4 text-sm">
+    <div className="grid gap-6 py-2 text-sm lg:grid-cols-2">
+      <div className="min-w-0 space-y-4">
         <ErrorNotice error={q.error} />
         {q.isPending && <p className="text-muted">{tr("Loading…")}</p>}
-        {d?.description && <p>{d.description}</p>}
+        {d?.description && <p className="break-words">{d.description}</p>}
         {d && (
           <>
             <section>
@@ -229,7 +232,7 @@ function AlertDetail({ a, resource, onClose }: { a: Alert; resource: string; onC
               {d.conditions.length ? (
                 <ul className="list-disc space-y-1 pl-5">
                   {d.conditions.map((c, i) => (
-                    <li key={i}>
+                    <li key={i} className="break-words">
                       <span className="font-mono text-xs">{c.text}</span> {c.severity && <Badge tone={levelTone(c.severity)}>{level(c.severity)}</Badge>}
                     </li>
                   ))}
@@ -243,7 +246,9 @@ function AlertDetail({ a, resource, onClose }: { a: Alert; resource: string; onC
               {d.recommendations.length ? (
                 <ol className="list-decimal space-y-1 pl-5">
                   {d.recommendations.map((r) => (
-                    <li key={r.id}>{r.description || r.id}</li>
+                    <li key={r.id} className="break-words">
+                      {r.description || r.id}
+                    </li>
                   ))}
                 </ol>
               ) : (
@@ -252,68 +257,47 @@ function AlertDetail({ a, resource, onClose }: { a: Alert; resource: string; onC
             </section>
           </>
         )}
-        <p className="font-mono text-xs text-muted">{a.alertId}</p>
+        <p className="font-mono text-xs break-all text-muted">{a.alertId}</p>
       </div>
-    </Dialog>
-  );
-}
-
-function NotesDialog({ a, onClose }: { a: Alert; onClose: () => void }) {
-  const notes = useQuery({ queryKey: [ID, "notes", a.alertId], queryFn: () => api.get<{ notes: Note[] }>(`${base}/alerts/${enc(a.alertId)}/notes`), retry: false });
-  const [add, setAdd] = useState(false);
-  const [del, setDel] = useState<Note | null>(null);
-  const list = [...(notes.data?.notes ?? [])].sort((x, y) => (y.creationTimeUTC ?? 0) - (x.creationTimeUTC ?? 0));
-  return (
-    <>
-      {/* Unmounted, not closed, while another dialog is open: closing it would end the flow. */}
-      {!add && !del && (
-        <Dialog
-          open
-          onClose={onClose}
-          size="lg"
-          title={tr("Notes: {name}", { name: a.alertDefinitionName ?? a.alertId })}
-          footer={
-            <>
-              <Button onClick={onClose}>{tr("Close")}</Button>
-              <Button variant="primary" onClick={() => setAdd(true)}>
-                {tr("Add note")}
-              </Button>
-            </>
-          }
-        >
-          <ErrorNotice error={notes.error} />
-          {notes.isPending ? (
-            <p className="text-sm text-muted">{tr("Loading…")}</p>
-          ) : list.length === 0 ? (
-            <p className="text-sm text-muted">{tr("No notes yet.")}</p>
-          ) : (
-            <ul className="space-y-3">
-              {list.map((n) => (
-                <li key={n.id} className="rounded-md border border-line px-3 py-2">
-                  <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted">
-                    <span>
-                      {n.userName ?? "—"} · {when(n.creationTimeUTC)}
-                    </span>
-                    {n.type !== "SYSTEM" && (
-                      <Button variant="ghost" onClick={() => setDel(n)}>
-                        {tr("Delete")}
-                      </Button>
-                    )}
-                  </div>
-                  <p className="whitespace-pre-wrap text-sm">{n.note}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Dialog>
-      )}
+      <section className="min-w-0">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className="font-medium">{tr("Notes")}</h3>
+          <Button className="h-8" onClick={() => setAdd(true)}>
+            {tr("Add note")}
+          </Button>
+        </div>
+        <ErrorNotice error={notes.error} />
+        {notes.isPending ? (
+          <p className="text-muted">{tr("Loading…")}</p>
+        ) : list.length === 0 ? (
+          <p className="text-muted">{tr("No notes yet.")}</p>
+        ) : (
+          <ul className="space-y-3">
+            {list.map((n) => (
+              <li key={n.id} className="rounded-md border border-line bg-panel px-3 py-2">
+                <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted">
+                  <span className="min-w-0 truncate">
+                    {n.userName ?? "—"} · {when(n.creationTimeUTC)}
+                  </span>
+                  {n.type !== "SYSTEM" && (
+                    <Button variant="ghost" onClick={() => setDel(n)}>
+                      {tr("Delete")}
+                    </Button>
+                  )}
+                </div>
+                <p className="break-words whitespace-pre-wrap">{n.note}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       {add && <AddNote a={a} onClose={() => setAdd(false)} />}
       {del && (
         <Change danger onClose={() => setDel(null)} title={tr("Delete note")} submitLabel={tr("Delete")} done={tr("Note deleted")} run={() => api.del(`${base}/alerts/${enc(a.alertId)}/notes/${enc(del.id)}`)}>
           <p className="whitespace-pre-wrap text-sm">{del.note}</p>
         </Change>
       )}
-    </>
+    </div>
   );
 }
 

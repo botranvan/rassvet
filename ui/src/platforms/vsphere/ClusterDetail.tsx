@@ -1,21 +1,24 @@
 /**
- * One vSphere cluster: overview, vSAN (health tests, capacity, deduplication and compression,
- * performance service, guest UNMAP through `/api/platform/vim/<vc>/clusters/<id>/vsan/*`) and
- * its vSphere Lifecycle Manager image (vSphere Automation `esx/settings/clusters/<id>/*`: the
- * desired image, compliance, compliance checks, remediation, base image changes through a
- * draft, image management).
+ * One vSphere cluster: overview (its hosts), DRS rules and groups (DrsRules.tsx), vSAN (health
+ * tests, capacity, deduplication and compression, performance service, guest UNMAP through
+ * `/api/platform/vim/<vc>/clusters/<id>/vsan/*`) and its vSphere Lifecycle Manager image
+ * (vSphere Automation `esx/settings/clusters/<id>/*`: the desired image, compliance, compliance
+ * checks, remediation, base image changes through a draft, image management).
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
+import { ActionMenu } from "@/components/Menu";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, Card, Checkbox, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, type Status, StatusDot, Switch, Tabs } from "@/components/ui";
+import { SimpleTable } from "@/components/SimpleTable";
+import { Button, Card, Checkbox, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, type Status, StatusDot, Switch, Tabs } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { useTab } from "@/lib/useTab";
 import { PlatformAction, Usage } from "../vcf/common";
 import { bytes, type Cluster, type Host, useVcenters, useVs, vim, vs, waitCisTask, waitTask } from "./api";
+import { DrsRulesPanel } from "./DrsRules";
 import { hostPath } from "./HostDetail";
 import { PermissionsPanel } from "./Permissions";
 
@@ -59,7 +62,14 @@ const COMPLIANCE: Record<string, { status: Status; label: string }> = {
   UNAVAILABLE: { status: "off", label: "Not checked yet" },
 };
 
-const TABS = ["overview", "vsan", "image", "permissions"] as const;
+const CONNECTION: Record<string, { status: Status; label: string }> = {
+  CONNECTED: { status: "ok", label: "Connected" },
+  DISCONNECTED: { status: "error", label: "Disconnected" },
+  NOT_RESPONDING: { status: "error", label: "Not responding" },
+};
+const hostPower = (p?: string) => (p === "POWERED_ON" ? tr("Powered on") : p === "STANDBY" ? tr("Standby") : p === "POWERED_OFF" ? tr("Powered off") : (p ?? "—"));
+
+const TABS = ["overview", "drs", "vsan", "image", "permissions"] as const;
 
 export function ClusterDetail() {
   const { vc = "", cluster = "" } = useParams();
@@ -70,58 +80,85 @@ export function ClusterDetail() {
   const c = list.data?.find((x) => x.cluster === cluster);
   const [tab, setTab] = useTab(TABS, "overview");
   const hostName = (id: string) => hosts.data?.find((h) => h.host === id)?.name ?? id;
+  const name = c?.name ?? cluster;
   return (
     <>
       <Link to="/admin/vsphere/clusters" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        <Icon name="arrow-left" />
+        <Icon name="arrow-left" className="size-3.5" />
         {tr("Clusters")}
       </Link>
-      <PageHeader title={c?.name ?? cluster} description={where && <span className="text-muted">{where.label}</span>} />
+      <PageHeader title={name} description={where && <span className="text-muted">{where.label}</span>} />
       <ErrorNotice error={list.error} className="mb-4" />
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        className="mb-5"
-        tabs={[
-          { id: "overview", label: tr("Overview") },
-          { id: "vsan", label: tr("vSAN") },
-          { id: "image", label: tr("Image and updates") },
-          { id: "permissions", label: tr("Permissions") },
-        ]}
-      />
-      {tab === "overview" && (
-        <section className="grid items-start gap-6 lg:grid-cols-2">
-          <Card title={tr("Cluster")}>
-            <dl>
-              <Detail label={tr("vSphere HA")}>{c ? (c.ha_enabled ? tr("On") : tr("Off")) : "—"}</Detail>
-              <Detail label={tr("DRS")}>{c ? (c.drs_enabled ? tr("On") : tr("Off")) : "—"}</Detail>
-              <Detail label={tr("ID")}>
-                <Mono>{cluster}</Mono>
-              </Detail>
-            </dl>
-          </Card>
-          <Card flush title={tr("ESXi hosts ({n})", { n: hosts.data?.length ?? 0 })}>
-            <ErrorNotice error={hosts.error} className="m-4" />
-            {hosts.data?.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-muted">{tr("No hosts in this cluster.")}</p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {hosts.data?.map((h) => (
-                  <li key={h.host} className="flex items-center justify-between gap-4 px-5 py-2.5 text-sm">
-                    <Link to={hostPath(vc, h.host)} className="truncate font-medium text-cable hover:underline">
-                      {h.name}
-                    </Link>
-                    <StatusDot status={h.connection_state === "CONNECTED" ? "ok" : "error"} label={h.connection_state === "CONNECTED" ? tr("Connected") : (h.connection_state ?? "—")} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </section>
+      {list.data && !c ? (
+        <p className="text-sm text-muted">{tr("This cluster is not in the vCenter any more: it was deleted.")}</p>
+      ) : (
+        <>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            className="mb-5"
+            tabs={[
+              { id: "overview", label: tr("Overview") },
+              { id: "drs", label: tr("DRS rules") },
+              { id: "vsan", label: tr("vSAN") },
+              { id: "image", label: tr("Image and updates") },
+              { id: "permissions", label: tr("Permissions") },
+            ]}
+          />
+          {tab === "overview" && (
+            <section className="grid items-start gap-6 lg:grid-cols-2">
+              <Card title={tr("Cluster")}>
+                <dl>
+                  <Detail label={tr("vSphere HA")}>{c ? (c.ha_enabled ? tr("On") : tr("Off")) : "—"}</Detail>
+                  <Detail label={tr("DRS")}>{c ? (c.drs_enabled ? tr("On") : tr("Off")) : "—"}</Detail>
+                  <Detail label={tr("ID")}>
+                    <Mono>{cluster}</Mono>
+                  </Detail>
+                </dl>
+              </Card>
+              <Card flush title={tr("ESXi hosts ({n})", { n: hosts.data?.length ?? 0 })}>
+                <ErrorNotice error={hosts.error} className="m-4" />
+                {hosts.isPending ? (
+                  <p className="px-5 py-4 text-sm text-muted">{tr("Loading…")}</p>
+                ) : (
+                  <SimpleTable
+                    rows={hosts.data ?? []}
+                    rowKey={(h) => h.host}
+                    empty={hosts.data && tr("No hosts in this cluster.")}
+                    minWidth="22rem"
+                    columns={[
+                      {
+                        key: "name",
+                        header: tr("Host"),
+                        cell: (h) => (
+                          <Link to={hostPath(vc, h.host)} className="font-medium text-cable hover:underline">
+                            {h.name}
+                          </Link>
+                        ),
+                        title: (h) => h.name,
+                      },
+                      {
+                        key: "connection",
+                        header: tr("Connection"),
+                        width: "9.5rem",
+                        cell: (h) => {
+                          const s = CONNECTION[h.connection_state ?? ""];
+                          return <StatusDot status={s?.status ?? "off"} label={s ? tr(s.label) : (h.connection_state ?? "—")} />;
+                        },
+                      },
+                      ...(hosts.data?.some((h) => h.power_state) ? [{ key: "power", header: tr("Power"), width: "7.5rem", cell: (h: Host) => hostPower(h.power_state) }] : []),
+                    ]}
+                  />
+                )}
+              </Card>
+            </section>
+          )}
+          {tab === "drs" && <DrsRulesPanel vc={vc} cluster={cluster} drsOn={c?.drs_enabled} />}
+          {tab === "vsan" && <VsanPanel vc={vc} cluster={cluster} name={name} />}
+          {tab === "image" && <ImagePanel vc={vc} cluster={cluster} name={name} hostName={hostName} hosts={hosts.data ?? []} />}
+          {tab === "permissions" && <PermissionsPanel target={{ vc, type: "ClusterComputeResource", id: cluster, name }} />}
+        </>
       )}
-      {tab === "vsan" && <VsanPanel vc={vc} cluster={cluster} name={c?.name ?? cluster} />}
-      {tab === "image" && <ImagePanel vc={vc} cluster={cluster} name={c?.name ?? cluster} hostName={hostName} hosts={hosts.data ?? []} />}
-      {tab === "permissions" && <PermissionsPanel target={{ vc, type: "ClusterComputeResource", id: cluster, name: c?.name ?? cluster }} />}
     </>
   );
 }
@@ -180,27 +217,29 @@ function VsanPanel({ vc, cluster, name }: { vc: string; cluster: string; name: s
           </dl>
         </Card>
       </section>
-      <Card
-        flush
-        title={
-          health.data ? (
-            <span className="flex items-center gap-3">
-              {tr("Health")} <StatusDot status={healthStatus(health.data.overall)} label={health.data.description || healthLabel(health.data.overall)} />
-            </span>
-          ) : (
-            tr("Health")
-          )
-        }
-        actions={
-          <Button className="h-8 px-2.5" disabled={health.isFetching} onClick={() => (fresh ? health.refetch() : setFresh(true))}>
-            <Icon name="refresh" />
-            {health.isFetching ? tr("Running tests…") : tr("Run tests again")}
-          </Button>
-        }
-      >
-        <ErrorNotice error={health.error} className="m-4" />
-        <DataTable rows={tests} columns={columns} rowKey={(t) => `${t.group}/${t.id}`} tableId="vs-vsan-health" noun={tr("tests")} rowLabel={(t) => t.name} empty={health.isPending ? tr("Loading…") : tr("No health tests reported.")} />
-      </Card>
+      <section>
+        <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="text-sm font-semibold">{tr("Health")}</h2>
+          {health.data && <StatusDot status={healthStatus(health.data.overall)} label={health.data.description || healthLabel(health.data.overall)} />}
+        </div>
+        <ErrorNotice error={health.error} className="mb-2" />
+        <DataTable
+          rows={health.data ? tests : undefined}
+          columns={columns}
+          rowKey={(t) => `${t.group}/${t.id}`}
+          loading={health.isPending}
+          tableId="vs-vsan-health"
+          noun={tr("tests")}
+          rowLabel={(t) => t.name}
+          empty={tr("No health tests reported.")}
+          toolbar={
+            <Button className="h-9" disabled={health.isFetching} onClick={() => (fresh ? health.refetch() : setFresh(true))}>
+              <Icon name="refresh" />
+              {health.isFetching ? tr("Running tests…") : tr("Run tests again")}
+            </Button>
+          }
+        />
+      </section>
       {editing && <VsanSettingsDialog vc={vc} cluster={cluster} name={name} s={s} onClose={() => setEditing(false)} />}
     </div>
   );
@@ -248,7 +287,7 @@ function VsanSettingsDialog({ vc, cluster, name, s, onClose }: { vc: string; clu
         }}
         label={tr("Compression")}
       />
-      {efficiencyChanged && <p className="text-xs text-warn">{tr("vSAN reformats every disk group one at a time to change this (all-flash clusters only). It can take hours and moves data off each disk group first.")}</p>}
+      {efficiencyChanged && <p className="text-xs text-[#9a6412] dark:text-led-amber">{tr("vSAN reformats every disk group one at a time to change this (all-flash clusters only). It can take hours and moves data off each disk group first.")}</p>}
       <Switch checked={perf} onChange={setPerf} label={tr("Performance service")} />
       <Switch checked={unmap} onChange={setUnmap} label={tr("Guest TRIM/UNMAP")} />
       {unmap !== s.unmap && <p className="text-xs text-muted">{tr("Virtual machines pick up the UNMAP change after a power off and on.")}</p>}
@@ -268,7 +307,8 @@ function ImagePanel({ vc, cluster, name, hostName, hosts }: { vc: string; cluste
   const managed = enabled.data?.enabled;
   const sw = useVs<Software>(managed ? vc : undefined, `${base}/software`, { retry: false });
   const comp = useVs<Compliance>(managed ? vc : undefined, `${base}/software/compliance`, { retry: false });
-  const drafts = useVs<Record<string, { owner?: string; status?: string; creation_time?: string }>>(managed ? vc : undefined, `${base}/software/drafts`, { retry: false });
+  // The list maps each draft id to its summary, whose only field is `metadata`.
+  const drafts = useVs<Record<string, { metadata?: { owner?: string; status?: string; creation_time?: string } }>>(managed ? vc : undefined, `${base}/software/drafts`, { retry: false });
   const [op, setOp] = useState<"enable" | "scan" | "apply" | "base" | { remove: Component } | { discard: string } | null>(null);
   if (enabled.isPending) return <p className="text-sm text-muted">{tr("Loading…")}</p>;
   if (enabled.error) return <ErrorNotice error={enabled.error} />;
@@ -294,16 +334,8 @@ function ImagePanel({ vc, cluster, name, hostName, hosts }: { vc: string; cluste
     { key: "vendor", header: tr("Vendor"), width: "12rem", hideBelow: "md", cell: (c) => c.vendor || "—", value: (c) => c.vendor },
     { key: "version", header: tr("Version"), width: "14rem", mono: true, cell: (c) => c.version, value: (c) => c.version },
   ];
-  const hostList = (label: string, ids?: string[]) =>
-    ids && ids.length > 0 ? (
-      <Detail label={label}>
-        <span className="flex flex-wrap gap-1">
-          {ids.map((h) => (
-            <Badge key={h}>{hostName(h)}</Badge>
-          ))}
-        </span>
-      </Detail>
-    ) : null;
+  // "2 · esx-01, esx-02": cut to one line, the full list on hover.
+  const hostList = (label: string, ids?: string[]) => (ids && ids.length > 0 ? <Detail label={label}>{`${ids.length} · ${ids.map(hostName).join(", ")}`}</Detail> : null);
   return (
     <div className="space-y-6">
       <section className="grid items-start gap-6 lg:grid-cols-2">
@@ -354,27 +386,32 @@ function ImagePanel({ vc, cluster, name, hostName, hosts }: { vc: string; cluste
             </dl>
           )}
           {[...errs.map((m) => ["error", m]), ...warns.map((m) => ["warn", m])].map(([k, m], i) => (
-            <p key={i} className={k === "error" ? "mt-2 text-sm text-danger" : "mt-2 text-sm text-warn"}>
+            <p key={i} className={k === "error" ? "mt-2 text-sm text-led-red" : "mt-2 text-sm text-[#9a6412] dark:text-led-amber"}>
               {m}
             </p>
           ))}
         </Card>
       </section>
       {draftIds.length > 0 && (
-        <Card title={tr("Unfinished image changes")}>
-          <ul className="space-y-2 text-sm">
-            {draftIds.map((d) => (
-              <li key={d} className="flex items-center justify-between gap-3">
-                <span>
-                  {tr("Draft {id}", { id: d })}
-                  {drafts.data?.[d]?.owner && <span className="text-muted"> · {drafts.data[d].owner}</span>}
-                </span>
-                <Button className="h-8 px-2.5" onClick={() => setOp({ discard: d })}>
-                  {tr("Discard")}
-                </Button>
-              </li>
-            ))}
-          </ul>
+        <Card flush title={tr("Unfinished image changes")}>
+          <SimpleTable
+            rows={draftIds}
+            rowKey={(d) => d}
+            minWidth="26rem"
+            columns={[
+              { key: "id", header: tr("Draft"), mono: true, cell: (d) => d },
+              { key: "owner", header: tr("Owner"), cell: (d) => drafts.data?.[d]?.metadata?.owner || "—" },
+              { key: "created", header: tr("Created"), width: "11rem", cell: (d) => fmtDate(drafts.data?.[d]?.metadata?.creation_time) ?? "—" },
+              {
+                key: "actions",
+                header: "",
+                width: "4rem",
+                wrap: true,
+                className: "text-right",
+                cell: (d) => <ActionMenu label={tr("Actions for {name}", { name: tr("Draft {id}", { id: d }) })} items={[{ label: tr("Discard"), icon: "trash", danger: true, onSelect: () => setOp({ discard: d }) }]} />,
+              },
+            ]}
+          />
         </Card>
       )}
       <DataTable

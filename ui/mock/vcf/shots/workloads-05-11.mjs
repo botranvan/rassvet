@@ -47,6 +47,8 @@ export default async ({ open, settle, shot, BASE }) => {
   if (want("05")) {
     await go(page, "/vsphere/templates");
     await shot(page, "workloads/05-templates");
+    await tab(page, "Content libraries");
+    await shot(page, "workloads/05-libraries");
     await button(page, "Create content library");
     await pick(page, "Workload domain", "w01");
     await settle(page, 500);
@@ -54,9 +56,12 @@ export default async ({ open, settle, shot, BASE }) => {
     await page.locator(dialog).getByLabel("Description", { exact: true }).fill("Golden templates for the app teams");
     await shot(page, "workloads/05-create-library", { locator: dialog });
     await esc(page);
-    await button(page, "Content libraries");
-    await shot(page, "workloads/05-libraries", { locator: dialog });
-    await esc(page);
+    // A library's own page, on its Items tab.
+    await page.getByRole("link", { name: "w01-content-library", exact: true }).first().click();
+    await settle(page, 1200);
+    await tab(page, /^Items/);
+    await shot(page, "workloads/05-library-page");
+    await go(page, "/vsphere/templates");
     await button(page, "Import from URL");
     await pick(page, "vCenter Server", "w01");
     await settle(page, 500);
@@ -83,9 +88,12 @@ export default async ({ open, settle, shot, BASE }) => {
   if (want("06")) {
     await go(page, "/vsphere/customization-specs");
     await shot(page, "workloads/06-specs");
-    await rowMenu(page, "linux-app-static", "View settings");
-    await shot(page, "workloads/06-spec-details", { locator: dialog });
-    await esc(page);
+    // A spec's name opens its page.
+    await page.getByRole("link", { name: "linux-app-static", exact: true }).first().click();
+    await settle(page, 900);
+    await page.mouse.move(1430, 890);
+    await shot(page, "workloads/06-spec-details");
+    await go(page, "/vsphere/customization-specs");
     await rowMenu(page, "win2022-domain-join", "Duplicate");
     await shot(page, "workloads/06-duplicate", { locator: dialog });
     await esc(page);
@@ -131,10 +139,10 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "workloads/07-vm-tags", { locator: 'section:has(> div > h2:text-is("Tags"))' });
     await card("Custom attributes").scrollIntoViewIfNeeded();
     await shot(page, "workloads/07-vm-attributes", { locator: 'section:has(> div > h2:text-is("Custom attributes"))' });
+    // "Manage" opens the Custom attributes tab of the Tags page.
     await card("Custom attributes").getByRole("button", { name: "Manage" }).click();
-    await settle(page, 800);
-    await shot(page, "workloads/07-custom-attributes", { locator: dialog });
-    await esc(page);
+    await settle(page, 1200);
+    await shot(page, "workloads/07-custom-attributes");
   }
 
   // ------------------------------------------------------------ 08 datastores and storage policies
@@ -152,9 +160,12 @@ export default async ({ open, settle, shot, BASE }) => {
     await shot(page, "workloads/08-browse");
     await go(page, "/vsphere/storage-policies");
     await shot(page, "workloads/08-storage-policies");
-    await rowMenu(page, "Gold - FTT2 RAID-6", "View rules");
-    await shot(page, "workloads/08-policy-rules", { locator: dialog });
-    await esc(page);
+    // A policy's name opens its page: details and rules.
+    await page.getByRole("link", { name: "Gold - FTT2 RAID-6", exact: true }).first().click();
+    await settle(page, 900);
+    await page.mouse.move(1430, 890);
+    await shot(page, "workloads/08-policy-rules");
+    await go(page, "/vsphere/storage-policies");
     await button(page, "New vSAN policy");
     await pick(page, "vCenter Server", "w01");
     await page.locator(dialog).getByLabel("Name", { exact: true }).fill("vSAN ESA RAID-1 FTT2");

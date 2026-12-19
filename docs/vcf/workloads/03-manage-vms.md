@@ -33,7 +33,7 @@ The header shows power state, guest OS, vCPUs, memory and (on VCF) the workload 
 | **Security and devices** | encryption, vTPM, Fault Tolerance, serial ports, USB, vGPU, PCI and SR-IOV devices |
 | **Snapshots** | the snapshot tree |
 | **Scheduled tasks** | vCenter scheduled tasks of this VM ([Snapshots and scheduled tasks](10-snapshots-and-scheduled-tasks.md)) |
-| **Events** | the newest 200 vCenter events of the VM, with the user; errors in red |
+| **Events** | the newest 200 vCenter events of the VM: time, event type, message, user; errors in red |
 | **Permissions** | who has which vCenter role on the VM, set on it or inherited from its folders, cluster and datacenter ([Roles and permissions](../admin/07-roles-and-permissions.md)) |
 
 ![The Overview tab of a VM](../images/workloads/03-vm-overview.png)
@@ -70,7 +70,9 @@ and confirm. Operators can answer.
 
 ## Snapshots
 
-On the **Snapshots** tab:
+The **Snapshots** tab is a table of the snapshot tree: each snapshot sits under the one it was taken after
+(hover a name for its full path), with its **State** (*With memory*, *Suspended* or *Powered off*, and
+*quiesced*), **Created** time and **Description**.
 
 1. Click **Take snapshot**, enter a **Name** and **Description**. For a running VM, choose **Include the
    memory** (reverting then resumes it running) or **Quiesce the guest file systems** (needs VMware Tools).
@@ -167,12 +169,13 @@ bulk delete asks you to type `delete`.
 
 - **Performance** shows real-time statistics: the last hour, one sample every 20 seconds, with average and peak.
   **Show as table** lists the values. A powered-off VM has none.
-- **Guest networking and storage** (Overview, VM running) lists each adapter's IP addresses and each guest file
-  system with its used space, as VMware Tools report them.
+- **Guest networking and storage** (Overview, VM running) has two tables, as VMware Tools report them:
+  **Network adapters** (adapter, MAC address, IP addresses) and **File systems** (mount point, type, usage).
 
 ![Performance tab](../images/workloads/03-performance.png)
 
 The **Events** tab lists what happened to the VM in vCenter (power changes, snapshots, migrations by DRS,
-reconfigurations), newest first; failures are shown in red.
+reconfigurations), newest first, with **Time**, **Event type**, **Message** and **User**; failures are shown in
+red. Long messages are cut in the row: click **▸** to read the whole message.
 
 ![Events tab](../images/workloads/03-events.png)

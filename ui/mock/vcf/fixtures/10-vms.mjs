@@ -52,7 +52,7 @@ function hw(vc, vm) {
   const ds = dsOf(vc, vm);
   const nets = inv[vc].networks;
   const s = {
-    disks: Object.fromEntries(f.disks.map((g, i) => [String(2000 + i), { label: `Hard disk ${i + 1}`, type: "SCSI", capacity: g * GiB, backing: { type: "VMDK_FILE", vmdk_file: `[${ds}] ${v.name}/${v.name}${i ? `_${i}` : ""}.vmdk` } }])),
+    disks: Object.fromEntries(f.disks.map((g, i) => [String(2000 + i), { label: `Hard disk ${i + 1}`, type: "SCSI", scsi: { bus: 0, unit: i < 7 ? i : i + 1 }, capacity: g * GiB, backing: { type: "VMDK_FILE", vmdk_file: `[${ds}] ${v.name}/${v.name}${i ? `_${i}` : ""}.vmdk` } }])),
     nics: Object.fromEntries(
       f.nets.map((n, i) => {
         const net = nets.find((x) => x.network === n) ?? nets[0];
@@ -331,7 +331,9 @@ export default (r, { fail }) => {
   r.get(`${VM}/hardware/disk`, need((_, __, s) => Object.keys(s.disks).map((disk) => ({ disk }))));
   r.post(`${VM}/hardware/disk`, need(({ body, params }, v, s) => {
     const id = String(2000 + Object.keys(s.disks).length);
-    s.disks[id] = { label: `Hard disk ${Object.keys(s.disks).length + 1}`, type: "SCSI", capacity: body?.new_vmdk?.capacity ?? 10 * GiB, backing: { type: "VMDK_FILE", vmdk_file: `[${dsOf(params.vc, params.vm)}] ${v.name}/${v.name}_${Object.keys(s.disks).length}.vmdk` } };
+    const used = new Set(Object.values(s.disks).map((d) => d.scsi?.unit));
+    const unit = [...Array(64).keys()].find((u) => u !== 7 && !used.has(u));
+    s.disks[id] = { label: `Hard disk ${Object.keys(s.disks).length + 1}`, type: "SCSI", scsi: { bus: 0, unit }, capacity: body?.new_vmdk?.capacity ?? 10 * GiB, backing: { type: "VMDK_FILE", vmdk_file: `[${dsOf(params.vc, params.vm)}] ${v.name}/${v.name}_${Object.keys(s.disks).length}.vmdk` } };
     s.policy.disks[id] = s.policy.vm_home;
     return id;
   }));

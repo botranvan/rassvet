@@ -102,8 +102,8 @@ Open **SDDC Manager → Tasks**; the list refreshes every 15 seconds and can be 
 
 ![SDDC Manager tasks](../images/workloads/11-sddc-tasks.png)
 
-- **⋮ → View details** shows the status, type, start and finish time, affected **Resources**, error messages and
-  each subtask with its status — the failing step is usually obvious there.
+- A task's name opens its page: the status, type, start and finish time, affected **Resources**, error
+  messages and each subtask with its status — the failing step is usually obvious there.
 - **⋮ → Retry task** (failed or retryable tasks) starts the task again from the step that failed. Fix the cause
   first.
 - **⋮ → Cancel task** (only when the SDDC Manager allows it).

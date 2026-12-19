@@ -3,11 +3,11 @@ import { Link, useNavigate } from "react-router";
 import { Picker } from "@/components/Picker";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Tabs } from "@/components/ui";
-import { fmtDate } from "@/lib/format";
+import { useTab } from "@/lib/useTab";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
 import { ImportDialog, ImportsCard, useImports } from "./LibraryImport";
-import { EditDialog, LibrariesDialog } from "./Libraries";
+import { LibrariesTable, itemColumns, useItemActions, useLibraryList } from "./Libraries";
 import { RenameEntityDialog, VmTemplatesTable } from "./VmTemplates";
 import { type PortGroup, PortGroupDialog, usePortGroups, vlanLabel } from "./PortGroups";
 import { type At, type Datastore, type LibraryItem, NETWORK_TYPES, type Network, bytes, useAcross, useAllLibraryItems, useVcenters, useVs, vim, vs, waitTask } from "./api";
@@ -19,109 +19,80 @@ function useLabel(vcenters?: { id: string; label: string }[]) {
 
 // ------------------------------------------------------------------ Templates
 
-const ITEM_TYPES: Record<string, string> = { "vm-template": "VM template", ovf: "OVF template", iso: "ISO image" };
+const TEMPLATE_TABS = ["items", "libraries", "vcenter"] as const;
 
 export function Templates() {
   const list = useAllLibraryItems();
-  const navigate = useNavigate();
+  const libs = useLibraryList();
   const label = useLabel(list.vcenters);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState<"url" | "file" | null>(null);
   const imports = useImports();
-  const [deleting, setDeleting] = useState<At<LibraryItem> | null>(null);
-  const [editing, setEditing] = useState<At<LibraryItem> | null>(null);
-  const [libs, setLibs] = useState(false);
-  const [tab, setTab] = useState<"library" | "vcenter">("library");
-  const columns: Column<At<LibraryItem>>[] = [
-    { key: "name", header: tr("Name"), cell: (i) => <span className="truncate font-medium">{i.name}</span>, value: (i) => i.name },
-    { key: "type", header: tr("Type"), width: "9rem", cell: (i) => <Badge tone={i.type === "iso" ? "neutral" : "accent"}>{tr(ITEM_TYPES[i.type ?? ""] ?? i.type ?? "—")}</Badge>, value: (i) => i.type },
-    ...(list.many ? [{ key: "domain", header: tr("Workload domain"), hideBelow: "md" as const, cell: (i: At<LibraryItem>) => label(i.vc), value: (i: At<LibraryItem>) => label(i.vc) }] : []),
-    { key: "size", header: tr("Size"), width: "7rem", hideBelow: "md", cell: (i) => bytes(i.size), value: (i) => i.size },
-    { key: "desc", header: tr("Description"), hideBelow: "lg", cell: (i) => i.description || "—", value: (i) => i.description },
-    { key: "modified", header: tr("Updated"), width: "11rem", hideBelow: "xl", cell: (i) => fmtDate(i.last_modified_time ?? i.creation_time), value: (i) => i.last_modified_time ?? i.creation_time },
-  ];
+  const items = useItemActions();
+  const [tab, setTab] = useTab(TEMPLATE_TABS, "items");
+  const libName = (i: At<LibraryItem>) => libs.rows?.find((l) => l.vc === i.vc && l.id === i.library_id)?.name;
   return (
     <>
       <PageHeader
         title={tr("Templates")}
         description={tr("VM templates, OVF templates and ISO images of the vCenter content libraries, and vCenter's own VM templates: the images new virtual machines start from. Save or convert a virtual machine to a template from its menu.")}
-        actions={
-          <>
-            <Button onClick={() => setImporting("file")}>
-              <Icon name="upload" />
-              {tr("Upload file")}
-            </Button>
-            <Button onClick={() => setImporting("url")}>
-              <Icon name="link" />
-              {tr("Import from URL")}
-            </Button>
-            <Button onClick={() => setLibs(true)}>
-              <Icon name="archive" />
-              {tr("Content libraries")}
-            </Button>
-            <Button onClick={() => setCreating(true)}>
-              <Icon name="plus" />
-              {tr("Create content library")}
-            </Button>
-          </>
-        }
       />
       <Tabs
         value={tab}
         onChange={setTab}
         className="mb-5"
         tabs={[
-          { id: "library", label: tr("Content libraries") },
+          { id: "items", label: tr("Library items") },
+          { id: "libraries", label: tr("Content libraries") },
           { id: "vcenter", label: tr("vCenter templates") },
         ]}
       />
       {tab === "vcenter" && <VmTemplatesTable />}
-      <div hidden={tab !== "library"}>
-      <ErrorNotice error={list.error} className="mb-4" />
-      <ImportsCard imports={imports} />
-      {importing && <ImportDialog mode={importing} onClose={() => setImporting(null)} onStarted={imports.add} defaultVc={list.rows?.[0]?.vc} />}
-      <DataTable
-        rows={list.rows}
-        columns={columns}
-        rowKey={(i) => `${i.vc}/${i.id}`}
-        loading={!list.rows}
-        tableId="vs-templates"
-        noun={tr("templates")}
-        rowLabel={(i) => i.name}
-        empty={tr("No content library items.")}
-        onRefresh={list.refetch}
-        refreshing={list.fetching}
-        rowActions={(i) => [
-          i.type !== "iso" && { label: tr("Create a virtual machine"), icon: "plus", onSelect: () => navigate("/vsphere/vms/new") },
-          { label: tr("Edit name and description"), icon: "pencil", onSelect: () => setEditing(i) },
-          "-",
-          { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setDeleting(i) },
-        ]}
-      />
-      </div>
-      {creating && <CreateLibrary onClose={() => setCreating(false)} />}
-      {libs && <LibrariesDialog items={list.rows} onClose={() => setLibs(false)} />}
-      {editing && (
-        <EditDialog
-          title={tr("Edit {name}", { name: editing.name })}
-          initial={editing}
-          onClose={() => setEditing(null)}
-          run={(b) => vs.patch(editing.vc, `content/library/item/${encodeURIComponent(editing.id)}`, b)}
+      {tab === "libraries" && (
+        <LibrariesTable
+          items={list.rows}
+          toolbar={
+            <Button className="h-9" onClick={() => setCreating(true)}>
+              <Icon name="plus" />
+              {tr("Create content library")}
+            </Button>
+          }
         />
       )}
-      {deleting && (
-        <PlatformAction
-          scope="vsphere"
-          danger
-          onClose={() => setDeleting(null)}
-          title={tr("Delete {name}?", { name: deleting.name })}
-          submitLabel={tr("Delete")}
-          done={tr("{name} deleted", { name: deleting.name })}
-          run={() => vs.del(deleting.vc, `content/library/item/${encodeURIComponent(deleting.id)}`)}
-        >
-          <p className="text-sm">{tr("The item and its files are deleted from the content library. Virtual machines already created from it are not affected.")}</p>
-        </PlatformAction>
+      {tab === "items" && (
+        <>
+          <ErrorNotice error={list.error} className="mb-4" />
+          <ImportsCard imports={imports} />
+          <DataTable
+            rows={list.rows}
+            columns={itemColumns({ many: list.many, label, library: libName })}
+            rowKey={(i) => `${i.vc}/${i.id}`}
+            loading={!list.rows}
+            tableId="vs-templates"
+            noun={tr("templates")}
+            rowLabel={(i) => i.name}
+            empty={tr("No content library items.")}
+            onRefresh={list.refetch}
+            refreshing={list.fetching}
+            toolbar={
+              <>
+                <Button className="h-9" onClick={() => setImporting("file")}>
+                  <Icon name="upload" />
+                  {tr("Upload file")}
+                </Button>
+                <Button className="h-9" onClick={() => setImporting("url")}>
+                  <Icon name="link" />
+                  {tr("Import from URL")}
+                </Button>
+              </>
+            }
+            rowActions={items.menu}
+          />
+        </>
       )}
+      {importing && <ImportDialog mode={importing} onClose={() => setImporting(null)} onStarted={imports.add} defaultVc={list.rows?.[0]?.vc} />}
+      {creating && <CreateLibrary onClose={() => setCreating(false)} />}
+      {items.dialogs}
     </>
   );
 }
@@ -218,6 +189,8 @@ export function Datastores() {
         refreshing={list.fetching}
         toolbar={<Picker value={type} onChange={setType} size="sm" aria-label={tr("Type")} className="w-36" options={[{ value: "", label: tr("All types") }, ...types.map((t) => ({ value: t, label: t }))]} />}
         rowActions={(d) => [
+          { label: tr("View details"), icon: "eye", onSelect: () => navigate(datastorePath(d.vc, d.datastore)) },
+          "-",
           { label: tr("Browse files"), icon: "folder-open", onSelect: () => navigate(`${datastorePath(d.vc, d.datastore)}?tab=files`) },
           { label: tr("Permissions"), icon: "shield", onSelect: () => navigate(`${datastorePath(d.vc, d.datastore)}?tab=permissions`) },
           "-",

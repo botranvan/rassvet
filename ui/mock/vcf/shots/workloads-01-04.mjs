@@ -91,7 +91,7 @@ export default async ({ open, settle, shot, BASE }) => {
     await pick(page, page.getByRole("button", { name: "ISO image", exact: true }), /^rhel-9/);
     await shot(page, "workloads/02-disks-media");
     await step("Networks");
-    await pick(page, page.getByRole("button", { name: /w01-cl01-vds01-pg-vm-mgmt|Choose a network/ }).first(), "app-vlan-210");
+    await pick(page, page.getByRole("button", { name: "Adapter 1", exact: true }), "app-vlan-210");
     await shot(page, "workloads/02-networks");
     await step("Review");
     await shot(page, "workloads/02-review");
@@ -171,7 +171,7 @@ export default async ({ open, settle, shot, BASE }) => {
     const d = () => page.locator(dialog);
     /** The ⋮ menu of the n-th row of a device list. */
     const rowMenu = async (n = 0) => {
-      await page.locator("main li").getByRole("button", { name: "Actions" }).nth(n).click();
+      await page.locator("main table").getByRole("button", { name: /^Actions for / }).nth(n).click();
       await page.waitForTimeout(300);
     };
     const card = async (title) => {

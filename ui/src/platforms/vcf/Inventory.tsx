@@ -1,12 +1,22 @@
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Dialog } from "@/components/Dialog";
+import type { MenuEntry } from "@/components/Menu";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, Tabs } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
+import { cn } from "@/lib/utils";
 import { type Cluster, type Domain, type Host, type NetworkPool, pct, useVcfList, vcf, words } from "./api";
 import { Usage, VcfAction, VcfStatus, mbOf, mbText } from "./common";
 import { AddHostsDialog, CreateClusterDialog, CreateDomainDialog, DeleteClusterDialog, RemoveHostsDialog, RenameClusterDialog } from "./Lifecycle";
+
+const enc = encodeURIComponent;
+
+/** A workload domain's page (an admin screen, like every VCF screen). */
+export const domainPath = (id: string) => `/admin/vcf/domains/${enc(id)}`;
 
 /** id → name lookups for references (`{"id": …}`) in other lists. */
 function useNames() {
@@ -22,8 +32,8 @@ function useNames() {
 // ------------------------------------------------------------------ Workload domains
 
 export function Domains() {
+  const navigate = useNavigate();
   const domains = useVcfList<Domain>("domains");
-  const [viewing, setViewing] = useState<Domain | null>(null);
   const [deleting, setDeleting] = useState<Domain | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -32,9 +42,9 @@ export function Domains() {
       key: "name",
       header: tr("Name"),
       cell: (d) => (
-        <button onClick={() => setViewing(d)} className="truncate font-medium text-cable hover:underline">
+        <Link to={domainPath(d.id)} className="truncate font-medium text-cable hover:underline">
           {d.name}
-        </button>
+        </Link>
       ),
       value: (d) => d.name,
     },
@@ -71,55 +81,150 @@ export function Domains() {
         onRefresh={() => domains.refetch()}
         refreshing={domains.isFetching}
         rowActions={(d) => [
-          { label: tr("View details"), icon: "eye", onSelect: () => setViewing(d) },
+          { label: tr("View details"), icon: "eye", onSelect: () => navigate(domainPath(d.id)) },
           d.type !== "MANAGEMENT" && "-",
           d.type !== "MANAGEMENT" && { label: tr("Delete workload domain"), icon: "trash", danger: true, onSelect: () => setDeleting(d) },
         ]}
       />
-      {viewing && <DomainDialog domain={viewing} onClose={() => setViewing(null)} />}
       {deleting && <DeleteDomain domain={deleting} onClose={() => setDeleting(null)} />}
       {creating && <CreateDomainDialog onClose={() => setCreating(false)} />}
     </>
   );
 }
 
-function DomainDialog({ domain, onClose }: { domain: Domain; onClose: () => void }) {
+const DOMAIN_TABS = ["overview", "clusters"] as const;
+
+const sum = (hosts: Host[], f: (h: Host) => number | undefined) => hosts.reduce((a, h) => a + (f(h) ?? 0), 0);
+
+/** A workload domain's page: its details, the capacity of its hosts, its clusters. */
+export function DomainDetail() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const domain = useQuery({ queryKey: ["vcf", `domains/${id}`], queryFn: async () => (await vcf.get<Domain>(`domains/${enc(id)}`)) ?? null });
   const clusters = useVcfList<Cluster>("clusters");
-  const mine = (clusters.data ?? []).filter((c) => c.domain?.id === domain.id);
+  const hosts = useVcfList<Host>("hosts");
+  const actions = useClusterActions();
+  const [tab, setTab] = useTab(DOMAIN_TABS, "overview");
+  const [deleting, setDeleting] = useState(false);
+  const d = domain.data;
+  // SDDC Manager answers 404 (or nothing) for a domain it doesn't have.
+  const gone = domain.data === null || (domain.error instanceof ApiError && domain.error.status === 404);
+  const mine = clusters.data?.filter((c) => c.domain?.id === id || d?.clusters?.some((r) => r.id === c.id));
+  const own = (hosts.data ?? []).filter((h) => h.domain?.id === id);
+  const cpu = { total: sum(own, (h) => h.cpu?.frequencyMHz), used: sum(own, (h) => h.cpu?.usedFrequencyMHz), cores: sum(own, (h) => h.cpu?.cores) };
+  const memory = { totalCapacityMB: sum(own, (h) => h.memory?.totalCapacityMB), usedCapacityMB: sum(own, (h) => h.memory?.usedCapacityMB) };
+  const storage = { totalCapacityMB: sum(own, (h) => h.storage?.totalCapacityMB), usedCapacityMB: sum(own, (h) => h.storage?.usedCapacityMB) };
+  const kind = (t?: string) => (t === "MANAGEMENT" ? tr("Management domain") : t === "VI" ? tr("VI workload domain") : words(t));
   return (
-    <Dialog open onClose={onClose} size="lg" title={domain.name} description={<Mono>{domain.id}</Mono>}>
-      <dl>
-        <Detail label={tr("Type")}>{words(domain.type)}</Detail>
-        <Detail label={tr("Status")}><VcfStatus status={domain.status} /></Detail>
-        <Detail label={tr("vCenter Server")}>{domain.vcenters?.map((v) => v.fqdn).join(", ") || "—"}</Detail>
-        <Detail label={tr("NSX Manager")}>{domain.nsxtCluster?.vipFqdn ?? "—"}</Detail>
-        <Detail label={tr("SSO domain")}>{domain.ssoName ?? "—"}</Detail>
-      </dl>
-      <Card title={tr("Clusters")} flush>
-        {mine.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-muted">{clusters.isPending ? tr("Loading…") : tr("No clusters.")}</p>
-        ) : (
-          <ul className="divide-y divide-line text-sm">
-            {mine.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 px-5 py-2.5">
-                <Icon name="layers" className="text-muted" />
-                <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-                <span className="text-muted">{tr("{n} hosts", { n: c.hosts?.length ?? 0 })}</span>
-                <span className="text-muted">{c.primaryDatastoreType ?? ""}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-    </Dialog>
+    <>
+      <Link to="/admin/vcf/domains" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <Icon name="arrow-left" className="size-3.5" />
+        {tr("Workload domains")}
+      </Link>
+      <PageHeader
+        title={d?.name ?? tr("Workload domain")}
+        description={
+          d && (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <VcfStatus status={d.status} />
+              <span>· {kind(d.type)}</span>
+            </span>
+          )
+        }
+        actions={
+          d &&
+          d.type !== "MANAGEMENT" && (
+            <Button variant="danger" onClick={() => setDeleting(true)}>
+              <Icon name="trash" />
+              {tr("Delete")}
+            </Button>
+          )
+        }
+      />
+      <ErrorNotice error={gone ? null : domain.error} className="mb-4" />
+      {domain.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
+      {gone && <p className="text-sm text-muted">{tr("This workload domain is not in SDDC Manager any more.")}</p>}
+      {d && (
+        <>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            className="mb-5"
+            tabs={[
+              { id: "overview", label: tr("Overview") },
+              { id: "clusters", label: tr("Clusters ({n})", { n: mine?.length ?? d.clusters?.length ?? 0 }) },
+            ]}
+          />
+          {tab === "overview" && (
+            <section className="grid items-start gap-6 lg:grid-cols-2">
+              <Card title={tr("Details")}>
+                <dl>
+                  <Detail label={tr("Name")}>{d.name}</Detail>
+                  <Detail label={tr("Type")}>{kind(d.type)}</Detail>
+                  <Detail label={tr("Status")}>
+                    <VcfStatus status={d.status} />
+                  </Detail>
+                  <Detail label={tr("vCenter Server")}>{d.vcenters?.map((v) => v.fqdn ?? v.id).join(", ") || "—"}</Detail>
+                  <Detail label={tr("NSX Manager")}>{d.nsxtCluster?.vipFqdn ?? "—"}</Detail>
+                  <Detail label={tr("SSO domain")}>{d.ssoName ?? "—"}</Detail>
+                  <Detail label={tr("ID")}>
+                    <Mono>{d.id}</Mono>
+                  </Detail>
+                </dl>
+              </Card>
+              <Card title={tr("Capacity")}>
+                <ErrorNotice error={hosts.error} className="mb-3" />
+                {hosts.isPending ? (
+                  <p className="text-sm text-muted">{tr("Loading…")}</p>
+                ) : (
+                  <dl>
+                    <Detail label={tr("Hosts")}>{own.length}</Detail>
+                    <Detail label={tr("CPU")}>
+                      <Usage pct={cpu.total ? Math.round((cpu.used / cpu.total) * 100) : null} text={tr("{n} cores", { n: cpu.cores })} />
+                    </Detail>
+                    <Detail label={tr("Memory")}>
+                      <Usage pct={pct(memory)} text={mbText(memory.usedCapacityMB, memory.totalCapacityMB)} />
+                    </Detail>
+                    <Detail label={tr("Storage")}>
+                      <Usage pct={pct(storage)} text={mbText(storage.usedCapacityMB, storage.totalCapacityMB)} />
+                    </Detail>
+                  </dl>
+                )}
+              </Card>
+            </section>
+          )}
+          {tab === "clusters" && (
+            <>
+              <ErrorNotice error={clusters.error} className="mb-4" />
+              <DataTable
+                rows={mine}
+                columns={clusterColumns()}
+                rowKey={(c) => c.id}
+                loading={clusters.isPending}
+                tableId="vcf-domain-clusters"
+                noun={tr("clusters")}
+                rowLabel={(c) => c.name}
+                empty={tr("No clusters.")}
+                onRefresh={() => clusters.refetch()}
+                refreshing={clusters.isFetching}
+                rowActions={actions.menu}
+              />
+            </>
+          )}
+        </>
+      )}
+      {actions.dialogs}
+      {deleting && d && <DeleteDomain domain={d} onClose={() => setDeleting(false)} onDone={() => navigate("/admin/vcf/domains")} />}
+    </>
   );
 }
 
-function DeleteDomain({ domain, onClose }: { domain: Domain; onClose: () => void }) {
+function DeleteDomain({ domain, onClose, onDone }: { domain: Domain; onClose: () => void; onDone?: () => void }) {
   const [confirm, setConfirm] = useState("");
   return (
     <VcfAction
       onClose={onClose}
+      onDone={onDone}
       danger
       title={tr("Delete workload domain {name}?", { name: domain.name })}
       submitLabel={tr("Delete workload domain")}
@@ -142,33 +247,68 @@ function DeleteDomain({ domain, onClose }: { domain: Domain; onClose: () => void
 
 // ------------------------------------------------------------------ Clusters
 
-type ClusterOp = { kind: "add" | "remove" | "rename" | "delete"; c: Cluster } | { kind: "create" };
+/** Columns of a list of clusters; `domain` adds the workload domain's (the Clusters page). */
+function clusterColumns(domain?: Column<Cluster>): Column<Cluster>[] {
+  return [
+    { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
+    ...(domain ? [domain] : []),
+    { key: "status", header: tr("Status"), width: "9rem", cell: (c) => <VcfStatus status={c.status} />, value: (c) => c.status },
+    { key: "hosts", header: tr("Hosts"), width: "6rem", cell: (c) => c.hosts?.length ?? 0, value: (c) => c.hosts?.length ?? 0 },
+    { key: "datastore", header: tr("Primary datastore"), hideBelow: "md", cell: (c) => c.primaryDatastoreName ?? "—", value: (c) => c.primaryDatastoreName },
+    { key: "storage", header: tr("Storage type"), width: "10rem", hideBelow: "lg", cell: (c) => storageLabel(c.primaryDatastoreType), value: (c) => storageLabel(c.primaryDatastoreType) },
+    { key: "stretched", header: tr("Stretched"), width: "7rem", hideBelow: "lg", cell: (c) => (c.isStretched ? tr("Yes") : tr("No")), value: (c) => (c.isStretched ? 1 : 0) },
+  ];
+}
+
+type ClusterOp = { kind: "add" | "remove" | "rename" | "delete"; c: Cluster };
+
+/** A cluster's ⋮ actions and their dialogs (the Clusters page, a workload domain's Clusters tab). */
+function useClusterActions() {
+  const [op, setOp] = useState<ClusterOp | null>(null);
+  const close = () => setOp(null);
+  const menu = (c: Cluster): MenuEntry[] => [
+    { label: tr("Add hosts"), icon: "plus", onSelect: () => setOp({ kind: "add", c }) },
+    { label: tr("Remove hosts"), icon: "minus", onSelect: () => setOp({ kind: "remove", c }) },
+    { label: tr("Rename"), icon: "pencil", onSelect: () => setOp({ kind: "rename", c }) },
+    "-",
+    { label: tr("Delete cluster"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", c }) },
+  ];
+  const dialogs = (
+    <>
+      {op?.kind === "add" && <AddHostsDialog cluster={op.c} onClose={close} />}
+      {op?.kind === "remove" && <RemoveHostsDialog cluster={op.c} onClose={close} />}
+      {op?.kind === "rename" && <RenameClusterDialog cluster={op.c} onClose={close} />}
+      {op?.kind === "delete" && <DeleteClusterDialog cluster={op.c} onClose={close} />}
+    </>
+  );
+  return { menu, dialogs };
+}
 
 export function Clusters() {
   const clusters = useVcfList<Cluster>("clusters");
   const names = useNames();
-  const [op, setOp] = useState<ClusterOp | null>(null);
-  const columns: Column<Cluster>[] = [
-    { key: "name", header: tr("Name"), cell: (c) => <span className="truncate font-medium">{c.name}</span>, value: (c) => c.name },
-    { key: "domain", header: tr("Workload domain"), cell: (c) => names.domain(c.domain?.id), value: (c) => names.domain(c.domain?.id) },
-    { key: "status", header: tr("Status"), width: "9rem", cell: (c) => <VcfStatus status={c.status} />, value: (c) => c.status },
-    { key: "hosts", header: tr("Hosts"), width: "6rem", cell: (c) => c.hosts?.length ?? 0, value: (c) => c.hosts?.length ?? 0 },
-    {
-      key: "datastore",
-      header: tr("Primary datastore"),
-      hideBelow: "md",
-      cell: (c) => (c.primaryDatastoreName ? `${c.primaryDatastoreName} (${c.primaryDatastoreType ?? "?"})` : "—"),
-      value: (c) => c.primaryDatastoreName,
-    },
-    { key: "stretched", header: tr("Stretched"), width: "7rem", hideBelow: "lg", cell: (c) => (c.isStretched ? tr("Yes") : tr("No")), value: (c) => (c.isStretched ? 1 : 0) },
-  ];
+  const actions = useClusterActions();
+  const [creating, setCreating] = useState(false);
+  const columns = clusterColumns({
+    key: "domain",
+    header: tr("Workload domain"),
+    cell: (c) =>
+      c.domain?.id ? (
+        <Link to={domainPath(c.domain.id)} className="text-cable hover:underline">
+          {names.domain(c.domain.id)}
+        </Link>
+      ) : (
+        "—"
+      ),
+    value: (c) => names.domain(c.domain?.id),
+  });
   return (
     <>
       <PageHeader
         title={tr("Clusters")}
         description={tr("vSphere clusters of every workload domain, with the hosts and the primary datastore each one has.")}
         actions={
-          <Button variant="primary" onClick={() => setOp({ kind: "create" })}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
             <Icon name="plus" />
             {tr("Create cluster")}
           </Button>
@@ -186,19 +326,10 @@ export function Clusters() {
         empty={tr("No clusters.")}
         onRefresh={() => clusters.refetch()}
         refreshing={clusters.isFetching}
-        rowActions={(c) => [
-          { label: tr("Add hosts"), icon: "plus", onSelect: () => setOp({ kind: "add", c }) },
-          { label: tr("Remove hosts"), icon: "minus", onSelect: () => setOp({ kind: "remove", c }) },
-          { label: tr("Rename"), icon: "pencil", onSelect: () => setOp({ kind: "rename", c }) },
-          "-",
-          { label: tr("Delete cluster"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", c }) },
-        ]}
+        rowActions={actions.menu}
       />
-      {op?.kind === "create" && <CreateClusterDialog onClose={() => setOp(null)} />}
-      {op?.kind === "add" && <AddHostsDialog cluster={op.c} onClose={() => setOp(null)} />}
-      {op?.kind === "remove" && <RemoveHostsDialog cluster={op.c} onClose={() => setOp(null)} />}
-      {op?.kind === "rename" && <RenameClusterDialog cluster={op.c} onClose={() => setOp(null)} />}
-      {op?.kind === "delete" && <DeleteClusterDialog cluster={op.c} onClose={() => setOp(null)} />}
+      {creating && <CreateClusterDialog onClose={() => setCreating(false)} />}
+      {actions.dialogs}
     </>
   );
 }
@@ -219,11 +350,28 @@ export function Hosts() {
   const [commissioning, setCommissioning] = useState(false);
   const [decommissioning, setDecommissioning] = useState<Host[] | null>(null);
   const rows = filter ? hosts.data?.filter((h) => h.status === filter) : hosts.data;
+  const where = (h: Host) => (h.domain ? `${names.domain(h.domain.id)} / ${names.cluster(h.cluster?.id)}` : undefined);
 
   const columns: Column<Host>[] = [
     { key: "fqdn", header: tr("Host"), cell: (h) => <span className="truncate font-medium">{h.fqdn ?? h.id}</span>, value: (h) => h.fqdn },
     { key: "status", header: tr("Status"), width: "10rem", cell: (h) => <VcfStatus status={h.status} />, value: (h) => h.status },
-    { key: "domain", header: tr("Domain / cluster"), hideBelow: "md", cell: (h) => (h.domain ? `${names.domain(h.domain.id)} / ${names.cluster(h.cluster?.id)}` : "—"), value: (h) => names.domain(h.domain?.id) },
+    {
+      key: "domain",
+      header: tr("Domain / cluster"),
+      hideBelow: "md",
+      cell: (h) =>
+        h.domain ? (
+          <>
+            <Link to={domainPath(h.domain.id)} className="text-cable hover:underline">
+              {names.domain(h.domain.id)}
+            </Link>
+            {` / ${names.cluster(h.cluster?.id)}`}
+          </>
+        ) : (
+          "—"
+        ),
+      value: where,
+    },
     { key: "ip", header: tr("IP address"), width: "9rem", hideBelow: "lg", mono: true, cell: (h) => h.ipAddresses?.[0]?.ipAddress ?? "—", value: (h) => h.ipAddresses?.[0]?.ipAddress },
     { key: "version", header: tr("ESXi"), width: "7rem", hideBelow: "xl", cell: (h) => h.esxiVersion ?? "—", value: (h) => h.esxiVersion },
     {
@@ -282,11 +430,19 @@ const STORAGE_TYPES = [
   { value: "VVOL", label: "vVols" },
 ];
 
+/** A storage type (of a host, or of a cluster's primary datastore) as people call it. */
+function storageLabel(t?: string) {
+  return STORAGE_TYPES.find((s) => s.value === t)?.label ?? t ?? "—";
+}
+
 interface HostRow {
   fqdn: string;
   username: string;
   password: string;
 }
+
+/** Columns of the host rows: FQDN, user name, password, remove button (headings and inputs line up, and shrink together on a narrow screen). */
+const HOST_GRID = "grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2";
 
 function CommissionHosts({ onClose }: { onClose: () => void }) {
   const pools = useVcfList<NetworkPool>("network-pools");
@@ -320,12 +476,18 @@ function CommissionHosts({ onClose }: { onClose: () => void }) {
       </div>
       <div className="space-y-2">
         <p className="text-sm font-medium">{tr("Hosts")}</p>
+        <div className={cn(HOST_GRID, "text-xs font-medium text-muted")}>
+          <span className="truncate">{tr("Host FQDN")}</span>
+          <span className="truncate">{tr("User name")}</span>
+          <span className="truncate">{tr("Password")}</span>
+          <span />
+        </div>
         {rows.map((r, i) => (
-          <div key={i} className="grid grid-cols-[1fr_8rem_10rem_auto] gap-2">
+          <div key={i} className={HOST_GRID}>
             <Input aria-label={tr("Host FQDN")} placeholder="esxi-05.example.com" value={r.fqdn} onChange={(e) => set(i, { fqdn: e.target.value })} />
             <Input aria-label={tr("User name")} value={r.username} onChange={(e) => set(i, { username: e.target.value })} />
-            <Input aria-label={tr("Password")} type="password" placeholder={tr("Password")} value={r.password} onChange={(e) => set(i, { password: e.target.value })} autoComplete="new-password" />
-            <Button type="button" variant="ghost" aria-label={tr("Remove")} disabled={rows.length === 1} onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
+            <Input aria-label={tr("Password")} type="password" value={r.password} onChange={(e) => set(i, { password: e.target.value })} autoComplete="new-password" />
+            <Button type="button" variant="ghost" className="h-10 px-2.5" aria-label={tr("Remove")} disabled={rows.length === 1} onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
               <Icon name="x" />
             </Button>
           </div>

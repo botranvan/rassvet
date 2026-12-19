@@ -1,9 +1,10 @@
 import { useMutation, useQueries } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Picker } from "@/components/Picker";
 import { useToast } from "@/components/Toast";
 import { Button, Card, ErrorNotice, Field, Icon, Input, PageHeader, Switch, Tabs } from "@/components/ui";
+import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
@@ -13,6 +14,7 @@ import {
   type Folder,
   GUEST_OS,
   type Host,
+  type LibraryItem,
   NETWORK_TYPES,
   type Network,
   bytes,
@@ -316,22 +318,7 @@ export default function CreateVm() {
               ) : templates.length === 0 ? (
                 <p className="text-sm text-muted">{items.isPending ? tr("Loading…") : tr("No templates in this vCenter's content libraries.")}</p>
               ) : (
-                <ul className="divide-y divide-line rounded-md border border-line">
-                  {templates.map((t) => (
-                    <li key={t.id}>
-                      <label className={cn("flex cursor-pointer items-center gap-3 px-4 py-3 text-sm hover:bg-surface", templateId === t.id && "bg-cable-soft/60")}>
-                        <input type="radio" name="template" checked={templateId === t.id} onChange={() => setTemplateId(t.id)} className="accent-[var(--color-cable)]" />
-                        <Icon name="disc-3" className="text-muted" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{t.name}</span>
-                          {t.description && <span className="block truncate text-xs text-muted">{t.description}</span>}
-                        </span>
-                        <span className="text-xs text-muted">{t.type === "vm-template" ? tr("VM template") : tr("OVF template")}</span>
-                        <span className="w-20 text-right text-xs text-muted tabular-nums">{bytes(t.size)}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
+                <TemplatePicker templates={templates} value={templateId} onChange={setTemplateId} />
               )}
               {source === "template" && template?.type === "vm-template" && (
                 <div className="mt-4">
@@ -429,18 +416,21 @@ export default function CreateVm() {
                   <p className="text-sm text-muted">{tr("The virtual machine gets the template's disks, on the chosen datastore.")}</p>
                 ) : (
                   <div className="space-y-2">
+                    <div className="flex items-center gap-3 text-xs font-medium text-muted">
+                      <span className="w-28 shrink-0 truncate">{tr("Disk")}</span>
+                      <span className="w-32 shrink-0 truncate">{tr("Size (GiB)")}</span>
+                    </div>
                     {disks.map((d, i) => (
                       <div key={i} className="flex items-center gap-3">
-                        <span className="w-28 shrink-0 text-sm text-muted">{i === 0 ? tr("Boot disk") : tr("Data disk {n}", { n: i })}</span>
+                        <span className="w-28 shrink-0 truncate text-sm">{i === 0 ? tr("Boot disk") : tr("Data disk {n}", { n: i })}</span>
                         <Input
                           aria-label={tr("Size (GiB)")}
                           type="number"
                           min={1}
-                          className="w-32"
+                          className="w-32 shrink-0"
                           value={d}
                           onChange={(e) => setDisks((x) => x.map((v, j) => (j === i ? Number(e.target.value) : v)))}
                         />
-                        <span className="text-sm text-muted">GiB</span>
                         {i > 0 && (
                           <Button type="button" variant="ghost" aria-label={tr("Remove")} onClick={() => setDisks((x) => x.filter((_, j) => j !== i))}>
                             <Icon name="x" />
@@ -476,21 +466,28 @@ export default function CreateVm() {
           {step === "network" && (
             <Card title={tr("Network adapters")}>
               <div className="space-y-2">
+                <div className="flex items-center gap-3 text-xs font-medium text-muted">
+                  <span className="w-28 shrink-0 truncate">{tr("Adapter")}</span>
+                  <span className="min-w-0 flex-1 truncate">{tr("Network")}</span>
+                </div>
                 {nics.map((n, i) => (
                   <div key={i} className="flex items-center gap-3">
-                    <span className="w-28 shrink-0 text-sm text-muted">{tr("Adapter {n}", { n: i + 1 })}</span>
+                    <span className="w-28 shrink-0 truncate text-sm">{tr("Adapter {n}", { n: i + 1 })}</span>
                     <Picker
-                      className="flex-1"
+                      className="min-w-0 flex-1"
+                      aria-label={tr("Adapter {n}", { n: i + 1 })}
                       value={n}
                       onChange={(v) => setNics((x) => x.map((y, j) => (j === i ? v : y)))}
                       loading={networks.isPending}
                       placeholder={tr("Choose a network")}
                       options={(networks.data ?? []).map((x) => ({ value: x.network, label: x.name, icon: "waypoints", description: NETWORK_TYPES[x.type] ?? x.type }))}
                     />
-                    {i > 0 && (
-                      <Button type="button" variant="ghost" aria-label={tr("Remove")} onClick={() => setNics((x) => x.filter((_, j) => j !== i))}>
+                    {i > 0 ? (
+                      <Button type="button" variant="ghost" className="shrink-0" aria-label={tr("Remove")} onClick={() => setNics((x) => x.filter((_, j) => j !== i))}>
                         <Icon name="x" />
                       </Button>
+                    ) : (
+                      nics.length > 1 && <span aria-hidden className="w-11 shrink-0" />
                     )}
                   </div>
                 ))}
@@ -508,27 +505,32 @@ export default function CreateVm() {
           {step === "review" && (
             <Card title={tr("Review")}>
               <dl className="text-sm">
-                <Row label={tr("Name")} problem={problems.details} go={() => setStep("details")}>
-                  {name || "—"}
-                  {where && vcs.many ? ` · ${where.label}` : ""}
-                </Row>
-                <Row label={tr("Source")} problem={problems.source} go={() => setStep("source")}>
-                  {source === "blank" ? `${tr("New virtual machine")} · ${guestLabel(guestOs)} · ${firmware === "EFI" ? "UEFI" : "BIOS"}` : `${template?.name ?? "—"}${spec && template?.type === "vm-template" ? ` · ${tr("customized with {spec}", { spec })}` : ""}`}
-                </Row>
-                <Row label={tr("Size")} problem={problems.size} go={() => setStep("size")}>
-                  {tr("{cpu} vCPUs · {mem}", { cpu, mem: mib(Math.round(mem * 1024)) })}
-                  {size !== "custom" ? ` (${SIZES.find((s) => s.id === size)?.label})` : ""}
-                </Row>
-                <Row label={tr("Placement")} problem={problems.placement} go={() => setStep("placement")}>
-                  {[nameOf(clusters.data, "cluster", cluster), nameOf(folders.data, "folder", folder), nameOf(datastores.data, "datastore", datastore)].join(" · ")}
-                </Row>
-                <Row label={tr("Disks & media")} problem={problems.storage} go={() => setStep("storage")}>
-                  {source === "template" ? tr("From the template") : disks.map((d) => `${d} GiB`).join(" + ")}
-                  {iso ? ` · ISO ${isos.find((i) => i.id === iso)?.name}` : ""}
-                </Row>
-                <Row label={tr("Networks")} problem={problems.network} go={() => setStep("network")}>
-                  {nics.map((n) => nameOf(networks.data, "network", n)).join(", ")}
-                </Row>
+                <Row label={tr("Name")} problem={problems.details} go={() => setStep("details")} value={`${name || "—"}${where && vcs.many ? ` · ${where.label}` : ""}`} />
+                <Row
+                  label={tr("Source")}
+                  problem={problems.source}
+                  go={() => setStep("source")}
+                  value={source === "blank" ? `${tr("New virtual machine")} · ${guestLabel(guestOs)} · ${firmware === "EFI" ? "UEFI" : "BIOS"}` : `${template?.name ?? "—"}${spec && template?.type === "vm-template" ? ` · ${tr("customized with {spec}", { spec })}` : ""}`}
+                />
+                <Row
+                  label={tr("Size")}
+                  problem={problems.size}
+                  go={() => setStep("size")}
+                  value={`${tr("{cpu} vCPUs · {mem}", { cpu, mem: mib(Math.round(mem * 1024)) })}${size !== "custom" ? ` (${SIZES.find((s) => s.id === size)?.label})` : ""}`}
+                />
+                <Row
+                  label={tr("Placement")}
+                  problem={problems.placement}
+                  go={() => setStep("placement")}
+                  value={[nameOf(clusters.data, "cluster", cluster), nameOf(folders.data, "folder", folder), nameOf(datastores.data, "datastore", datastore)].join(" · ")}
+                />
+                <Row
+                  label={tr("Disks & media")}
+                  problem={problems.storage}
+                  go={() => setStep("storage")}
+                  value={`${source === "template" ? tr("From the template") : disks.map((d) => `${d} GiB`).join(" + ")}${iso ? ` · ISO ${isos.find((i) => i.id === iso)?.name}` : ""}`}
+                />
+                <Row label={tr("Networks")} problem={problems.network} go={() => setStep("network")} value={nics.map((n) => nameOf(networks.data, "network", n)).join(", ")} />
               </dl>
               <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
                 <Switch checked={powerOn} onChange={setPowerOn} label={tr("Power on after creation")} />
@@ -561,12 +563,103 @@ export default function CreateVm() {
   );
 }
 
-function Row({ label, children, problem, go }: { label: string; children: ReactNode; problem?: string; go: () => void }) {
+const templateKind = (t: LibraryItem) => (t.type === "vm-template" ? tr("VM template") : tr("OVF template"));
+// Header cells stay at the top of the scrolling list; the line under them is a shadow, as a
+// border would scroll away with the rows.
+const headCell = "sticky top-0 z-10 truncate bg-panel py-2 font-medium shadow-[inset_0_-1px_0_var(--color-line)]";
+
+/** The templates to start from: a list with column headings, one picked with its radio button; a filter box when the list is long. */
+function TemplatePicker({ templates, value, onChange }: { templates: LibraryItem[]; value: string; onChange: (id: string) => void }) {
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? templates.filter((t) => [t.name, t.description, templateKind(t)].some((x) => x?.toLowerCase().includes(needle))) : templates;
+  return (
+    <div className="overflow-hidden rounded-md border border-line">
+      {templates.length > 7 && (
+        <div className="border-b border-line p-3">
+          <div className="relative sm:max-w-xs">
+            <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Filter")} aria-label={tr("Filter")} className="h-9 pl-9" />
+          </div>
+        </div>
+      )}
+      <div className="max-h-[28rem] overflow-auto">
+        <table className="w-full min-w-[26rem] table-fixed text-sm">
+          <thead>
+            <tr className="text-left text-muted">
+              <th style={{ width: "2.75rem" }} className={cn(headCell, "pl-4")}>
+                <span className="sr-only">{tr("Choose")}</span>
+              </th>
+              <th className={cn(headCell, "px-3")}>{tr("Name")}</th>
+              <th style={{ width: "8.5rem" }} className={cn(headCell, "px-3")}>
+                {tr("Type")}
+              </th>
+              <th style={{ width: "6rem" }} className={cn(headCell, "px-3 text-right")}>
+                {tr("Size")}
+              </th>
+              <th style={{ width: "12.5rem" }} className={cn(headCell, "hidden pr-4 pl-3 md:table-cell")}>
+                {tr("Updated")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((t) => {
+              const on = value === t.id;
+              const id = `template-${t.id}`;
+              const updated = fmtDate(t.last_modified_time ?? t.creation_time);
+              return (
+                <tr key={t.id} onClick={() => onChange(t.id)} className={cn("cursor-pointer border-b border-line last:border-0", on ? "bg-cable-soft/60" : "hover:bg-surface/60")}>
+                  <td className="py-2.5 pl-4">
+                    <input id={id} type="radio" name="template" checked={on} onChange={() => onChange(t.id)} className="accent-[var(--color-cable)]" />
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <label htmlFor={id} className="flex min-w-0 cursor-pointer items-center gap-2.5">
+                      <Icon name="disc-3" className="text-muted" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium" title={t.name}>
+                          {t.name}
+                        </span>
+                        {t.description && (
+                          <span className="block truncate text-xs text-muted" title={t.description}>
+                            {t.description}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  </td>
+                  <td className="px-3 py-2.5 text-muted">
+                    <div className="truncate">{templateKind(t)}</div>
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-muted tabular-nums">
+                    <div className="truncate">{bytes(t.size)}</div>
+                  </td>
+                  <td className="hidden py-2.5 pr-4 pl-3 text-muted md:table-cell">
+                    <div className="truncate" title={updated ?? undefined}>
+                      {updated ?? "—"}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {shown.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">{tr("Nothing matches the filter.")}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** One line of the review: what was chosen, cut to one line with the full text on hover. */
+function Row({ label, value, problem, go }: { label: string; value: string; problem?: string; go: () => void }) {
   return (
     <div className="grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-start gap-3 border-b border-line py-2.5 last:border-0">
-      <dt className="text-muted">{label}</dt>
+      <dt className="truncate text-muted" title={label}>
+        {label}
+      </dt>
       <dd className="min-w-0">
-        <span className="block truncate">{children}</span>
+        <span className="block truncate" title={value}>
+          {value}
+        </span>
         {problem && <span className="block text-xs text-[#9a6412] dark:text-led-amber">{problem}</span>}
       </dd>
       <button type="button" onClick={go} className="text-xs text-cable hover:underline">

@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ActionMenu, type MenuEntry } from "@/components/Menu";
+import { type Column, DataTable } from "@/components/DataTable";
+import { ActionMenu } from "@/components/Menu";
 import {
-  Badge,
   Button,
   Card,
   Detail,
@@ -16,9 +16,12 @@ import {
 import { tr } from "@/lib/i18n";
 import { useTab } from "@/lib/useTab";
 import {
+  type Datastore,
   type GuestIdentity,
   type VmInfo,
   bytes,
+  deviceSlot,
+  dsPath,
   guestLabel,
   mib,
   powerLabel,
@@ -34,6 +37,7 @@ import { ConsolidationNotice, CustomAttributesCard } from "./CustomAttributes";
 import { CompatibilityValue, QuestionNotice } from "./VmUpkeep";
 import { EjectIsoDialog, InsertIsoDialog } from "./DatastoreIso";
 import { PermissionsPanel } from "./Permissions";
+import { datastorePath } from "./DatastoreDetail";
 import { PerformancePanel } from "./Performance";
 import { DevicesPanel, ExportOvfDialog, ScreenshotDialog } from "./VmDevices";
 import { ScheduledTasksPanel } from "./ScheduledTasks";
@@ -49,6 +53,15 @@ import {
   TagsCard,
   ToolsCard,
 } from "./vmManage";
+
+/** The dialog open on the page. */
+type Hw =
+  | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" | "screenshot" | "ovf" }
+  | { kind: "insert"; cdrom: string; label: string }
+  | { kind: "eject"; cdrom: string; label: string; iso: string }
+  | { kind: "extend"; disk: string; label: string; capacity?: number }
+  | { kind: "network"; nic: string; current?: string }
+  | { kind: "device"; op: DeviceOp };
 
 const TABS = ["overview", "performance", "disks", "nics", "cdroms", "devices", "snapshots", "scheduled", "events", "permissions"] as const;
 
@@ -69,15 +82,7 @@ export default function VmDetail() {
   const invalidate = useVsInvalidate();
   const actions = useVmActions(() => navigate("/vsphere/vms"));
   const [tab, setTab] = useTab(TABS, "overview");
-  const [hw, setHw] = useState<
-    | { kind: "disk" | "nic" | "iso" | "upgrade" | "rename" | "move" | "screenshot" | "ovf" }
-    | { kind: "insert"; cdrom: string; label: string }
-    | { kind: "eject"; cdrom: string; label: string; iso: string }
-    | { kind: "extend"; disk: string; label: string; capacity?: number }
-    | { kind: "network"; nic: string; current?: string }
-    | { kind: "device"; op: DeviceOp }
-    | null
-  >(null);
+  const [hw, setHw] = useState<Hw | null>(null);
   const v = info.data;
   const where = vcs.data?.find((x) => x.id === vc);
   const ref = v && {
@@ -291,147 +296,9 @@ export default function VmDetail() {
           {tab === "events" && ref && <EventsPanel vm={ref} />}
           {tab === "permissions" && <PermissionsPanel target={{ vc, type: "VirtualMachine", id: vm, name: v.name }} />}
           {tab === "performance" && <PerformancePanel vc={vc} type="VirtualMachine" entity={vm} />}
-          {tab === "disks" && (
-            <List
-              empty={tr("No disks.")}
-              add={{
-                label: tr("Add disk"),
-                onClick: () => setHw({ kind: "disk" }),
-              }}
-              rows={disks.map(([k, d]) => ({
-                key: k,
-                title: d.label ?? k,
-                meta: [d.type, bytes(d.capacity)],
-                detail: d.backing?.vmdk_file,
-                menu: [
-                  { label: tr("Extend disk"), icon: "expand", onSelect: () => setHw({ kind: "extend", disk: k, label: d.label ?? k, capacity: d.capacity }) },
-                  "-",
-                  {
-                    label: tr("Remove disk"),
-                    icon: "trash",
-                    danger: true,
-                    onSelect: () =>
-                      setHw({
-                        kind: "device",
-                        op: {
-                          op: "remove",
-                          kind: "disk",
-                          id: k,
-                          label: d.label ?? k,
-                        },
-                      }),
-                  },
-                ],
-              }))}
-            />
-          )}
-          {tab === "nics" && (
-            <List
-              empty={tr("No network adapters.")}
-              add={{
-                label: tr("Add network adapter"),
-                onClick: () => setHw({ kind: "nic" }),
-              }}
-              rows={nics.map(([k, n]) => {
-                const label = n.label ?? k;
-                const connected = n.state === "CONNECTED";
-                return {
-                  key: k,
-                  title: label,
-                  meta: [n.backing?.network_name ?? n.backing?.network, n.type],
-                  detail: n.mac_address,
-                  badge: connected ? tr("Connected") : tr("Disconnected"),
-                  menu: [
-                    {
-                      label: tr("Change network"),
-                      icon: "network",
-                      onSelect: () =>
-                        setHw({
-                          kind: "network",
-                          nic: k,
-                          current: n.backing?.network,
-                        }),
-                    },
-                    on && {
-                      label: connected ? tr("Disconnect") : tr("Connect"),
-                      icon: connected ? "unplug" : "plug",
-                      onSelect: () =>
-                        setHw({
-                          kind: "device",
-                          op: {
-                            op: connected ? "disconnect" : "connect",
-                            kind: "ethernet",
-                            id: k,
-                            label,
-                          },
-                        }),
-                    },
-                    "-",
-                    {
-                      label: tr("Remove network adapter"),
-                      icon: "trash",
-                      danger: true,
-                      onSelect: () =>
-                        setHw({
-                          kind: "device",
-                          op: { op: "remove", kind: "ethernet", id: k, label },
-                        }),
-                    },
-                  ],
-                };
-              })}
-            />
-          )}
-          {tab === "cdroms" && (
-            <List
-              empty={tr("No CD/DVD drives.")}
-              add={{
-                label: tr("Mount ISO image"),
-                onClick: () => setHw({ kind: "iso" }),
-              }}
-              rows={cdroms.map(([k, c]) => {
-                const label = c.label ?? k;
-                const connected = c.state === "CONNECTED";
-                return {
-                  key: k,
-                  title: label,
-                  meta: [c.backing?.type?.replace(/_/g, " ").toLowerCase()],
-                  detail: c.backing?.iso_file,
-                  badge: connected ? tr("Connected") : tr("Disconnected"),
-                  menu: [
-                    { label: tr("Insert ISO from datastore"), icon: "disc-3", onSelect: () => setHw({ kind: "insert", cdrom: k, label }) },
-                    c.backing?.type === "ISO_FILE" && c.backing.iso_file && { label: tr("Eject ISO"), icon: "x", onSelect: () => setHw({ kind: "eject", cdrom: k, label, iso: c.backing!.iso_file! }) },
-                    "-",
-                    on && {
-                      label: connected ? tr("Disconnect") : tr("Connect"),
-                      icon: connected ? "unplug" : "plug",
-                      onSelect: () =>
-                        setHw({
-                          kind: "device",
-                          op: {
-                            op: connected ? "disconnect" : "connect",
-                            kind: "cdrom",
-                            id: k,
-                            label,
-                          },
-                        }),
-                    },
-                    on && "-",
-                    {
-                      label: tr("Remove CD/DVD drive"),
-                      icon: "trash",
-                      danger: true,
-                      onSelect: () =>
-                        setHw({
-                          kind: "device",
-                          op: { op: "remove", kind: "cdrom", id: k, label },
-                        }),
-                    },
-                  ],
-                };
-              })}
-            />
-          )}
+          {tab === "disks" && <DisksTab vc={vc} v={v} loading={info.isPending} refresh={() => info.refetch()} refreshing={info.isFetching} set={setHw} />}
+          {tab === "nics" && <NicsTab v={v} on={on} refresh={() => info.refetch()} refreshing={info.isFetching} set={setHw} />}
+          {tab === "cdroms" && <CdromsTab vc={vc} v={v} on={on} refresh={() => info.refetch()} refreshing={info.isFetching} set={setHw} />}
         </>
       )}
       {actions.dialogs}
@@ -473,62 +340,190 @@ export default function VmDetail() {
   );
 }
 
-function List({
-  rows,
-  empty,
-  add,
-}: {
-  rows: {
-    key: string;
-    title: string;
-    meta: (string | undefined)[];
-    detail?: string;
-    badge?: string;
-    menu?: MenuEntry[];
-  }[];
-  empty: string;
-  add?: { label: string; onClick: () => void };
-}) {
+type Disk = NonNullable<VmInfo["disks"]>[string] & { key: string };
+type Nic = NonNullable<VmInfo["nics"]>[string] & { key: string };
+type Cdrom = NonNullable<VmInfo["cdroms"]>[string] & { key: string };
+const rows = <T,>(m: Record<string, T> | undefined) => Object.entries(m ?? {}).map(([key, d]) => ({ ...d, key }));
+type TabProps = { v: VmInfo; refresh: () => void; refreshing: boolean; set: (hw: Hw) => void };
+
+const connectedDot = (state?: string) =>
+  state === "CONNECTED" ? <StatusDot status="ok" label={tr("Connected")} /> : <StatusDot status="off" label={tr("Disconnected")} />;
+const yesNo = (b?: boolean) => (b ? tr("Yes") : tr("No"));
+
+/** The datastore's name, a link to its page once the datastore list knows it. */
+function DatastoreLink({ vc, name, ids }: { vc: string; name: string; ids: Map<string, string> }) {
+  if (!name) return <span className="text-muted">—</span>;
+  const id = ids.get(name);
+  return id ? (
+    <Link to={datastorePath(vc, id)} className="truncate text-cable hover:underline">
+      {name}
+    </Link>
+  ) : (
+    <span className="truncate">{name}</span>
+  );
+}
+
+function useDatastoreIds(vc: string) {
+  const list = useVs<Datastore[]>(vc, "vcenter/datastore");
+  return useMemo(() => new Map((list.data ?? []).map((d) => [d.name, d.datastore])), [list.data]);
+}
+
+function DisksTab({ vc, v, loading, refresh, refreshing, set }: TabProps & { vc: string; loading: boolean }) {
+  const ids = useDatastoreIds(vc);
+  const columns: Column<Disk>[] = [
+    { key: "name", header: tr("Name"), width: "9rem", cell: (d) => <span className="font-medium">{d.label ?? d.key}</span>, value: (d) => d.label ?? d.key },
+    { key: "slot", header: tr("Controller"), width: "8rem", cell: (d) => deviceSlot(d) || "—", value: (d) => deviceSlot(d) },
+    { key: "capacity", header: tr("Capacity"), width: "7rem", className: "text-right tabular-nums", cell: (d) => bytes(d.capacity), value: (d) => d.capacity ?? 0, csv: (d) => bytes(d.capacity) },
+    {
+      key: "datastore",
+      header: tr("Datastore"),
+      width: "12rem",
+      hideBelow: "sm",
+      cell: (d) => <DatastoreLink vc={vc} name={dsPath(d.backing?.vmdk_file).datastore} ids={ids} />,
+      value: (d) => dsPath(d.backing?.vmdk_file).datastore,
+    },
+    { key: "file", header: tr("File"), mono: true, hideBelow: "md", cell: (d) => dsPath(d.backing?.vmdk_file).path || "—", value: (d) => d.backing?.vmdk_file },
+  ];
   return (
-    <Card
-      flush
-      actions={
-        add && (
-          <Button onClick={add.onClick}>
-            <Icon name="plus" />
-            {add.label}
-          </Button>
-        )
+    <DataTable
+      rows={rows(v.disks)}
+      columns={columns}
+      rowKey={(d) => d.key}
+      loading={loading}
+      tableId="vs-vm-disks"
+      noun={tr("disks")}
+      rowLabel={(d) => d.label ?? d.key}
+      empty={tr("No disks.")}
+      onRefresh={refresh}
+      refreshing={refreshing}
+      toolbar={
+        <Button className="h-9" onClick={() => set({ kind: "disk" })}>
+          <Icon name="plus" />
+          {tr("Add disk")}
+        </Button>
       }
-    >
-      {rows.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-muted">{empty}</p>
-      ) : (
-        <ul className="divide-y divide-line text-sm">
-          {rows.map((r) => (
-            <li key={r.key} className="flex items-center gap-4 px-5 py-3">
-              <span className="w-36 shrink-0 font-medium">{r.title}</span>
-              <span className="w-64 shrink-0 truncate text-muted">
-                {r.meta.filter(Boolean).join(" · ")}
-              </span>
-              <span
-                className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-muted"
-                title={r.detail}
-              >
-                {r.detail}
-              </span>
-              {r.badge && (
-                <Badge
-                  tone={r.badge === tr("Connected") ? "accent" : "neutral"}
-                >
-                  {r.badge}
-                </Badge>
-              )}
-              {r.menu && <ActionMenu items={() => r.menu!} />}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+      rowActions={(d) => {
+        const label = d.label ?? d.key;
+        return [
+          { label: tr("Extend disk"), icon: "expand", onSelect: () => set({ kind: "extend", disk: d.key, label, capacity: d.capacity }) },
+          "-",
+          { label: tr("Remove disk"), icon: "trash", danger: true, onSelect: () => set({ kind: "device", op: { op: "remove", kind: "disk", id: d.key, label } }) },
+        ];
+      }}
+    />
+  );
+}
+
+function NicsTab({ v, on, refresh, refreshing, set }: TabProps & { on: boolean }) {
+  const columns: Column<Nic>[] = [
+    { key: "name", header: tr("Name"), width: "11rem", cell: (n) => <span className="font-medium">{n.label ?? n.key}</span>, value: (n) => n.label ?? n.key },
+    { key: "network", header: tr("Network"), cell: (n) => n.backing?.network_name ?? n.backing?.network ?? "—", value: (n) => n.backing?.network_name ?? n.backing?.network },
+    { key: "type", header: tr("Adapter type"), width: "8rem", cell: (n) => n.type ?? "—", value: (n) => n.type },
+    { key: "mac", header: tr("MAC address"), width: "10.5rem", mono: true, hideBelow: "md", cell: (n) => n.mac_address ?? "—", value: (n) => n.mac_address },
+    { key: "state", header: tr("Status"), width: "8.5rem", cell: (n) => connectedDot(n.state), value: (n) => (n.state === "CONNECTED" ? tr("Connected") : tr("Disconnected")) },
+    { key: "start", header: tr("Connect at power on"), width: "10rem", hideBelow: "lg", cell: (n) => yesNo(n.start_connected), value: (n) => yesNo(n.start_connected) },
+  ];
+  return (
+    <DataTable
+      rows={rows(v.nics)}
+      columns={columns}
+      rowKey={(n) => n.key}
+      tableId="vs-vm-nics"
+      noun={tr("network adapters")}
+      rowLabel={(n) => n.label ?? n.key}
+      empty={tr("No network adapters.")}
+      onRefresh={refresh}
+      refreshing={refreshing}
+      toolbar={
+        <Button className="h-9" onClick={() => set({ kind: "nic" })}>
+          <Icon name="plus" />
+          {tr("Add network adapter")}
+        </Button>
+      }
+      rowActions={(n) => {
+        const label = n.label ?? n.key;
+        const connected = n.state === "CONNECTED";
+        return [
+          { label: tr("Change network"), icon: "network", onSelect: () => set({ kind: "network", nic: n.key, current: n.backing?.network }) },
+          on && {
+            label: connected ? tr("Disconnect") : tr("Connect"),
+            icon: connected ? "unplug" : "plug",
+            onSelect: () => set({ kind: "device", op: { op: connected ? "disconnect" : "connect", kind: "ethernet", id: n.key, label } }),
+          },
+          "-",
+          { label: tr("Remove network adapter"), icon: "trash", danger: true, onSelect: () => set({ kind: "device", op: { op: "remove", kind: "ethernet", id: n.key, label } }) },
+        ];
+      }}
+    />
+  );
+}
+
+const MEDIA: Record<string, string> = {
+  ISO_FILE: tr("Datastore ISO file"),
+  HOST_DEVICE: tr("Host device"),
+  CLIENT_DEVICE: tr("Client device"),
+};
+
+function CdromsTab({ vc, v, on, refresh, refreshing, set }: TabProps & { vc: string; on: boolean }) {
+  const ids = useDatastoreIds(vc);
+  const media = (c: Cdrom) => (c.backing?.type ? (MEDIA[c.backing.type] ?? c.backing.type) : "—");
+  const columns: Column<Cdrom>[] = [
+    { key: "name", header: tr("Name"), width: "10rem", cell: (c) => <span className="font-medium">{c.label ?? c.key}</span>, value: (c) => c.label ?? c.key },
+    { key: "slot", header: tr("Controller"), width: "8rem", hideBelow: "md", cell: (c) => deviceSlot(c) || "—", value: (c) => deviceSlot(c) },
+    { key: "media", header: tr("Media"), width: "10rem", cell: media, value: media },
+    {
+      key: "datastore",
+      header: tr("Datastore"),
+      width: "11rem",
+      hideBelow: "sm",
+      cell: (c) => (c.backing?.type === "ISO_FILE" ? <DatastoreLink vc={vc} name={dsPath(c.backing.iso_file).datastore} ids={ids} /> : <span className="text-muted">—</span>),
+      value: (c) => (c.backing?.type === "ISO_FILE" ? dsPath(c.backing.iso_file).datastore : ""),
+    },
+    {
+      key: "file",
+      header: tr("ISO file or device"),
+      mono: true,
+      hideBelow: "md",
+      cell: (c) => (c.backing?.type === "ISO_FILE" ? dsPath(c.backing.iso_file).path : c.backing?.host_device) || "—",
+      value: (c) => c.backing?.iso_file ?? c.backing?.host_device,
+    },
+    { key: "state", header: tr("Status"), width: "8.5rem", cell: (c) => connectedDot(c.state), value: (c) => (c.state === "CONNECTED" ? tr("Connected") : tr("Disconnected")) },
+    { key: "start", header: tr("Connect at power on"), width: "10rem", hideBelow: "lg", cell: (c) => yesNo(c.start_connected), value: (c) => yesNo(c.start_connected) },
+  ];
+  return (
+    <DataTable
+      rows={rows(v.cdroms)}
+      columns={columns}
+      rowKey={(c) => c.key}
+      tableId="vs-vm-cdroms"
+      noun={tr("CD/DVD drives")}
+      rowLabel={(c) => c.label ?? c.key}
+      empty={tr("No CD/DVD drives.")}
+      onRefresh={refresh}
+      refreshing={refreshing}
+      toolbar={
+        <Button className="h-9" onClick={() => set({ kind: "iso" })}>
+          <Icon name="plus" />
+          {tr("Mount ISO image")}
+        </Button>
+      }
+      rowActions={(c) => {
+        const label = c.label ?? c.key;
+        const connected = c.state === "CONNECTED";
+        const iso = c.backing?.type === "ISO_FILE" ? c.backing.iso_file : undefined;
+        return [
+          { label: tr("Insert ISO from datastore"), icon: "disc-3", onSelect: () => set({ kind: "insert", cdrom: c.key, label }) },
+          iso && { label: tr("Eject ISO"), icon: "x", onSelect: () => set({ kind: "eject", cdrom: c.key, label, iso }) },
+          "-",
+          on && {
+            label: connected ? tr("Disconnect") : tr("Connect"),
+            icon: connected ? "unplug" : "plug",
+            onSelect: () => set({ kind: "device", op: { op: connected ? "disconnect" : "connect", kind: "cdrom", id: c.key, label } }),
+          },
+          on && "-",
+          { label: tr("Remove CD/DVD drive"), icon: "trash", danger: true, onSelect: () => set({ kind: "device", op: { op: "remove", kind: "cdrom", id: c.key, label } }) },
+        ];
+      }}
+    />
   );
 }

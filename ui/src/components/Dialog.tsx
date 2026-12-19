@@ -65,7 +65,7 @@ export function Dialog({
         >
           <div className="flex items-start gap-4 px-6 pt-5">
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+              <h2 className="text-lg font-semibold tracking-tight break-words">{title}</h2>
               {description && <div className="mt-1 text-sm text-muted">{description}</div>}
             </div>
             <button

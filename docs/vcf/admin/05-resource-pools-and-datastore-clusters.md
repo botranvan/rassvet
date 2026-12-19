@@ -14,7 +14,8 @@ Both pages show every workload domain's vCenter Server together.
 
 Every cluster has a root pool named **Resources**: it can't be renamed, deleted or given an allocation, but you
 can create pools under it. The list shows each pool's **Name**, **Workload domain** (when there are several)
-and **ID**. Resource pools need vSphere DRS on in the cluster: turning DRS off deletes them (see
+and **ID**. When two pools of a vCenter share a name (each cluster has its own **Resources**), a **Cluster**
+column says which cluster each one is in; click it to open the cluster. Resource pools need vSphere DRS on in the cluster: turning DRS off deletes them (see
 [vCenter clusters](03-vcenter-clusters.md)).
 
 ![Resource pools](../images/admin/05-resource-pools.png)
@@ -23,7 +24,7 @@ and **ID**. Resource pools need vSphere DRS on in the cluster: turning DRS off d
 
 1. Click **Create resource pool**, or **⋮ → Create child pool** on an existing pool to nest one under it.
 2. Choose the **Workload domain** (when there are several) and the **Parent pool**. Each cluster has its own
-   **Resources** pool; the ID under each name tells them apart.
+   **Resources** pool; the cluster and the ID under each name tell them apart.
 3. Enter the **Name** (up to 80 characters) and click **Create resource pool**.
 
 The new pool starts with vCenter's defaults. Set its allocation next.
@@ -67,14 +68,25 @@ on them and moves disks when a datastore fills past the space threshold.
 
 | Column | Meaning |
 |---|---|
-| **Name** | the datastore cluster |
+| **Name** | the datastore cluster; click it to open its page |
 | **vCenter Server** / **Datacenter** | where it lives |
-| **Datastores** | its member datastores |
+| **Datastores** | how many member datastores it has; click the number to open the page's **Datastores** tab |
 | **Used** | used / total space of the members; amber above 75%, red above 90% |
 | **Storage DRS** | *Fully automated*, *Manual* or *Off* |
 | **Space threshold** | the fill level at which Storage DRS acts (wide screens only) |
 
 ![Datastore clusters](../images/admin/05-datastore-clusters.png)
+
+A datastore cluster's page has two tabs:
+
+- **Overview**: **Details** (name, datacenter, number of datastores, vCenter, ID), **Storage DRS** (state,
+  automation, space threshold, check interval; **Edit** changes them) and **Capacity** (used and free space).
+- **Datastores**: the member datastores with **Name**, **Type**, **Used**, **Capacity** and **ID**; a
+  datastore's name opens its page.
+
+The buttons at the top (**Storage DRS settings**, **Delete**) do the same as the row's **⋮** menu.
+
+![A datastore cluster's Datastores tab](../images/admin/05-datastore-cluster-page.png)
 
 ### 1. Create a datastore cluster
 
@@ -95,18 +107,19 @@ Storage DRS doesn't take vSAN or vVols datastores, so they are not listed.
 
 ### 2. Change Storage DRS
 
-**⋮ → Storage DRS settings** opens the same fields, including **Turn on Storage DRS**. Click **Save**.
+**⋮ → Storage DRS settings** (or **Storage DRS settings** on the cluster's page) opens the same fields,
+including **Turn on Storage DRS**. Click **Save**.
 
 ### 3. Add or take out datastores
 
-- **⋮ → Add datastores**: tick free datastores and click **Add N**. VMs keep running; their disks stay where
-  they are until Storage DRS moves them.
-- **⋮ → Take out a datastore**: pick the **Datastore** and click **Take out**. It goes back to the datacenter's
-  datastores; disks on it stay, and Storage DRS no longer balances them.
+- **⋮ → Add datastores** (or **Add datastores** on the page's **Datastores** tab): tick free datastores and
+  click **Add N**. VMs keep running; their disks stay where they are until Storage DRS moves them.
+- On the page's **Datastores** tab, a datastore's **⋮ → Take out of the cluster**, then **Take out**. It goes
+  back to the datacenter's datastores; disks on it stay, and Storage DRS no longer balances them.
 
 ### 4. Delete a datastore cluster
 
-**⋮ → Delete**, type the name to confirm. Only an empty datastore cluster can be deleted: take its datastores
+**⋮ → Delete** (or **Delete** on the cluster's page), type the name to confirm. Only an empty datastore cluster can be deleted: take its datastores
 out first.
 
 For single datastores, browsing files and storage policies see

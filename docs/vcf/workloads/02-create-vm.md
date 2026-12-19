@@ -36,8 +36,9 @@ Pick one of the two tabs:
 
 - **New virtual machine** — an empty VM. Install its operating system from an ISO image (step *Disks & media*)
   or over the network.
-- **From a template (n)** — the VM and OVF templates in the content libraries of the chosen vCenter, with their
-  type (**VM template** or **OVF template**) and size. Click one to select it.
+- **From a template (n)** — a table of the VM and OVF templates in the content libraries of the chosen vCenter:
+  **Name** (with the description), **Type** (**VM template** or **OVF template**), **Size** and **Updated**.
+  Click a row to select it; with more than seven templates a **Filter** box narrows the list.
 
 For a **VM template** you can also choose a **Guest customization** spec: it sets the host name, network and
 domain in the guest on first boot (VMware Tools must be installed in the template). See

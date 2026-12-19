@@ -128,7 +128,7 @@ function TimeDialog({ vc, servers, mode, onClose }: { vc: string; servers: strin
             {(fid) => <Input id={fid} value={text} onChange={(e) => setText(e.target.value)} placeholder="ntp.example.com" autoComplete="off" />}
           </Field>
         )}
-        {m === "DISABLED" && <p className="text-sm text-warn">{tr("A drifting clock breaks single sign-on and certificate checks.")}</p>}
+        {m === "DISABLED" && <p className="text-sm text-[#9a6412] dark:text-led-amber">{tr("A drifting clock breaks single sign-on and certificate checks.")}</p>}
       </div>
     </PlatformAction>
   );

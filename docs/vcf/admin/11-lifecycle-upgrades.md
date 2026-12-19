@@ -31,25 +31,28 @@ Server, NSX and ESXi.
 
 | Column | Meaning |
 |--------|---------|
-| **Bundle** | the bundle's description; click it for details |
+| **Bundle** | the bundle's description; click it to open the bundle's page |
 | **Type** | the bundle type, e.g. *SDDC Manager* (highlighted) or *VMware software* |
 | **Version**, **Released**, **Size** | the target version, release date and download size |
 | **Download** | whether the bundle is on SDDC Manager's storage: e.g. *Successful*, *In progress*, *Pending* (not downloaded yet), *Failed* |
 
 ![Bundles page](../images/admin/11-bundles.png)
 
-**⋮ → View details** (or a click on the bundle's name) shows the bundle's id, whether it is **Cumulative**, and
-each component it carries with its from → to version.
+A bundle's page shows its **Details** (type, version, release date, size, download state, whether it is
+**Cumulative**, ID) and its **Components**: each component's **Type**, **Description**, **From version** and
+**To version**. **Download now** at the top starts the download (see below); while it runs, the page
+refreshes by itself every 10 seconds.
 
-![Bundle details](../images/admin/11-bundle-details.png)
+![A bundle's page](../images/admin/11-bundle-details.png)
 
 To download a bundle:
 
 1. Make sure SDDC Manager has a depot account (**Management → Settings → Depot**, see
    [SDDC Manager administration](12-sddc-manager-administration.md)). Without one the list stays empty:
    *No bundles. Connect the SDDC Manager to the online depot, or upload bundles offline.*
-2. Choose **⋮ → Download now** on the bundle and confirm with **Download now**. SDDC Manager copies the bundle
-   from the depot to its own storage. The action is hidden while a download runs or once it succeeded.
+2. Choose **⋮ → Download now** on the bundle (or **Download now** on its page) and confirm with
+   **Download now**. SDDC Manager copies the bundle from the depot to its own storage. The action is hidden
+   while a download runs or once it succeeded.
 
    ![Download a bundle](../images/admin/11-bundle-download.png)
 3. Follow the **Download** column (refresh the table) or **SDDC Manager → Tasks**.
@@ -73,9 +76,10 @@ upgrade of the management domain until SDDC Manager itself is upgraded.
    Untick the ones you don't need.
 
    ![Precheck dialog with the check sets of domain w01](../images/admin/11-precheck-checks.png)
-3. Click **Run checks**. The run can take several minutes; the dialog follows it.
-4. Read the result: a status, then each finding with its severity and, under it, what to do about it. *No
-   findings.* means the checks passed.
+3. Click **Run checks**. Rassvet opens the precheck's page, which follows the run (it can take several
+   minutes; the page refreshes every 3 seconds while it runs). **Upgrades** at the top goes back.
+4. Read the result: the status in the header, then each finding with its **Severity**, **Resource**,
+   **Finding** and **Remediation** (what to do about it). *No findings.* means the checks passed.
 
    ![Precheck result with an error and a warning](../images/admin/11-precheck-result.png)
 

@@ -121,7 +121,7 @@ export default function VirtualMachines() {
             )}
           </>
         }
-        rowActions={(v) => actions.menu(v, invalidate)}
+        rowActions={(v) => [{ label: tr("View details"), icon: "eye", onSelect: () => navigate(vmPath(v.vc, v.vm)) }, "-", ...actions.menu(v, invalidate)]}
         bulkActions={[
           { ...bulk(tr("Power on"), tr("powered on"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/power?action=start`)), icon: "play", check: (v) => v.power_state !== "POWERED_ON" || tr("already powered on") },
           { ...bulk(tr("Shut down"), tr("shut down"), (v) => vs.post(v.vc, `vcenter/vm/${encodeURIComponent(v.vm)}/guest/power?action=shutdown`)), icon: "power", check: (v) => v.power_state === "POWERED_ON" || tr("not running") },

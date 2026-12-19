@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
+import { PickerSearchAlways } from "@/components/Picker";
 import { ErrorNotice } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { loadExtensionRoutes, useExtensionRouteElements } from "@/extensions";
@@ -80,22 +81,24 @@ import { HostDetail as VsHostDetail } from "@/platforms/vsphere/HostDetail";
 import { ClusterDetail as VsClusterDetail } from "@/platforms/vsphere/ClusterDetail";
 import { VcenterCertificates as VsCertificates } from "@/platforms/vsphere/VcenterCertificates";
 import { ApplianceSettings as VsAppliance } from "@/platforms/vsphere/ApplianceSettings";
-import { NsxFirewall, NsxGateways, NsxSegments } from "@/platforms/vcf/Nsx";
-import { KeyProviders as VsKeyProviders } from "@/platforms/vsphere/KeyProviders";
+import { NsxFirewall, NsxFirewallPolicy, NsxGateways, NsxSegments } from "@/platforms/vcf/Nsx";
+import { KeyProviderDetail as VsKeyProviderDetail, KeyProviders as VsKeyProviders } from "@/platforms/vsphere/KeyProviders";
 import CreateVm from "@/platforms/vsphere/CreateVm";
 import { Datastores as VsDatastores, Networks as VsNetworks, Templates as VsTemplates } from "@/platforms/vsphere/Resources";
+import { LibraryDetail as VsLibraryDetail } from "@/platforms/vsphere/Libraries";
 import { Clusters as VsClusters, Hosts as VsHosts, ResourcePools as VsResourcePools } from "@/platforms/vsphere/Inventory";
 import VsTags from "@/platforms/vsphere/Tags";
 import { Alarms as VsAlarms, RecentTasks as VsRecentTasks, SnapshotReport as VsSnapshotReport } from "@/platforms/vsphere/Monitoring";
 import VsFolders, { FolderDetail as VsFolderDetail } from "@/platforms/vsphere/Folders";
 import { DatastoreDetail as VsDatastoreDetail } from "@/platforms/vsphere/DatastoreDetail";
-import VsRoles from "@/platforms/vsphere/Roles";
+import VsRoles, { RoleDetail as VsRoleDetail } from "@/platforms/vsphere/Roles";
 import { CustomizationSpecs as VsCustomizationSpecs, StoragePolicies as VsStoragePolicies } from "@/platforms/vsphere/Policies";
-import { AlarmDefinitions as VsAlarmDefinitions, DatastoreClusters as VsDatastoreClusters } from "@/platforms/vsphere/PolicyAdmin";
-import { Clusters as VcfClusters, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
-import { ClusterImages as VcfClusterImages, HealthChecks as VcfHealth, Licenses as VcfLicenses, SystemSettings as VcfSettings, Upgrades as VcfUpgrades, Users as VcfUsers } from "@/platforms/vcf/Admin";
+import { CustomizationSpecDetail as VsCustomizationSpecDetail } from "@/platforms/vsphere/Specs";
+import { AlarmDefinitions as VsAlarmDefinitions, DatastoreClusterDetail as VsDatastoreClusterDetail, DatastoreClusters as VsDatastoreClusters, StoragePolicyDetail as VsStoragePolicyDetail } from "@/platforms/vsphere/PolicyAdmin";
+import { Clusters as VcfClusters, DomainDetail as VcfDomainDetail, Domains as VcfDomains, Hosts as VcfHosts } from "@/platforms/vcf/Inventory";
+import { ClusterImages as VcfClusterImages, HealthChecks as VcfHealth, Licenses as VcfLicenses, PrecheckDetail as VcfPrecheckDetail, SystemSettings as VcfSettings, Upgrades as VcfUpgrades, Users as VcfUsers } from "@/platforms/vcf/Admin";
 import { Backups as VcfBackups, Certificates as VcfCertificates, Passwords as VcfPasswords } from "@/platforms/vcf/Security";
-import { Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
+import { BundleDetail as VcfBundleDetail, Bundles as VcfBundles, EdgeClusters as VcfEdgeClusters, NetworkPools as VcfNetworkPools, NsxManagers as VcfNsx, TaskDetail as VcfTaskDetail, Tasks as VcfTasks, Vcenters as VcfVcenters } from "@/platforms/vcf/Resources";
 
 /** VMware screens that are admin screens (served under /admin). */
 const VMWARE_ADMIN_PATHS = [
@@ -148,6 +151,7 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
   // the top and the infrastructure under /admin, for the platform's admins only.
   if (session.platform !== "openstack")
     return (
+      <PickerSearchAlways value>
       <Routes>
         <Route element={<AppShell session={session} />}>
           <Route index element={<PlatformOverview session={session} />} />
@@ -155,6 +159,7 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/vms/new" element={<CreateVm />} />
           <Route path="vsphere/vms/:vc/:vm" element={<VmDetail />} />
           <Route path="vsphere/templates" element={<VsTemplates />} />
+          <Route path="vsphere/templates/libraries/:vc/:library" element={<VsLibraryDetail />} />
           <Route path="vsphere/datastores" element={<VsDatastores />} />
           <Route path="vsphere/datastores/:vc/:datastore" element={<VsDatastoreDetail />} />
           <Route path="vsphere/networks" element={<VsNetworks />} />
@@ -165,7 +170,9 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="vsphere/folders/:vc/:folder" element={<VsFolderDetail />} />
           <Route path="vsphere/snapshots" element={<VsSnapshotReport />} />
           <Route path="vsphere/storage-policies" element={<VsStoragePolicies />} />
+          <Route path="vsphere/storage-policies/:vc/:policy" element={<VsStoragePolicyDetail />} />
           <Route path="vsphere/customization-specs" element={<VsCustomizationSpecs />} />
+          <Route path="vsphere/customization-specs/:vc/:name" element={<VsCustomizationSpecDetail />} />
           {/* Extensions that serve VMware clouds (e.g. vks). */}
           {extRoutes}
           <Route path="admin" element={session.is_admin ? <Outlet /> : <Navigate to="/" replace />}>
@@ -176,14 +183,18 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
             <Route path="vsphere/hosts/:vc/:host" element={<VsHostDetail />} />
             <Route path="vsphere/resource-pools" element={<VsResourcePools />} />
             <Route path="vsphere/datastore-clusters" element={<VsDatastoreClusters />} />
+            <Route path="vsphere/datastore-clusters/:vc/:pod" element={<VsDatastoreClusterDetail />} />
             <Route path="vsphere/alarm-definitions" element={<VsAlarmDefinitions />} />
             <Route path="vsphere/roles" element={<VsRoles />} />
+            <Route path="vsphere/roles/:vc/:role" element={<VsRoleDetail />} />
             <Route path="vsphere/key-providers" element={<VsKeyProviders />} />
+            <Route path="vsphere/key-providers/:vc/:provider" element={<VsKeyProviderDetail />} />
             <Route path="vsphere/certificates" element={<VsCertificates />} />
             <Route path="vsphere/appliance" element={<VsAppliance />} />
             {session.platform === "vcf" && (
               <>
                 <Route path="vcf/domains" element={<VcfDomains />} />
+                <Route path="vcf/domains/:id" element={<VcfDomainDetail />} />
                 <Route path="vcf/clusters" element={<VcfClusters />} />
                 <Route path="vcf/hosts" element={<VcfHosts />} />
                 <Route path="vcf/network-pools" element={<VcfNetworkPools />} />
@@ -191,19 +202,23 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
                 <Route path="vcf/nsx/segments" element={<NsxSegments />} />
                 <Route path="vcf/nsx/gateways" element={<NsxGateways />} />
                 <Route path="vcf/nsx/firewall" element={<NsxFirewall />} />
+                <Route path="vcf/nsx/firewall/:policy" element={<NsxFirewallPolicy />} />
                 <Route path="vcf/vcenters" element={<VcfVcenters />} />
                 <Route path="vcf/nsx-managers" element={<VcfNsx />} />
                 <Route path="vcf/certificates" element={<VcfCertificates />} />
                 <Route path="vcf/passwords" element={<VcfPasswords />} />
                 <Route path="vcf/backups" element={<VcfBackups />} />
                 <Route path="vcf/bundles" element={<VcfBundles />} />
+                <Route path="vcf/bundles/:id" element={<VcfBundleDetail />} />
                 <Route path="vcf/upgrades" element={<VcfUpgrades />} />
+                <Route path="vcf/upgrades/prechecks/:id" element={<VcfPrecheckDetail />} />
                 <Route path="vcf/cluster-images" element={<VcfClusterImages />} />
                 <Route path="vcf/health" element={<VcfHealth />} />
                 <Route path="vcf/licenses" element={<VcfLicenses />} />
                 <Route path="vcf/users" element={<VcfUsers />} />
                 <Route path="vcf/settings" element={<VcfSettings />} />
                 <Route path="vcf/tasks" element={<VcfTasks />} />
+                <Route path="vcf/tasks/:id" element={<VcfTaskDetail />} />
               </>
             )}
           </Route>
@@ -215,6 +230,7 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
           <Route path="*" element={nav.isSuccess && exts.isSuccess ? <Navigate to="/" replace /> : <p className="text-sm text-muted">{tr("Loading…")}</p>} />
         </Route>
       </Routes>
+      </PickerSearchAlways>
     );
 
   return (

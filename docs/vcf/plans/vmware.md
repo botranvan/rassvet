@@ -1345,3 +1345,98 @@ name, with the row's **⋮** for quick actions.
 - Mock lab: permissions on the Production folder, a long `certificateauthority-…` user at the root, and inheritance
   through the VM folders. Checked in the browser against the mock (change role, remove, filter, menus that open
   tabs, files, alarm links); screenshots retaken.
+
+## Phase 41: column headings, searchable pickers, file fields, more object pages
+
+User request (with screenshots of the VM **Disks** tab, the **Create port group** dialog and the **Restore a native
+key provider** dialog): lists such as a VM's disks, network adapters and CD/DVD drives need column headings; every
+dropdown needs a search box; the file field of the restore dialog was a bare browser control; and the other
+places that still show objects in large dialogs should open pages, as in the OpenStack screens (a table with
+headings, the name opens the object's page, **⋮** for quick actions; forms and confirmations stay dialogs).
+
+- `Picker` always shows its search box on the VMware screens (`PickerSearchAlways` around the vCenter / VCF
+  routes, extension pages included); OpenStack keeps search from eight options.
+- `FileDrop` (drop zone with the file's name and size and a **Choose file** button) replaces the bare
+  `<input type="file">` in the native key provider restore, the customization spec import, the content library
+  upload and the datastore file upload; the OpenStack image upload uses the same component (its own copy of it is
+  gone), and so do the Designate zone import and the Barbican secret payload file (`FileDrop` is exported by
+  `@rassvet/sdk` for extensions).
+- VM page: **Disks**, **Network adapters** and **CD/DVD drives** are `DataTable`s with headings (disk: name,
+  controller slot from the device's `scsi` / `sata` / `ide` / `nvme` address, capacity, datastore linked to its
+  page, VMDK path; adapter: network, adapter type, MAC address, status, connect at power on; drive: slot, media,
+  datastore, ISO file or host device, status, connect at power on). Their actions are unchanged.
+- **Templates** page: tabs **Library items**, **Content libraries** and **vCenter templates**; the content
+  libraries dialog becomes the tab, and each library has a page `/vsphere/templates/libraries/{vc}/{library}`
+  (overview with the datastore it is stored on and the subscription, its items, and the library actions; upload
+  and import preselect it).
+- **Tags** page: third tab **Custom attributes** (instead of the dialog behind **Manage** on the VM page, which
+  now opens the tab), with a vCenter choice when adding an attribute.
+- Hosts **⋮ → Performance** opens the host page on its **Performance** tab instead of a dialog. Recent tasks link
+  their target (VM, host, cluster, datastore, folder) to its page.
+- VCF Operations alerts: the **Details** and **Notes** dialogs become the row's expanded panel (description,
+  symptoms, recommendations, notes with **Add note** and **Delete**); **⋮ → Add note** stays.
+- Small shared fixes: `Detail` labels show their full text on hover, `Card` header actions wrap, long dialog
+  titles wrap.
+- VM page: **Events** (time, event type, message, user; **▸** shows a long message whole; also the host's
+  **Events** tab), **Snapshots** (the tree as a table: name indented under its parent, state, created,
+  description; **Take snapshot** / **Delete all** above it) and **Scheduled tasks** (name, action, schedule, next
+  run, last run, status, modified by) are `DataTable`s. The guest card shows its adapters and file systems as
+  tables (`SimpleTable`, new: headings and cut cells for short lists inside a card).
+- Host page: physical adapters as a table; the **Networking** and **Storage** tabs are headed tables with their
+  buttons above them (no card around a table); datastores link to their page.
+- **Clusters** page: a **Datacenters** tab replaces the datacenters dialog. Cluster page: a **DRS rules** tab
+  replaces the DRS rules dialog (rules and groups tables, **▸** lists the members linked to their pages), the
+  hosts card is a table with connection and power state, unfinished vLCM drafts are a table with **⋮ →
+  Discard**. Their owner and creation time are now read from the draft summary's `metadata`, as the vSphere
+  Automation reference describes the list (they were read one level too high and always showed "—").
+- Resource pools: a **Cluster** column when pool names repeat in a vCenter (every cluster has a root pool called
+  Resources), read with `vcenter/resource-pool?clusters=` per cluster; the parent picker of a new pool shows it
+  too.
+- Create VM: the template list is a table with headings (name, type, size, updated) and a filter from eight
+  templates; disk and adapter rows have headings. The ISO browser has **Name / Modified / Size** headings.
+  Folder page: subfolders as a table.
+- Colours that the theme doesn't define (`bg-accent`, `text-warn`, `text-danger`) are replaced: the upload
+  progress bars of the content library and datastore uploads were invisible.
+- New vCenter object pages instead of view dialogs, each opened from the object's name in its list:
+  key provider (`/admin/vsphere/key-providers/{vc}/{provider}`: details, health and backup; for a standard
+  provider the trust card and a **KMIP servers** tab, whose rows expand to the certificate each server
+  presents; **⋮ → KMIP servers and trust** in the list opens that tab), vCenter role
+  (`/admin/vsphere/roles/{vc}/{role}`: details and the privilege tree, read-only, showing only the role's
+  privileges at first), datastore cluster (`/admin/vsphere/datastore-clusters/{vc}/{pod}`: details, Storage
+  DRS, capacity, and a **Datastores** tab where **⋮ → Take out of the cluster** replaces the take-out dialog),
+  storage policy (`/vsphere/storage-policies/{vc}/{policy}`: details and one card per rule set) and
+  customization spec (`/vsphere/customization-specs/{vc}/{name}`: details, guest customization, network
+  adapters as a table, and **All settings** as JSON). Key provider health reads *Healthy* instead of *Ok*.
+  The trusted root chains of a vCenter expand to their PEM instead of a **View** dialog.
+- New VCF pages: workload domain (`/admin/vcf/domains/{id}`: details, capacity, and a **Clusters** tab with
+  the cluster actions), bundle (`/admin/vcf/bundles/{id}`: details and components; refreshes while it
+  downloads), upgrade precheck (`/admin/vcf/upgrades/prechecks/{id}?resource=`: **Run checks** opens it, and
+  it follows the run every 3 seconds) and SDDC Manager task (`/admin/vcf/tasks/{id}`: details, errors,
+  subtasks, **Retry task** / **Cancel task**; refreshes while the task runs). The lists link these names and
+  their **View details** entries open the pages; upgrade rows link their domain, bundle and task. The SDDC Manager
+  clusters list shows the datastore and its type in separate columns, and **Commission hosts** has headings
+  above its host rows.
+- SDDC Manager **Certificates**: tabs **Certificates** (rows expand to the details and the PEM; a row's **⋮**
+  generates a CSR or certificate, installs or uploads for that component alone), **CSRs** (rows expand to the
+  request, **⋮ → Copy CSR**) and **Certificate authority** (a card per CA with **Configure** /
+  **Reconfigure** and **Remove**), instead of the CA, CSR list and certificate details dialogs.
+  **Passwords**: tabs **Accounts** (a row's **⋮** rotates or sets auto-rotate for one account) and
+  **Rotation tasks** (rows expand to their accounts, **⋮ → Cancel task**).
+- `CheckTable` (VCF forms): ticked rows with headings, a filter from eight rows and *select all* for the
+  filtered rows; the host choice of a new domain, cluster or expansion and the components of the certificate
+  dialogs use it. Edge node fields have visible labels, the domain dialog's appliance rows and the uplink
+  rows have headings.
+- NSX **Distributed firewall**: tabs **Policies** and **Groups**; a policy's name opens its page
+  (`/admin/vcf/nsx/firewall/{policy}?manager=`: rules sorted by sequence, **New rule**, **Edit policy**,
+  **Delete policy**), read with the by-id policy GET the server already allowed. The NSX Manager choice is
+  kept in the address. Rule actions and directions, transport zone types and gateway modes read as words
+  (*Allow*, *In and out*, *Overlay*, …) instead of NSX enum names.
+- As on OpenStack (users, projects, instances), a list whose rows have a page starts each row's **⋮** with
+  **View details**, which opens the page; the other entries stay quick actions. This covers the lists of VMs
+  (also a folder's VMs tab), clusters, hosts, folders, datastores (also a host's storage and a datastore
+  cluster's datastores), content libraries, storage policies, customization specs, datastore clusters, vCenter
+  roles, key providers, workload domains, bundles, SDDC Manager tasks and NSX firewall policies.
+- Not done: pages for NSX segments, tier-1 gateways and groups, and for VM networks; creating a cluster from a
+  domain's **Clusters** tab (it stays on **SDDC Manager → Clusters**); links from the dashboard cards. The
+  storage policy list call doesn't say which policies are built in, so the list's **⋮** still offers **Edit**
+  and **Delete** for them (the policy's page hides them).

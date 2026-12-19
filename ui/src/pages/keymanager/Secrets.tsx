@@ -7,6 +7,7 @@ import { useParams } from "react-router";
 import { Link, useNavigate } from "@/components/Link";
 import { ActionDialog } from "@/components/ActionDialog";
 import { CodeBlock, CopyButton, copyText } from "@/components/CodeBlock";
+import { FileDrop } from "@/components/FileDrop";
 import { type Column, DataTable } from "@/components/DataTable";
 import { KeyValueEditor, type KvRow, fromRows, kvError, toRows } from "@/components/KeyValueEditor";
 import { ActionMenu, type MenuEntry } from "@/components/Menu";
@@ -243,15 +244,7 @@ function PayloadInput({
       )}
       {mode === "file" && (
         <div className="space-y-1.5">
-          <input
-            type="file"
-            aria-label={tr("Payload file")}
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              setFile(f ? { name: f.name, size: f.size, b64: await fileBase64(f) } : null);
-            }}
-            className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-panel file:px-3 file:py-1.5 file:text-sm hover:file:bg-surface"
-          />
+          <FileDrop file={file} onFile={async (f) => setFile({ name: f.name, size: f.size, b64: await fileBase64(f) })} />
           {file && file.size > DEFAULT_MAX && <p className="text-xs text-led-amber">{tr("Larger than Barbican's default limit (10 kB); the cloud may refuse it.")}</p>}
           <p className="text-xs text-muted">{tr("Stored as binary (application/octet-stream), e.g. a PKCS#12 bundle or a DER key.")}</p>
         </div>

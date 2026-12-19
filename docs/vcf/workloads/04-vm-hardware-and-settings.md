@@ -12,7 +12,9 @@ Many changes need the VM powered off: the button is then greyed out with *Power 
 
 ## Disks
 
-On the **Disks** tab each disk shows its type, size and VMDK file.
+The **Disks** tab is a table with a row per virtual disk: **Name** (*Hard disk 1*…), **Controller** (bus and slot,
+e.g. *SCSI 0:1*), **Capacity**, **Datastore** (click it to open the datastore) and **File** (the VMDK path on
+the datastore).
 
 - **Add disk** — a new thin disk on the VM's datastore. Enter the **Size (GiB)**.
 - **⋮ → Extend disk** — enter the **New size (GiB)**. Disks only grow, and not while the VM has snapshots.
@@ -25,7 +27,8 @@ On the **Disks** tab each disk shows its type, size and VMDK file.
 
 ## Network adapters
 
-The **Network adapters** tab shows each adapter with its MAC address and **Connected** / **Disconnected**.
+The **Network adapters** tab lists each adapter with its **Network**, **Adapter type** (*VMXNET3*, *E1000E*…),
+**MAC address**, **Status** (**Connected** / **Disconnected**) and whether it should **Connect at power on**.
 
 - **Add network adapter** — pick the **Network** and keep **Connect at power on**. The adapter is a VMXNET3.
 - **⋮ → Change network** — moves the adapter to another port group or NSX segment.
@@ -38,11 +41,14 @@ The **Network adapters** tab shows each adapter with its MAC address and **Conne
 
 ## CD/DVD drives
 
-On the **CD/DVD drives** tab:
+The **CD/DVD drives** tab lists each drive with its **Controller** (e.g. *SATA 0:0*), **Media** (*Datastore ISO
+file*, *Host device* or *Client device*), **Datastore** and **ISO file or device**, **Status** and **Connect at
+power on**. Actions:
 
 - **Mount ISO image** — adds a new drive with an ISO image from a content library.
-- **⋮ → Insert ISO from datastore** — pick the **Datastore**, browse its folders and click an `.iso` file, then
-  **Insert**. A connected drive shows it to the guest right away.
+- **⋮ → Insert ISO from datastore** — pick the **Datastore**, browse its folders (each entry shows its **Name**,
+  **Modified** time and **Size**) and click an `.iso` file, then **Insert**. A connected drive shows it to the
+  guest right away.
 - **⋮ → Eject ISO** — the drive goes back to an empty client device.
 - **⋮ → Connect** / **Disconnect** (VM running) — allowed to operators too.
 - **⋮ → Remove CD/DVD drive**.

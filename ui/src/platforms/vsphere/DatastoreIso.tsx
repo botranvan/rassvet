@@ -8,13 +8,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Picker } from "@/components/Picker";
 import { ErrorNotice, Field, Icon } from "@/components/ui";
+import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { bytes, type Datastore, useVs, vim, vs } from "./api";
 
 const enc = encodeURIComponent;
 
-type DsFile = { name: string; kind: string; size: number | null };
+type DsFile = { name: string; kind: string; size: number | null; modified?: string | null };
 type Listing = { datastore_name: string; path: string; files: DsFile[] };
 
 export function InsertIsoDialog({ vc, vm, cdrom, label, onClose }: { vc: string; vm: string; cdrom: string; label: string; onClose: () => void }) {
@@ -62,44 +63,59 @@ export function InsertIsoDialog({ vc, vm, cdrom, label, onClose }: { vc: string;
           )}
         </Field>
         <ErrorNotice error={dss.error ?? q.error} />
-        <div className="rounded-md border border-line">
+        <div className="overflow-hidden rounded-md border border-line">
           <nav aria-label={tr("Path")} className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2 text-sm">
-            <button type="button" className="rounded px-1.5 py-0.5 font-mono text-cable hover:bg-ink/5" onClick={() => setPath("")}>
+            <button type="button" title={`[${dsName}]`} className="max-w-full truncate rounded px-1.5 py-0.5 font-mono text-cable hover:bg-ink/5 sm:max-w-64" onClick={() => setPath("")}>
               [{dsName}]
             </button>
             {parts.map((p, i) => (
-              <span key={i} className="flex items-center gap-1">
-                <span className="text-muted">/</span>
-                <button type="button" className="rounded px-1.5 py-0.5 text-cable hover:bg-ink/5" onClick={() => setPath(parts.slice(0, i + 1).join("/"))}>
+              <span key={i} className="flex max-w-full min-w-0 items-center gap-1">
+                <span className="shrink-0 text-muted">/</span>
+                <button type="button" title={p} className="min-w-0 truncate rounded px-1.5 py-0.5 text-cable hover:bg-ink/5 sm:max-w-56" onClick={() => setPath(parts.slice(0, i + 1).join("/"))}>
                   {p}
                 </button>
               </span>
             ))}
           </nav>
+          {/* Column headings, aligned with the rows below. */}
+          <div className="flex items-center gap-2 border-b border-line px-3 py-2 text-sm font-medium text-muted">
+            <span className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{tr("Name")}</span>
+            <span className="hidden w-44 shrink-0 truncate sm:block">{tr("Modified")}</span>
+            <span className="w-24 shrink-0 truncate text-right">{tr("Size")}</span>
+          </div>
           <ul role="listbox" aria-label={tr("ISO files")} className="max-h-72 divide-y divide-line overflow-y-auto text-sm">
             {q.isPending && ds && <li className="px-3 py-2 text-muted">{tr("Loading…")}</li>}
             {q.data && shown.length === 0 && <li className="px-3 py-2 text-muted">{tr("No folders or ISO files here.")}</li>}
             {shown.map((f) => {
               const full = path ? `${path}/${f.name}` : f.name;
               const selected = file?.path === full;
+              const modified = <span className="hidden w-44 shrink-0 truncate text-muted sm:block">{fmtDate(f.modified) ?? ""}</span>;
               return (
                 <li key={f.name}>
                   {f.kind === "folder" ? (
-                    <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-cable hover:bg-ink/5" onClick={() => setPath(full)}>
+                    <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-ink/5" onClick={() => setPath(full)}>
                       <Icon name="folder" className="size-4 text-muted" />
-                      {f.name}
+                      <span className="min-w-0 flex-1 truncate text-cable" title={f.name}>
+                        {f.name}
+                      </span>
+                      {modified}
+                      <span className="w-24 shrink-0" />
                     </button>
                   ) : (
                     <button
                       type="button"
                       role="option"
                       aria-selected={selected}
-                      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-ink/5 ${selected ? "bg-accent/10 font-medium" : ""}`}
+                      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-ink/5 ${selected ? "bg-cable-soft/60 font-medium" : ""}`}
                       onClick={() => setFile({ name: f.name, path: full })}
                     >
                       <Icon name={selected ? "check" : "disc-3"} className="size-4 text-muted" />
-                      <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                      <span className="text-muted tabular-nums">{bytes(f.size ?? undefined)}</span>
+                      <span className="min-w-0 flex-1 truncate" title={f.name}>
+                        {f.name}
+                      </span>
+                      {modified}
+                      <span className="w-24 shrink-0 truncate text-right text-muted tabular-nums">{bytes(f.size ?? undefined)}</span>
                     </button>
                   )}
                 </li>

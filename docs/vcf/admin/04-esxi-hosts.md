@@ -64,7 +64,7 @@ the host's state.
   vSphere HA no longer protects them.
 - **⋮ → Connect host**: vCenter connects to the host again with the credentials it already has.
 
-**⋮ → Performance** opens the host's real-time charts (see below) without leaving the list.
+**⋮ → Performance** opens the host's page on its **Performance** tab (see below).
 
 ## The host page
 
@@ -73,13 +73,13 @@ domain.
 
 | Tab | What you find |
 |---|---|
-| **Overview** | **Hardware** (model, processor, sockets / cores / threads / MHz, memory), **ESXi** (version and build, boot time, uptime, ID), **Usage** (CPU and memory bars) and **Physical adapters** (MAC, driver, link speed and duplex, or *Link down*) |
+| **Overview** | **Hardware** (model, processor, sockets / cores / threads / MHz, memory), **ESXi** (version and build, boot time, uptime, ID), **Usage** (CPU and memory bars) and **Physical adapters**, a table with **Device**, **MAC address**, **Driver** and **Link speed** (with duplex, or *Link down*) |
 | **Services** | each host service with its key, *Running* / *Stopped* state and startup policy |
 | **Networking** | standard switches, port groups and VMkernel adapters |
 | **Storage** | datastores and storage adapters |
 | **PCI devices** | DirectPath I/O passthrough and SR-IOV |
 | **Performance** | real-time CPU, memory, network and disk: the last hour, one sample every 20 seconds; **Show as table** switches to numbers |
-| **Events** | the newest 200 events vCenter keeps for the host |
+| **Events** | the newest 200 events vCenter keeps for the host: time, event type, message, user (**▸** shows a long message whole) |
 | **Permissions** | who has which vCenter role on the host; add, change and remove them ([Roles and permissions](07-roles-and-permissions.md)) |
 
 ![The Overview tab of a host](../images/admin/04-host-overview.png)
@@ -100,7 +100,7 @@ domain.
 
 ## Host networking (standard switches)
 
-On the **Networking** tab:
+The **Networking** tab has three tables, each with its add button above it:
 
 - **Standard switches**: **Add switch** (name, uplinks from the unused physical adapters, **MTU**: 1500, or
   9000 for jumbo frames if the physical network allows it). **⋮ → Edit uplinks and MTU** changes them; all
@@ -126,8 +126,9 @@ and [Networking and NSX](06-networking-nsx.md).
 
 ## Host storage
 
-On the **Storage** tab, the **Datastores** card lists each datastore with type, used space, VM count and
-whether it is accessible; **Storage adapters** lists HBAs with model, type and status.
+On the **Storage** tab, the **Datastores** table lists each datastore with type, used space, VM count and
+whether it is accessible (click a name to open the datastore's page); **Storage adapters** lists HBAs with
+model, type and status. **Rescan storage**, **New VMFS datastore** and **Mount NFS** sit above the datastores.
 
 - **Rescan storage**: the host looks for new disks on every adapter, then for new VMFS volumes.
 - **New VMFS datastore**: pick a free **Disk**, enter the **Datastore name** and type the disk's canonical name

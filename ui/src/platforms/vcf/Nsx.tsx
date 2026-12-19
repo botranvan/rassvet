@@ -1,18 +1,22 @@
 /**
  * NSX Managers of a VCF instance through the server's gateway at `/api/platform/nsx/<id>/...`
  * (NSX Policy API `/policy/api/v1/...`): segments, tier-1 gateways (tier-0 gateways, edge
- * clusters and transport zones listed), distributed firewall policies and rules, groups.
+ * clusters and transport zones listed), distributed firewall policies (each with its page of
+ * rules), groups. The NSX Manager in use is kept in the URL (`?manager=`).
  *
  * Edits read the object, apply the change and send it back whole: a PATCH of a security policy
  * or rule replaces it entirely in NSX, so nothing the form doesn't show is lost.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { MultiPicker, Picker } from "@/components/Picker";
-import { Badge, Button, Card, ErrorNotice, Field, Icon, Input, PageHeader, Switch, Tabs, Textarea } from "@/components/ui";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Switch, Tabs, Textarea } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
+import { words } from "./api";
 import { PlatformAction } from "./common";
 
 type Json = Parameters<typeof api.post>[1];
@@ -108,23 +112,60 @@ const vlanOk = (s: string) => {
 };
 const last = (p?: unknown) => (typeof p === "string" ? p.split("/").pop() ?? p : "");
 
-/** The NSX Manager picker and the managers list. */
+/** Readable names of NSX enum values: rule actions and directions, transport zone types, gateway and edge cluster modes. */
+const ENUM_LABEL: Record<string, string> = {
+  ALLOW: "Allow",
+  DROP: "Drop",
+  REJECT: "Reject",
+  JUMP_TO_APPLICATION: "Jump to application",
+  IN_OUT: "In and out",
+  IN: "In",
+  OUT: "Out",
+  OVERLAY_BACKED: "Overlay",
+  OVERLAY_STANDARD: "Overlay",
+  OVERLAY_ENS: "Overlay (enhanced datapath)",
+  VLAN_BACKED: "VLAN",
+  ACTIVE_ACTIVE: "Active-active",
+  ACTIVE_STANDBY: "Active-standby",
+  PREEMPTIVE: "Preemptive",
+  NON_PREEMPTIVE: "Non-preemptive",
+  EDGE_NODE: "Edge node",
+  PUBLIC_CLOUD_GATEWAY_NODE: "Public cloud gateway",
+};
+const labelOf = (v?: string) => (v ? (ENUM_LABEL[v] ? tr(ENUM_LABEL[v]) : words(v)) : undefined);
+
+/** The NSX Manager picker (the choice is kept in the URL as `?manager=`) and the managers list. */
 function useManager() {
   const q = useQuery({ queryKey: ["nsx", "managers"], queryFn: () => api.get<NsxManager[]>("/platform/nsx-managers"), retry: false });
-  const [picked, setPicked] = useState("");
+  const [params, setParams] = useSearchParams();
+  const picked = params.get("manager") ?? "";
+  const pick = (v: string) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.set("manager", v);
+        return next;
+      },
+      { replace: true },
+    );
   const ok = q.data?.filter((m) => m.connected) ?? [];
-  const id = picked || ok[0]?.id || "";
-  const picker =
-    (q.data?.length ?? 0) > 1 ? (
-      <div className="w-72">
-        <Picker
-          id="nsx-manager"
-          value={id}
-          onChange={setPicked}
-          options={(q.data ?? []).map((m) => ({ value: m.id, label: m.fqdn, description: [m.domains.join(", "), m.connected ? m.version : m.error].filter(Boolean).join(" · "), disabled: m.connected ? false : m.error || tr("Not signed in") }))}
-        />
-      </div>
-    ) : null;
+  // The manager a link names wins, even when it is down (its error shows); else the first one signed in.
+  const id = (q.data?.some((m) => m.id === picked) ? picked : "") || ok[0]?.id || "";
+  const many = (q.data?.length ?? 0) > 1;
+  const picker = many ? (
+    <div className="flex items-center gap-2">
+      <label htmlFor="nsx-manager" className="shrink-0 text-sm text-muted">
+        {tr("NSX Manager")}
+      </label>
+      <Picker
+        id="nsx-manager"
+        className="w-72"
+        value={id}
+        onChange={pick}
+        options={(q.data ?? []).map((m) => ({ value: m.id, label: m.fqdn, description: [m.domains.join(", "), m.connected ? m.version : m.error].filter(Boolean).join(" · "), disabled: m.connected ? false : m.error || tr("Not signed in") }))}
+      />
+    </div>
+  ) : null;
   const down = (q.data ?? []).filter((m) => !m.connected);
   const notice = (
     <>
@@ -137,7 +178,7 @@ function useManager() {
       ))}
     </>
   );
-  return { id, picker, notice, manager: q.data?.find((m) => m.id === id) };
+  return { id, picker, notice, many, loading: q.isPending, manager: q.data?.find((m) => m.id === id) };
 }
 
 /* ------------------------------------------------------------------ segments */
@@ -161,12 +202,14 @@ export function NsxSegments() {
   const tzs = useList<TransportZone>(m.id, `${SITE}/transport-zones`);
   const [op, setOp] = useState<"new" | { edit: Segment } | { del: Segment } | null>(null);
   const gwName = (p?: string) => [...(t1.data ?? []), ...(t0.data ?? [])].find((g) => g.path === p)?.display_name ?? last(p);
+  const tzName = (p?: string) => tzs.data?.find((t) => t.path === p)?.display_name ?? last(p);
+  const addresses = (x: Segment) => x.subnets?.map((s) => s.gateway_address).filter(Boolean).join(", ");
   const cols: Column<Segment>[] = [
-    { key: "name", header: tr("Name"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name },
-    { key: "gw", header: tr("Connected gateway"), cell: (x) => (x.connectivity_path ? gwName(x.connectivity_path) : <span className="text-muted">{tr("None")}</span>), value: (x) => gwName(x.connectivity_path) },
-    { key: "subnet", header: tr("Gateway address"), mono: true, cell: (x) => x.subnets?.map((s) => s.gateway_address).filter(Boolean).join(", ") || "—", value: (x) => x.subnets?.[0]?.gateway_address },
-    { key: "vlan", header: tr("VLAN"), width: "8rem", cell: (x) => x.vlan_ids?.join(", ") || "—", value: (x) => x.vlan_ids?.join(",") },
-    { key: "tz", header: tr("Transport zone"), cell: (x) => tzs.data?.find((t) => t.path === x.transport_zone_path)?.display_name ?? last(x.transport_zone_path), value: (x) => last(x.transport_zone_path) },
+    { key: "name", header: tr("Name"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name || x.id },
+    { key: "gw", header: tr("Connected gateway"), cell: (x) => (x.connectivity_path ? gwName(x.connectivity_path) : <span className="text-muted">{tr("None")}</span>), value: (x) => (x.connectivity_path ? gwName(x.connectivity_path) : tr("None")) },
+    { key: "subnet", header: tr("Gateway address"), mono: true, cell: (x) => addresses(x) || "—", value: addresses },
+    { key: "vlan", header: tr("VLAN"), width: "8rem", cell: (x) => x.vlan_ids?.join(", ") || "—", value: (x) => x.vlan_ids?.join(", ") },
+    { key: "tz", header: tr("Transport zone"), cell: (x) => tzName(x.transport_zone_path) || "—", value: (x) => tzName(x.transport_zone_path) },
     { key: "id", header: tr("ID"), mono: true, cell: (x) => x.id, value: (x) => x.id },
   ];
   return (
@@ -249,7 +292,7 @@ function SegmentDialog({ m, cur, taken, gateways, tzs, onClose }: { m: string; c
       <div className="space-y-4">
         <Field label={tr("Name")} hint={cur ? undefined : tr("ID: {id}", { id })}>{(fid) => <Input id={fid} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />}</Field>
         <Field label={tr("Transport zone")} hint={cur ? tr("Fixed once the segment exists") : undefined}>
-          {(fid) => <Picker id={fid} value={tz} onChange={setTz} disabled={!!cur} options={tzs.map((t) => ({ value: t.path ?? t.id, label: t.display_name ?? t.id, description: t.tz_type }))} />}
+          {(fid) => <Picker id={fid} value={tz} onChange={setTz} disabled={!!cur} options={tzs.map((t) => ({ value: t.path ?? t.id, label: t.display_name ?? t.id, description: labelOf(t.tz_type) }))} />}
         </Field>
         {vlanTz ? (
           <Field label={tr("VLAN IDs")} hint={errs.vlan ? tr("VLAN IDs 0 to 4094 or ranges such as 100-110, separated by commas") : undefined}>
@@ -299,23 +342,26 @@ interface EdgeCluster extends Obj {
   nsx_id?: string;
 }
 
+const GW_TABS = ["t1", "t0", "edges", "tz"] as const;
+
 export function NsxGateways() {
   const m = useManager();
-  const [tab, setTab] = useState<"t1" | "t0" | "edges" | "tz">("t1");
+  const [tab, setTab] = useTab(GW_TABS, "t1");
   const t1 = useList<Tier1>(m.id, "infra/tier-1s");
   const t0 = useList<Tier0>(m.id, "infra/tier-0s");
   const edges = useList<EdgeCluster>(m.id, `${SITE}/edge-clusters`);
   const tzs = useList<TransportZone>(m.id, `${SITE}/transport-zones`);
   const [op, setOp] = useState<"new" | { edit: Tier1 } | { del: Tier1 } | null>(null);
   const t0Name = (p?: string) => t0.data?.find((g) => g.path === p)?.display_name ?? last(p);
+  const advertised = (x: Tier1) => (x.route_advertisement_types ?? []).map((a) => tr(ADV_LABEL[a] ?? a)).join(", ");
   const t1cols: Column<Tier1>[] = [
-    { key: "name", header: tr("Name"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name },
-    { key: "t0", header: tr("Tier-0 gateway"), cell: (x) => (x.tier0_path ? t0Name(x.tier0_path) : <span className="text-muted">{tr("None")}</span>), value: (x) => t0Name(x.tier0_path) },
-    { key: "adv", header: tr("Advertised"), wrap: true, cell: (x) => <span className="text-xs">{(x.route_advertisement_types ?? []).map((a) => tr(ADV_LABEL[a] ?? a)).join(", ") || "—"}</span>, value: (x) => x.route_advertisement_types?.join(",") },
+    { key: "name", header: tr("Name"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name || x.id },
+    { key: "t0", header: tr("Tier-0 gateway"), cell: (x) => (x.tier0_path ? t0Name(x.tier0_path) : <span className="text-muted">{tr("None")}</span>), value: (x) => (x.tier0_path ? t0Name(x.tier0_path) : tr("None")) },
+    { key: "adv", header: tr("Advertised"), wrap: true, cell: (x) => <span className="text-xs">{advertised(x) || "—"}</span>, value: advertised },
     { key: "id", header: tr("ID"), mono: true, width: "12rem", cell: (x) => x.id, value: (x) => x.id },
   ];
   const simple = <T extends Obj>(extra: Column<T>[]): Column<T>[] => [
-    { key: "name", header: tr("Name"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name },
+    { key: "name", header: tr("Name"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name || x.id },
     ...extra,
     { key: "id", header: tr("ID"), mono: true, cell: (x) => x.id, value: (x) => x.id },
   ];
@@ -336,6 +382,7 @@ export function NsxGateways() {
             noun={tr("tier-1 gateways")}
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => t1.refetch()}
+            refreshing={t1.isFetching}
             toolbar={
               <Button disabled={!m.id} onClick={() => setOp("new")}>
                 <Icon name="plus" />
@@ -352,17 +399,17 @@ export function NsxGateways() {
       {tab === "t0" && (
         <>
           <ErrorNotice error={t0.error} className="mb-4" />
-          <DataTable rows={m.id ? t0.data : []} rowKey={(x) => x.id} loading={!!m.id && t0.isPending} tableId="nsx-tier0" noun={tr("tier-0 gateways")} columns={simple<Tier0>([
-            { key: "ha", header: tr("HA mode"), width: "10rem", cell: (x) => x.ha_mode ?? "—", value: (x) => x.ha_mode },
-            { key: "fo", header: tr("Failover"), width: "10rem", cell: (x) => x.failover_mode ?? "—", value: (x) => x.failover_mode },
+          <DataTable rows={m.id ? t0.data : []} rowKey={(x) => x.id} loading={!!m.id && t0.isPending} tableId="nsx-tier0" noun={tr("tier-0 gateways")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => t0.refetch()} refreshing={t0.isFetching} columns={simple<Tier0>([
+            { key: "ha", header: tr("HA mode"), width: "10rem", cell: (x) => labelOf(x.ha_mode) ?? "—", value: (x) => labelOf(x.ha_mode) },
+            { key: "fo", header: tr("Failover"), width: "10rem", cell: (x) => labelOf(x.failover_mode) ?? "—", value: (x) => labelOf(x.failover_mode) },
           ])} />
         </>
       )}
       {tab === "edges" && (
         <>
           <ErrorNotice error={edges.error} className="mb-4" />
-          <DataTable rows={m.id ? edges.data : []} rowKey={(x) => x.id} loading={!!m.id && edges.isPending} tableId="nsx-edge-clusters" noun={tr("edge clusters")} columns={simple<EdgeCluster>([
-            { key: "type", header: tr("Member type"), width: "12rem", cell: (x) => x.member_node_type ?? "—", value: (x) => x.member_node_type },
+          <DataTable rows={m.id ? edges.data : []} rowKey={(x) => x.id} loading={!!m.id && edges.isPending} tableId="nsx-edge-clusters" noun={tr("edge clusters")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => edges.refetch()} refreshing={edges.isFetching} columns={simple<EdgeCluster>([
+            { key: "type", header: tr("Member type"), width: "12rem", cell: (x) => labelOf(x.member_node_type) ?? "—", value: (x) => labelOf(x.member_node_type) },
             { key: "nsx", header: tr("NSX ID"), mono: true, cell: (x) => x.nsx_id ?? "—", value: (x) => x.nsx_id },
           ])} />
         </>
@@ -370,7 +417,7 @@ export function NsxGateways() {
       {tab === "tz" && (
         <>
           <ErrorNotice error={tzs.error} className="mb-4" />
-          <DataTable rows={m.id ? tzs.data : []} rowKey={(x) => x.id} loading={!!m.id && tzs.isPending} tableId="nsx-tz" noun={tr("transport zones")} columns={simple<TransportZone>([{ key: "type", header: tr("Type"), width: "12rem", cell: (x) => x.tz_type ?? "—", value: (x) => x.tz_type }])} />
+          <DataTable rows={m.id ? tzs.data : []} rowKey={(x) => x.id} loading={!!m.id && tzs.isPending} tableId="nsx-tz" noun={tr("transport zones")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => tzs.refetch()} refreshing={tzs.isFetching} columns={simple<TransportZone>([{ key: "type", header: tr("Type"), width: "12rem", cell: (x) => labelOf(x.tz_type) ?? "—", value: (x) => labelOf(x.tz_type) }])} />
         </>
       )}
       {(op === "new" || (op && "edit" in op)) && <Tier1Dialog m={m.id} cur={op === "new" ? undefined : op.edit} taken={(t1.data ?? []).map((g) => g.id)} t0s={t0.data ?? []} edges={edges.data ?? []} onClose={() => setOp(null)} />}
@@ -453,48 +500,50 @@ const ACTIONS = ["ALLOW", "DROP", "REJECT", "JUMP_TO_APPLICATION"];
 const nextSeq = (used: number[]) => Math.min(999990, Math.max(0, ...used.filter((n) => n < 999000)) + 10);
 const actionTone = (a?: string) => (a === "ALLOW" ? "accent" : a === "JUMP_TO_APPLICATION" ? "neutral" : "warn");
 
+/** The page of one distributed firewall policy (its rules) on an NSX Manager. */
+export const firewallPolicyPath = (manager: string, policy: string) => `/admin/vcf/nsx/firewall/${enc(policy)}?manager=${enc(manager)}`;
+const firewallPath = (manager: string) => `/admin/vcf/nsx/firewall${manager ? `?manager=${enc(manager)}` : ""}`;
+
+const FW_TABS = ["policies", "groups"] as const;
+const statefulText = (p: Policy) => (p.stateful === false ? tr("No") : tr("Yes"));
+
 export function NsxFirewall() {
+  const navigate = useNavigate();
   const m = useManager();
-  const [tab, setTab] = useState<"policies" | "groups">("policies");
-  const pols = useList<Policy>(m.id, `${DOMAIN}/security-policies`);
-  const groups = useList<Group>(m.id, `${DOMAIN}/groups`);
-  const services = useList<Obj>(m.id, "infra/services", tab === "policies");
-  const [sel, setSel] = useState("");
-  const policy = pols.data?.find((p) => p.id === sel);
-  const rulesPath = policy ? `${DOMAIN}/security-policies/${enc(policy.id)}/rules` : "";
-  const rules = useList<Rule>(m.id, rulesPath, !!policy);
-  const [op, setOp] = useState<"policy" | { policy: Policy } | { delPolicy: Policy } | "rule" | { rule: Rule } | { delRule: Rule } | "group" | { group: Group } | { delGroup: Group } | null>(null);
+  const [tab, setTab] = useTab(FW_TABS, "policies");
+  const pols = useList<Policy>(m.id, `${DOMAIN}/security-policies`, tab === "policies");
+  const groups = useList<Group>(m.id, `${DOMAIN}/groups`, tab === "groups");
+  const [op, setOp] = useState<"policy" | { policy: Policy } | { delPolicy: Policy } | "group" | { group: Group } | { delGroup: Group } | null>(null);
   const sorted = [...(pols.data ?? [])].sort((a, b) => CATEGORIES.indexOf(a.category ?? "") - CATEGORIES.indexOf(b.category ?? "") || (a.sequence_number ?? 0) - (b.sequence_number ?? 0));
-  const gName = (p: string) => (p === "ANY" ? tr("Any") : groups.data?.find((g) => g.path === p)?.display_name ?? last(p));
-  const sName = (p: string) => (p === "ANY" ? tr("Any") : services.data?.find((s) => s.path === p)?.display_name ?? last(p));
   const polCols: Column<Policy>[] = [
-    { key: "name", header: tr("Policy"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name },
+    {
+      key: "name",
+      header: tr("Policy"),
+      cell: (x) => (
+        <Link to={firewallPolicyPath(m.id, x.id)} className="truncate font-medium text-cable hover:underline">
+          {x.display_name || x.id}
+        </Link>
+      ),
+      value: (x) => x.display_name || x.id,
+    },
     { key: "cat", header: tr("Category"), width: "10rem", cell: (x) => x.category ?? "—", value: (x) => x.category },
     { key: "seq", header: tr("Sequence"), width: "7rem", cell: (x) => x.sequence_number ?? "—", value: (x) => x.sequence_number },
-    { key: "state", header: tr("Stateful"), width: "7rem", cell: (x) => (x.stateful === false ? tr("No") : tr("Yes")), value: (x) => String(x.stateful) },
+    { key: "state", header: tr("Stateful"), width: "7rem", cell: statefulText, value: statefulText },
     { key: "id", header: tr("ID"), mono: true, width: "12rem", cell: (x) => x.id, value: (x) => x.id },
   ];
-  const ruleCols: Column<Rule>[] = [
-    { key: "seq", header: "#", width: "4rem", cell: (x) => x.sequence_number ?? "—", value: (x) => x.sequence_number },
-    { key: "name", header: tr("Rule"), cell: (x) => <span className={x.disabled ? "text-muted line-through" : "font-medium"}>{x.display_name || x.id}</span>, value: (x) => x.display_name },
-    { key: "src", header: tr("Sources"), cell: (x) => (x.source_groups ?? []).map(gName).join(", "), value: (x) => x.source_groups?.join(",") },
-    { key: "dst", header: tr("Destinations"), cell: (x) => (x.destination_groups ?? []).map(gName).join(", "), value: (x) => x.destination_groups?.join(",") },
-    { key: "svc", header: tr("Services"), cell: (x) => (x.services ?? []).map(sName).join(", "), value: (x) => x.services?.join(",") },
-    { key: "act", header: tr("Action"), width: "9rem", wrap: true, cell: (x) => <Badge tone={actionTone(x.action)}>{x.action ?? "—"}</Badge>, value: (x) => x.action },
-  ];
   const groupCols: Column<Group>[] = [
-    { key: "name", header: tr("Group"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name },
-    { key: "members", header: tr("Members"), cell: (x) => ipsOf(x)?.join(", ") ?? <span className="text-muted">{tr("Criteria set in NSX")}</span>, value: (x) => ipsOf(x)?.join(",") },
+    { key: "name", header: tr("Group"), cell: (x) => <span className="font-medium">{x.display_name || x.id}</span>, value: (x) => x.display_name || x.id },
+    { key: "members", header: tr("Members"), cell: (x) => ipsOf(x)?.join(", ") ?? <span className="text-muted">{tr("Criteria set in NSX")}</span>, value: (x) => ipsOf(x)?.join(", ") ?? tr("Criteria set in NSX") },
     { key: "id", header: tr("ID"), mono: true, width: "14rem", cell: (x) => x.id, value: (x) => x.id },
   ];
   return (
     <>
       <PageHeader title={tr("Distributed firewall")} description={tr("East-west firewall policies applied at every VM's network adapter. Policies run by category (Ethernet, Emergency, Infrastructure, Environment, Application), then by sequence number; the first matching rule wins.")} actions={m.picker} />
       {m.notice}
-      <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "policies", label: tr("Policies and rules") }, { id: "groups", label: tr("Groups") }]} />
+      <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "policies", label: tr("Policies") }, { id: "groups", label: tr("Groups") }]} />
       {tab === "policies" && (
-        <div className="space-y-6">
-          <ErrorNotice error={pols.error} />
+        <>
+          <ErrorNotice error={pols.error} className="mb-4" />
           <DataTable
             rows={m.id ? sorted : []}
             columns={polCols}
@@ -504,6 +553,7 @@ export function NsxFirewall() {
             noun={tr("policies")}
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => pols.refetch()}
+            refreshing={pols.isFetching}
             toolbar={
               <Button disabled={!m.id} onClick={() => setOp("policy")}>
                 <Icon name="plus" />
@@ -511,47 +561,13 @@ export function NsxFirewall() {
               </Button>
             }
             rowActions={(x) => [
-              { label: tr("Show rules"), icon: "list-checks", onSelect: () => setSel(x.id) },
+              { label: tr("View details"), icon: "eye", onSelect: () => navigate(firewallPolicyPath(m.id, x.id)) },
+              "-",
               { label: tr("Edit"), icon: "pencil", onSelect: () => setOp({ policy: x }) },
               { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ delPolicy: x }) },
             ]}
           />
-          <Card
-            title={policy ? tr("Rules of {name}", { name: policy.display_name ?? policy.id }) : tr("Rules")}
-            actions={
-              <div className="flex gap-2">
-                <div className="w-64">
-                  <Picker id="nsx-dfw-policy" value={sel} onChange={setSel} placeholder={tr("Choose a policy")} options={sorted.map((p) => ({ value: p.id, label: p.display_name ?? p.id, description: p.category }))} size="sm" />
-                </div>
-                <Button className="h-8 px-2.5" disabled={!policy} onClick={() => setOp("rule")}>
-                  <Icon name="plus" />
-                  {tr("New rule")}
-                </Button>
-              </div>
-            }
-            flush
-          >
-            <ErrorNotice error={rules.error} className="m-4" />
-            {policy ? (
-              <DataTable
-                rows={[...(rules.data ?? [])].sort((a, b) => (a.sequence_number ?? 0) - (b.sequence_number ?? 0))}
-                columns={ruleCols}
-                rowKey={(x) => x.id}
-                loading={rules.isPending}
-                tableId="nsx-dfw-rules"
-                noun={tr("rules")}
-                rowLabel={(x) => x.display_name ?? x.id}
-                empty={tr("No rules in this policy.")}
-                rowActions={(x) => [
-                  { label: tr("Edit"), icon: "pencil", onSelect: () => setOp({ rule: x }) },
-                  { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ delRule: x }) },
-                ]}
-              />
-            ) : (
-              <p className="p-4 text-sm text-muted">{tr("Choose a policy to see its rules.")}</p>
-            )}
-          </Card>
-        </div>
+        </>
       )}
       {tab === "groups" && (
         <>
@@ -565,6 +581,7 @@ export function NsxFirewall() {
             noun={tr("groups")}
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => groups.refetch()}
+            refreshing={groups.isFetching}
             toolbar={
               <Button disabled={!m.id} onClick={() => setOp("group")}>
                 <Icon name="plus" />
@@ -581,23 +598,142 @@ export function NsxFirewall() {
       {(op === "policy" || (op && typeof op === "object" && "policy" in op)) && (
         <PolicyDialog m={m.id} cur={op === "policy" ? undefined : op.policy} all={pols.data ?? []} onClose={() => setOp(null)} />
       )}
-      {(op === "rule" || (op && typeof op === "object" && "rule" in op)) && policy && (
-        <RuleDialog m={m.id} policy={policy} cur={op === "rule" ? undefined : op.rule} all={rules.data ?? []} groups={groups.data ?? []} services={services.data ?? []} onClose={() => setOp(null)} />
-      )}
       {(op === "group" || (op && typeof op === "object" && "group" in op)) && <GroupDialog m={m.id} cur={op === "group" ? undefined : op.group} taken={(groups.data ?? []).map((g) => g.id)} onClose={() => setOp(null)} />}
-      {op && typeof op === "object" && "delPolicy" in op && (
-        <PlatformAction scope="nsx" danger onClose={() => setOp(null)} title={tr("Delete policy {name}", { name: op.delPolicy.display_name ?? op.delPolicy.id })} submitLabel={tr("Delete")} done={tr("Policy deleted")} onDone={() => setSel((s) => (s === op.delPolicy.id ? "" : s))} run={() => nsx.del(m.id, `${DOMAIN}/security-policies/${enc(op.delPolicy.id)}`)}>
-          <p className="text-sm">{tr("Its rules go with it; traffic they allowed or blocked falls to the next policies.")}</p>
-        </PlatformAction>
-      )}
-      {op && typeof op === "object" && "delRule" in op && policy && (
-        <PlatformAction scope="nsx" danger onClose={() => setOp(null)} title={tr("Delete rule {name}", { name: op.delRule.display_name ?? op.delRule.id })} submitLabel={tr("Delete")} done={tr("Rule deleted")} run={() => nsx.del(m.id, `${rulesPath}/${enc(op.delRule.id)}`)}>
-          <p className="text-sm">{tr("Traffic it matched falls to the next rules.")}</p>
-        </PlatformAction>
-      )}
+      {op && typeof op === "object" && "delPolicy" in op && <DeletePolicy m={m.id} policy={op.delPolicy} onClose={() => setOp(null)} />}
       {op && typeof op === "object" && "delGroup" in op && (
         <PlatformAction scope="nsx" danger onClose={() => setOp(null)} title={tr("Delete group {name}", { name: op.delGroup.display_name ?? op.delGroup.id })} submitLabel={tr("Delete")} done={tr("Group deleted")} run={() => nsx.del(m.id, `${DOMAIN}/groups/${enc(op.delGroup.id)}`)}>
           <p className="text-sm">{tr("NSX refuses while rules or policies use it.")}</p>
+        </PlatformAction>
+      )}
+    </>
+  );
+}
+
+function DeletePolicy({ m, policy, onClose, onDone }: { m: string; policy: Policy; onClose: () => void; onDone?: () => void }) {
+  return (
+    <PlatformAction scope="nsx" danger onClose={onClose} onDone={onDone} title={tr("Delete policy {name}", { name: policy.display_name ?? policy.id })} submitLabel={tr("Delete")} done={tr("Policy deleted")} run={() => nsx.del(m, `${DOMAIN}/security-policies/${enc(policy.id)}`)}>
+      <p className="text-sm">{tr("Its rules go with it; traffic they allowed or blocked falls to the next policies.")}</p>
+    </PlatformAction>
+  );
+}
+
+/** One distributed firewall policy (NSX `security-policies/<id>`): what it is, and its rules in sequence order. */
+export function NsxFirewallPolicy() {
+  const { policy = "" } = useParams();
+  const navigate = useNavigate();
+  const m = useManager();
+  const path = `${DOMAIN}/security-policies/${enc(policy)}`;
+  const pol = useQuery({ queryKey: ["nsx", m.id, path], queryFn: () => nsx.get<Policy>(m.id, path), enabled: !!m.id, retry: false });
+  const gone = pol.error instanceof ApiError && pol.error.status === 404;
+  const p = gone ? undefined : pol.data;
+  const rules = useList<Rule>(m.id, `${path}/rules`, !!p);
+  const groups = useList<Group>(m.id, `${DOMAIN}/groups`, !!p);
+  const services = useList<Obj>(m.id, "infra/services", !!p);
+  const [op, setOp] = useState<"edit" | "delete" | "rule" | { rule: Rule } | { delRule: Rule } | null>(null);
+  const sorted = [...(rules.data ?? [])].sort((a, b) => (a.sequence_number ?? 0) - (b.sequence_number ?? 0));
+  const gName = (x: string) => (x === "ANY" ? tr("Any") : groups.data?.find((g) => g.path === x)?.display_name ?? last(x));
+  const sName = (x: string) => (x === "ANY" ? tr("Any") : services.data?.find((s) => s.path === x)?.display_name ?? last(x));
+  const sources = (r: Rule) => (r.source_groups ?? []).map(gName).join(", ");
+  const destinations = (r: Rule) => (r.destination_groups ?? []).map(gName).join(", ");
+  const servicesOf = (r: Rule) => (r.services ?? []).map(sName).join(", ");
+  const cols: Column<Rule>[] = [
+    { key: "seq", header: tr("Sequence"), width: "7rem", cell: (x) => x.sequence_number ?? "—", value: (x) => x.sequence_number },
+    {
+      key: "name",
+      header: tr("Rule"),
+      cell: (x) => <span className={x.disabled ? "text-muted line-through" : "font-medium"}>{x.display_name || x.id}</span>,
+      value: (x) => x.display_name || x.id,
+    },
+    { key: "src", header: tr("Sources"), cell: (x) => sources(x) || "—", value: sources },
+    { key: "dst", header: tr("Destinations"), cell: (x) => destinations(x) || "—", value: destinations },
+    { key: "svc", header: tr("Services"), cell: (x) => servicesOf(x) || "—", value: servicesOf },
+    { key: "dir", header: tr("Direction"), width: "8rem", hideBelow: "lg", cell: (x) => labelOf(x.direction) ?? "—", value: (x) => labelOf(x.direction) },
+    {
+      key: "act",
+      header: tr("Action"),
+      width: "10rem",
+      wrap: true,
+      // The badge shrinks to the column: a label too long for it ends with "…" (full text on hover).
+      cell: (x) => (
+        <div className="flex items-center gap-2 [&>span]:min-w-0">
+          <Badge tone={actionTone(x.action)}>{labelOf(x.action) ?? "—"}</Badge>
+          {x.disabled && <span className="shrink-0 text-xs text-muted">{tr("Disabled")}</span>}
+        </div>
+      ),
+      value: (x) => [labelOf(x.action), x.disabled && tr("Disabled")].filter(Boolean).join(" · "),
+    },
+    { key: "id", header: tr("ID"), mono: true, width: "12rem", hideBelow: "xl", cell: (x) => x.id, value: (x) => x.id },
+  ];
+  return (
+    <>
+      <Link to={firewallPath(m.id)} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <Icon name="arrow-left" className="size-3.5" />
+        {tr("Distributed firewall")}
+      </Link>
+      <PageHeader
+        title={p?.display_name || policy}
+        description={
+          p && (
+            <>
+              <span className="block">{[p.category, tr("Sequence {n}", { n: p.sequence_number ?? "—" }), p.stateful === false ? tr("Stateless") : tr("Stateful"), m.many && m.manager?.fqdn].filter(Boolean).join(" · ")}</span>
+              {p.description && <span className="block">{p.description}</span>}
+            </>
+          )
+        }
+        actions={
+          p && (
+            <>
+              <Button onClick={() => setOp("edit")}>
+                <Icon name="pencil" />
+                {tr("Edit policy")}
+              </Button>
+              <Button variant="danger" onClick={() => setOp("delete")}>
+                <Icon name="trash" />
+                {tr("Delete policy")}
+              </Button>
+            </>
+          )
+        }
+      />
+      {m.notice}
+      {gone ? <p className="text-sm text-muted">{tr("This policy is not in NSX any more: it was deleted.")}</p> : <ErrorNotice error={pol.error} className="mb-4" />}
+      {(m.loading || (!!m.id && pol.isPending)) && <p className="text-sm text-muted">{tr("Loading…")}</p>}
+      {p && (
+        <>
+          <ErrorNotice error={rules.error} className="mb-4" />
+          <DataTable
+            rows={sorted}
+            columns={cols}
+            rowKey={(x) => x.id}
+            loading={rules.isPending}
+            tableId="nsx-dfw-rules"
+            noun={tr("rules")}
+            rowLabel={(x) => x.display_name ?? x.id}
+            empty={tr("No rules in this policy.")}
+            onRefresh={() => rules.refetch()}
+            refreshing={rules.isFetching}
+            toolbar={
+              // The new rule's sequence number and id come after the rules in use: wait for them.
+              <Button disabled={rules.isPending} onClick={() => setOp("rule")}>
+                <Icon name="plus" />
+                {tr("New rule")}
+              </Button>
+            }
+            rowActions={(x) => [
+              { label: tr("Edit"), icon: "pencil", onSelect: () => setOp({ rule: x }) },
+              { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ delRule: x }) },
+            ]}
+          />
+        </>
+      )}
+      {op === "edit" && p && <PolicyDialog m={m.id} cur={p} all={[p]} onClose={() => setOp(null)} />}
+      {op === "delete" && p && <DeletePolicy m={m.id} policy={p} onClose={() => setOp(null)} onDone={() => navigate(firewallPath(m.id))} />}
+      {(op === "rule" || (op && typeof op === "object" && "rule" in op)) && p && (
+        <RuleDialog m={m.id} policy={p} cur={op === "rule" ? undefined : op.rule} all={rules.data ?? []} groups={groups.data ?? []} services={services.data ?? []} onClose={() => setOp(null)} />
+      )}
+      {op && typeof op === "object" && "delRule" in op && (
+        <PlatformAction scope="nsx" danger onClose={() => setOp(null)} title={tr("Delete rule {name}", { name: op.delRule.display_name ?? op.delRule.id })} submitLabel={tr("Delete")} done={tr("Rule deleted")} run={() => nsx.del(m.id, `${path}/rules/${enc(op.delRule.id)}`)}>
+          <p className="text-sm">{tr("Traffic it matched falls to the next rules.")}</p>
         </PlatformAction>
       )}
     </>
@@ -689,7 +825,7 @@ function RuleDialog({ m, policy, cur, all, groups, services, onClose }: { m: str
         <Field label={tr("Sources")} hint={tr("None chosen: any")}>{(fid) => <MultiPicker id={fid} values={src} onChange={setSrc} options={gOpts} placeholder={tr("Any")} />}</Field>
         <Field label={tr("Destinations")} hint={tr("None chosen: any")}>{(fid) => <MultiPicker id={fid} values={dst} onChange={setDst} options={gOpts} placeholder={tr("Any")} />}</Field>
         <Field label={tr("Services")} hint={tr("None chosen: any")}>{(fid) => <MultiPicker id={fid} values={svc} onChange={setSvc} options={sOpts} placeholder={tr("Any")} />}</Field>
-        <Field label={tr("Action")}>{(fid) => <Picker id={fid} value={action} onChange={setAction} options={ACTIONS.map((a) => ({ value: a, label: a }))} />}</Field>
+        <Field label={tr("Action")}>{(fid) => <Picker id={fid} value={action} onChange={setAction} options={ACTIONS.map((a) => ({ value: a, label: labelOf(a) ?? a }))} />}</Field>
         <Field label={tr("Direction")}>{(fid) => <Picker id={fid} value={dir} onChange={setDir} options={[{ value: "IN_OUT", label: tr("In and out") }, { value: "IN", label: tr("In") }, { value: "OUT", label: tr("Out") }]} />}</Field>
         <div className="space-y-3 pt-6">
           <Switch checked={logged} onChange={setLogged} label={tr("Log matches")} />

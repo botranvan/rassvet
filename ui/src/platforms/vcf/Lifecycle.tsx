@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { type Cluster, type Domain, type Host, useVcfList, vcf } from "./api";
+import { type CheckColumn, CheckTable } from "./CheckTable";
 import { VcfAction } from "./common";
 import { type Validation, validate } from "./validation";
 
@@ -44,31 +45,31 @@ function useProgress() {
 
 // ------------------------------------------------------------------ host picking
 
-/** Free (commissioned, usable) hosts as a checkbox list. */
-function HostChooser({ hosts, chosen, onChange, min }: { hosts: Host[]; chosen: string[]; onChange: (ids: string[]) => void; min: number }) {
-  if (hosts.length === 0) return <p className="text-sm text-muted">{tr("No free hosts: commission hosts first (Hosts page).")}</p>;
+const STORAGE: Record<string, string> = { VSAN: "vSAN", VSAN_ESA: tr("vSAN ESA"), NFS: "NFS", VMFS_FC: tr("VMFS on Fibre Channel"), VVOL: "vVols" };
+const storageOf = (h: Host) => (h.storageType ? (STORAGE[h.storageType] ?? h.storageType) : "—");
+
+const HOST_COLUMNS: CheckColumn<Host>[] = [
+  { key: "fqdn", header: tr("FQDN"), mono: true, cell: (h) => h.fqdn ?? h.id, text: (h) => h.fqdn ?? h.id },
+  { key: "storage", header: tr("Storage"), width: "8rem", cell: storageOf, text: storageOf },
+  { key: "pool", header: tr("Network pool"), width: "9rem", cell: (h) => h.networkPool?.name ?? "—", text: (h) => h.networkPool?.name },
+];
+
+/** Hosts as a checkbox table (FQDN, storage, network pool), with how many are chosen against `min`. */
+function HostChooser({ hosts, chosen, onChange, min, loading, empty }: { hosts: Host[]; chosen: string[]; onChange: (ids: string[]) => void; min?: number; loading?: boolean; empty?: string }) {
+  if (loading) return <p className="text-sm text-muted">{tr("Loading…")}</p>;
+  if (hosts.length === 0) return <p className="text-sm text-muted">{empty ?? tr("No free hosts: commission hosts first (Hosts page).")}</p>;
   return (
     <div className="space-y-1">
-      <ul className="max-h-52 divide-y divide-line overflow-y-auto rounded-md border border-line text-sm">
-        {hosts.map((h) => (
-          <li key={h.id}>
-            <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2">
-              <input type="checkbox" checked={chosen.includes(h.id)} onChange={(e) => onChange(e.target.checked ? [...chosen, h.id] : chosen.filter((x) => x !== h.id))} className="accent-[var(--color-cable)]" />
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">{h.fqdn ?? h.id}</span>
-              <span className="text-muted">{h.storageType ?? ""}</span>
-              <span className="text-muted">{h.networkPool?.name ?? ""}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      <p className={cn("text-xs", chosen.length < min ? "text-led-amber" : "text-muted")}>{tr("{n} chosen (at least {min})", { n: chosen.length, min })}</p>
+      <CheckTable rows={hosts} columns={HOST_COLUMNS} rowKey={(h) => h.id} chosen={chosen} onChange={onChange} label={tr("Hosts")} />
+      {min != null && <p className={cn("text-xs", chosen.length < min ? "text-led-amber" : "text-muted")}>{tr("{n} chosen (at least {min})", { n: chosen.length, min })}</p>}
     </div>
   );
 }
 
+/** Free (commissioned, usable) hosts. */
 function useFreeHosts() {
   const hosts = useVcfList<Host>("hosts");
-  return (hosts.data ?? []).filter((h) => h.status === "UNASSIGNED_USEABLE");
+  return { free: (hosts.data ?? []).filter((h) => h.status === "UNASSIGNED_USEABLE"), loading: hosts.isPending };
 }
 
 /** The physical NICs of every host, given to one VDS (VCF needs at least two). */
@@ -132,7 +133,7 @@ export function clusterSpec(f: ClusterForm) {
 }
 
 export function ClusterFields({ f, set }: { f: ClusterForm; set: (p: Partial<ClusterForm>) => void }) {
-  const free = useFreeHosts();
+  const { free, loading } = useFreeHosts();
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -178,7 +179,7 @@ export function ClusterFields({ f, set }: { f: ClusterForm; set: (p: Partial<Clu
           {(id) => <Input id={id} value={f.geneveVlan} onChange={(e) => set({ geneveVlan: e.target.value })} inputMode="numeric" placeholder="1634" />}
         </Field>
       </div>
-      <Field label={tr("Hosts")}>{() => <HostChooser hosts={free} chosen={f.hosts} onChange={(hosts) => set({ hosts })} min={minHosts(f)} />}</Field>
+      <Field label={tr("Hosts")}>{() => <HostChooser hosts={free} loading={loading} chosen={f.hosts} onChange={(hosts) => set({ hosts })} min={minHosts(f)} />}</Field>
     </div>
   );
 }
@@ -238,7 +239,7 @@ async function updateCluster(cluster: Cluster, spec: object, p: ReturnType<typeo
 }
 
 export function AddHostsDialog({ cluster, onClose }: { cluster: Cluster; onClose: () => void }) {
-  const free = useFreeHosts();
+  const { free, loading } = useFreeHosts();
   const [hosts, setHosts] = useState<string[]>([]);
   const [vds, setVds] = useState(`${cluster.name}-vds01`);
   const [nics, setNics] = useState("vmnic0, vmnic1");
@@ -254,7 +255,7 @@ export function AddHostsDialog({ cluster, onClose }: { cluster: Cluster; onClose
       done={tr("Adding hosts to {name}: follow it in Tasks", { name: cluster.name })}
       run={() => updateCluster(cluster, { clusterExpansionSpec: { hostSpecs: hosts.map((id) => ({ id, hostNetworkSpec: { vmNics: nicList(nics).map((n) => ({ id: n, vdsName: vds.trim() })) } })) } }, p)}
     >
-      <Field label={tr("Hosts")}>{() => <HostChooser hosts={free} chosen={hosts} onChange={setHosts} min={1} />}</Field>
+      <Field label={tr("Hosts")}>{() => <HostChooser hosts={free} loading={loading} chosen={hosts} onChange={setHosts} min={1} />}</Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={tr("Distributed switch of the cluster")}>{(id) => <Input id={id} value={vds} onChange={(e) => setVds(e.target.value)} maxLength={80} />}</Field>
         <Field label={tr("Physical NICs of each host")} hint={nics && !nicsOk(nics) ? tr("2 to 8, e.g. vmnic0, vmnic1") : undefined}>{(id) => <Input id={id} value={nics} onChange={(e) => setNics(e.target.value)} />}</Field>
@@ -283,20 +284,7 @@ export function RemoveHostsDialog({ cluster, onClose }: { cluster: Cluster; onCl
       run={() => updateCluster(cluster, { clusterCompactionSpec: { hosts: mine.filter((h) => hosts.includes(h.id)).map((h) => ({ id: h.id, fqdn: h.fqdn })), ...(force ? { force: true } : {}) } }, p)}
     >
       <p className="text-sm">{tr("Their virtual machines are moved to the other hosts first (vSAN data too). Removed hosts go back to the free pool.")}</p>
-      <Field label={tr("Hosts")}>
-        {() => (
-          <ul className="max-h-52 divide-y divide-line overflow-y-auto rounded-md border border-line text-sm">
-            {mine.map((h) => (
-              <li key={h.id}>
-                <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2">
-                  <input type="checkbox" checked={hosts.includes(h.id)} onChange={(e) => setHosts(e.target.checked ? [...hosts, h.id] : hosts.filter((x) => x !== h.id))} className="accent-[var(--color-cable)]" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{h.fqdn ?? h.id}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Field>
+      <Field label={tr("Hosts")}>{() => <HostChooser hosts={mine} loading={all.isPending} empty={tr("No hosts.")} chosen={hosts} onChange={setHosts} />}</Field>
       {left < 1 && hosts.length > 0 && <p className="text-sm text-led-red">{tr("A cluster keeps at least one host: delete the cluster instead.")}</p>}
       <Switch checked={force} onChange={setForce} label={tr("Force: remove hosts that don't respond")} />
       {p.view}
@@ -353,13 +341,31 @@ interface Appliance {
 const emptyAppliance = (): Appliance => ({ name: "", fqdn: "", ip: "" });
 const applianceOk = (a: Appliance) => /^[a-zA-Z0-9-]{1,63}$/.test(a.name) && FQDN_RE.test(a.fqdn) && IP_RE.test(a.ip);
 
-function ApplianceRow({ label, a, set }: { label: string; a: Appliance; set: (a: Appliance) => void }) {
+/** Columns of the appliance rows: appliance, VM name, FQDN, IP address. */
+const APPLIANCE_GRID = "grid grid-cols-[7rem_1fr_1.4fr_1fr] items-center gap-2 text-sm";
+
+/** One appliance (VM name, FQDN, IP address) under the headings of `ApplianceHead`; `ex` are example values. */
+function ApplianceRow({ label, a, set, ex }: { label: string; a: Appliance; set: (a: Appliance) => void; ex: [string, string, string] }) {
   return (
-    <div className="grid grid-cols-[7rem_1fr_1.4fr_1fr] items-center gap-2 text-sm">
-      <span className="truncate text-muted">{label}</span>
-      <Input aria-label={tr("{what} VM name", { what: label })} placeholder={tr("VM name")} value={a.name} onChange={(e) => set({ ...a, name: e.target.value })} />
-      <Input aria-label={tr("{what} FQDN", { what: label })} placeholder={tr("FQDN")} value={a.fqdn} onChange={(e) => set({ ...a, fqdn: e.target.value })} />
-      <Input aria-label={tr("{what} IP address", { what: label })} placeholder={tr("IP address")} value={a.ip} onChange={(e) => set({ ...a, ip: e.target.value })} />
+    <div className={APPLIANCE_GRID}>
+      <span className="truncate text-muted" title={label}>
+        {label}
+      </span>
+      <Input aria-label={tr("{what} VM name", { what: label })} placeholder={ex[0]} value={a.name} onChange={(e) => set({ ...a, name: e.target.value })} />
+      <Input aria-label={tr("{what} FQDN", { what: label })} placeholder={ex[1]} value={a.fqdn} onChange={(e) => set({ ...a, fqdn: e.target.value })} />
+      <Input aria-label={tr("{what} IP address", { what: label })} placeholder={ex[2]} value={a.ip} onChange={(e) => set({ ...a, ip: e.target.value })} />
+    </div>
+  );
+}
+
+/** The column headings over the appliance rows (each input has its own accessible name). */
+function ApplianceHead() {
+  return (
+    <div className={cn(APPLIANCE_GRID, "text-xs font-medium text-muted")} aria-hidden>
+      <span />
+      <span className="truncate">{tr("VM name")}</span>
+      <span className="truncate">{tr("FQDN")}</span>
+      <span className="truncate">{tr("IP address")}</span>
     </div>
   );
 }
@@ -418,16 +424,25 @@ export function CreateDomainDialog({ onClose }: { onClose: () => void }) {
           <Field label={tr("Gateway")}>{(id) => <Input id={id} value={gateway} onChange={(e) => setGateway(e.target.value)} placeholder="172.16.11.253" />}</Field>
           <Field label={tr("Subnet mask")}>{(id) => <Input id={id} value={mask} onChange={(e) => setMask(e.target.value)} />}</Field>
         </div>
-        <ApplianceRow label={tr("vCenter Server")} a={vc} set={setVc} />
-        <div className="grid grid-cols-[7rem_1fr_1.4fr_1fr] items-center gap-2 text-sm">
-          <span className="truncate text-muted">{tr("NSX VIP")}</span>
-          <span className="text-xs text-muted">{tr("Virtual IP of the NSX cluster")}</span>
-          <Input aria-label={tr("NSX VIP FQDN")} placeholder={tr("FQDN")} value={vip.fqdn} onChange={(e) => setVip({ ...vip, fqdn: e.target.value })} />
-          <Input aria-label={tr("NSX VIP IP address")} placeholder={tr("IP address")} value={vip.ip} onChange={(e) => setVip({ ...vip, ip: e.target.value })} />
+        {/* Narrow screens scroll the rows sideways rather than squeezing the fields. */}
+        <div className="overflow-x-auto">
+          <div className="min-w-[36rem] space-y-2">
+            <ApplianceHead />
+            <ApplianceRow label={tr("vCenter Server")} a={vc} set={setVc} ex={["sfo-w02-vc01", "sfo-w02-vc01.sfo.rainpole.io", "172.16.11.64"]} />
+            <div className={APPLIANCE_GRID}>
+              <span className="truncate text-muted" title={tr("NSX VIP")}>
+                {tr("NSX VIP")}
+              </span>
+              <span className="text-xs leading-tight text-muted">{tr("Virtual IP of the NSX cluster")}</span>
+              <Input aria-label={tr("NSX VIP FQDN")} placeholder="sfo-w02-nsx01.sfo.rainpole.io" value={vip.fqdn} onChange={(e) => setVip({ ...vip, fqdn: e.target.value })} />
+              <Input aria-label={tr("NSX VIP IP address")} placeholder="172.16.11.65" value={vip.ip} onChange={(e) => setVip({ ...vip, ip: e.target.value })} />
+            </div>
+            {nsx.map((a, i) => {
+              const n = `sfo-w02-nsx01${"abc"[i] ?? i + 1}`;
+              return <ApplianceRow key={i} label={tr("NSX Manager {n}", { n: i + 1 })} a={a} set={(x) => setNsx((l) => l.map((y, j) => (j === i ? x : y)))} ex={[n, `${n}.sfo.rainpole.io`, `172.16.11.${66 + i}`]} />;
+            })}
+          </div>
         </div>
-        {nsx.map((a, i) => (
-          <ApplianceRow key={i} label={tr("NSX Manager {n}", { n: i + 1 })} a={a} set={(x) => setNsx((l) => l.map((y, j) => (j === i ? x : y)))} />
-        ))}
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label={tr("Datacenter name")}>{(id) => <Input id={id} value={dc} onChange={(e) => setDc(e.target.value)} maxLength={80} placeholder="sfo-w02-dc01" />}</Field>
@@ -480,28 +495,48 @@ function NodeFields({ n, set, i, clusters, bgp }: { n: EdgeNode; set: (n: EdgeNo
   const s = (p: Partial<EdgeNode>) => set({ ...n, ...p });
   const su = (k: 0 | 1, p: Partial<Uplink>) => set({ ...n, uplinks: n.uplinks.map((u, j) => (j === k ? { ...u, ...p } : u)) as [Uplink, Uplink] });
   const L = (what: string) => tr("Edge node {n} {what}", { n: i + 1, what });
+  // Uplink rows under column headings: uplink, VLAN, interface IP, peer (with eBGP also the peer's ASN and BGP password).
+  const grid = cn("grid items-center gap-2 text-sm", bgp ? "grid-cols-[5.5rem_5.5rem_1fr_1fr_6.5rem_1fr]" : "grid-cols-[5.5rem_5.5rem_1fr_1fr]");
   return (
-    <fieldset className="space-y-2 rounded-md border border-line p-3">
+    <fieldset className="space-y-3 rounded-md border border-line p-3">
       <legend className="px-1 text-sm font-medium">{tr("Edge node {n}", { n: i + 1 })}</legend>
-      <div className="grid gap-2 sm:grid-cols-4">
-        <Input aria-label={L(tr("name"))} placeholder={tr("FQDN, e.g. sfo-w01-en03.sfo.rainpole.io")} value={n.name} onChange={(e) => s({ name: e.target.value })} className="sm:col-span-2" />
-        <Picker aria-label={L(tr("cluster"))} value={n.cluster} onChange={(v) => s({ cluster: v })} placeholder={tr("vSphere cluster")} options={clusters.map((c) => ({ value: c.id, label: c.name }))} className="sm:col-span-2" />
-        <Input aria-label={L(tr("management IP"))} placeholder={tr("Management IP/prefix")} value={n.mgmtIp} onChange={(e) => s({ mgmtIp: e.target.value })} />
-        <Input aria-label={L(tr("management gateway"))} placeholder={tr("Management gateway")} value={n.mgmtGateway} onChange={(e) => s({ mgmtGateway: e.target.value })} />
-        <Input aria-label={L(tr("TEP 1 IP"))} placeholder={tr("TEP 1 IP/prefix")} value={n.tep1} onChange={(e) => s({ tep1: e.target.value })} />
-        <Input aria-label={L(tr("TEP 2 IP"))} placeholder={tr("TEP 2 IP/prefix")} value={n.tep2} onChange={(e) => s({ tep2: e.target.value })} />
-        <Input aria-label={L(tr("TEP gateway"))} placeholder={tr("TEP gateway")} value={n.tepGateway} onChange={(e) => s({ tepGateway: e.target.value })} />
-        <Input aria-label={L(tr("TEP VLAN"))} placeholder={tr("TEP VLAN")} value={n.tepVlan} onChange={(e) => s({ tepVlan: e.target.value })} inputMode="numeric" />
-      </div>
-      {([0, 1] as const).map((k) => (
-        <div key={k} className={cn("grid gap-2", bgp ? "sm:grid-cols-5" : "sm:grid-cols-3")}>
-          <Input aria-label={L(tr("uplink {k} VLAN", { k: k + 1 }))} placeholder={tr("Uplink {k} VLAN", { k: k + 1 })} value={n.uplinks[k].vlan} onChange={(e) => su(k, { vlan: e.target.value })} inputMode="numeric" />
-          <Input aria-label={L(tr("uplink {k} IP", { k: k + 1 }))} placeholder={tr("Interface IP/prefix")} value={n.uplinks[k].ip} onChange={(e) => su(k, { ip: e.target.value })} />
-          <Input aria-label={L(tr("uplink {k} peer", { k: k + 1 }))} placeholder={bgp ? tr("BGP peer IP") : tr("Next hop IP")} value={n.uplinks[k].peer} onChange={(e) => su(k, { peer: e.target.value })} />
-          {bgp && <Input aria-label={L(tr("uplink {k} peer ASN", { k: k + 1 }))} placeholder={tr("Peer ASN")} value={n.uplinks[k].peerAsn} onChange={(e) => su(k, { peerAsn: e.target.value })} inputMode="numeric" />}
-          {bgp && <Input aria-label={L(tr("uplink {k} BGP password", { k: k + 1 }))} type="password" autoComplete="new-password" placeholder={tr("BGP password (optional)")} value={n.uplinks[k].bgpPassword} onChange={(e) => su(k, { bgpPassword: e.target.value })} />}
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div className="sm:col-span-2">
+          <Field label={tr("FQDN")}>{(id) => <Input id={id} placeholder={`sfo-w02-en0${i + 1}.sfo.rainpole.io`} value={n.name} onChange={(e) => s({ name: e.target.value })} />}</Field>
         </div>
-      ))}
+        <div className="sm:col-span-2">
+          <Field label={tr("vSphere cluster")}>{(id) => <Picker id={id} value={n.cluster} onChange={(v) => s({ cluster: v })} options={clusters.map((c) => ({ value: c.id, label: c.name }))} />}</Field>
+        </div>
+        <Field label={tr("Management IP/prefix")}>{(id) => <Input id={id} placeholder={`172.16.11.${69 + i}/24`} value={n.mgmtIp} onChange={(e) => s({ mgmtIp: e.target.value })} />}</Field>
+        <Field label={tr("Management gateway")}>{(id) => <Input id={id} placeholder="172.16.11.253" value={n.mgmtGateway} onChange={(e) => s({ mgmtGateway: e.target.value })} />}</Field>
+        <Field label={tr("TEP 1 IP/prefix")}>{(id) => <Input id={id} placeholder={`172.16.19.${12 + 2 * i}/24`} value={n.tep1} onChange={(e) => s({ tep1: e.target.value })} />}</Field>
+        <Field label={tr("TEP 2 IP/prefix")}>{(id) => <Input id={id} placeholder={`172.16.19.${13 + 2 * i}/24`} value={n.tep2} onChange={(e) => s({ tep2: e.target.value })} />}</Field>
+        <Field label={tr("TEP gateway")}>{(id) => <Input id={id} placeholder="172.16.19.253" value={n.tepGateway} onChange={(e) => s({ tepGateway: e.target.value })} />}</Field>
+        <Field label={tr("TEP VLAN")}>{(id) => <Input id={id} placeholder="1619" value={n.tepVlan} onChange={(e) => s({ tepVlan: e.target.value })} inputMode="numeric" />}</Field>
+      </div>
+      {/* Narrow screens scroll the uplink rows sideways rather than squeezing the fields. */}
+      <div className="overflow-x-auto">
+        <div className={cn("space-y-2", bgp ? "min-w-[40rem]" : "min-w-[28rem]")}>
+          <div className={cn(grid, "text-xs font-medium text-muted")} aria-hidden>
+            <span />
+            <span className="truncate">{tr("VLAN")}</span>
+            <span className="truncate">{tr("Interface IP/prefix")}</span>
+            <span className="truncate">{bgp ? tr("BGP peer IP") : tr("Next hop IP")}</span>
+            {bgp && <span className="truncate">{tr("Peer ASN")}</span>}
+            {bgp && <span className="truncate">{tr("BGP password (optional)")}</span>}
+          </div>
+          {([0, 1] as const).map((k) => (
+            <div key={k} className={grid}>
+              <span className="truncate text-muted">{tr("Uplink {k}", { k: k + 1 })}</span>
+              <Input aria-label={L(tr("uplink {k} VLAN", { k: k + 1 }))} placeholder={String(2731 + k)} value={n.uplinks[k].vlan} onChange={(e) => su(k, { vlan: e.target.value })} inputMode="numeric" />
+              <Input aria-label={L(tr("uplink {k} IP", { k: k + 1 }))} placeholder={`172.27.${31 + k}.${2 + i}/24`} value={n.uplinks[k].ip} onChange={(e) => su(k, { ip: e.target.value })} />
+              <Input aria-label={L(tr("uplink {k} peer", { k: k + 1 }))} placeholder={`172.27.${31 + k}.1`} value={n.uplinks[k].peer} onChange={(e) => su(k, { peer: e.target.value })} />
+              {bgp && <Input aria-label={L(tr("uplink {k} peer ASN", { k: k + 1 }))} placeholder="65001" value={n.uplinks[k].peerAsn} onChange={(e) => su(k, { peerAsn: e.target.value })} inputMode="numeric" />}
+              {bgp && <Input aria-label={L(tr("uplink {k} BGP password", { k: k + 1 }))} type="password" autoComplete="new-password" value={n.uplinks[k].bgpPassword} onChange={(e) => su(k, { bgpPassword: e.target.value })} />}
+            </div>
+          ))}
+        </div>
+      </div>
     </fieldset>
   );
 }

@@ -2,23 +2,28 @@
  * Key providers of a vCenter (vim25 `CryptoManagerKmip` through
  * `/api/platform/vim/<vc>/key-providers`, health from REST `vcenter/crypto-manager/kms/providers`):
  * list with the default and backup state, add a native key provider, back one up (a password
- * protected PKCS#12 file the server downloads from vCenter), make one the default, delete.
+ * protected PKCS#12 file the server downloads from vCenter), make one the default, delete; and a
+ * key provider's page (its details, and for a standard provider its KMIP servers and trust).
  * Standard (KMIP) providers, their servers and trust, and restoring a native provider backup
  * are in `KmipServers.tsx`.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
-import { Badge, ErrorNotice, Field, Icon, Button, Input, PageHeader, StatusDot, Switch } from "@/components/ui";
+import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, PageHeader, StatusDot, Switch, Tabs } from "@/components/ui";
 import { cloudHeaders } from "@/lib/api";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
 import { useVcenters, useVs, vim, vs } from "./api";
-import { DeleteStandardDialog, RestoreDialog, ServerDialog, StandardDialog } from "./KmipServers";
+import { DeleteStandardDialog, KmipServersPanel, KmipTrustCard, RestoreDialog, ServerDialog, useKmipStatus } from "./KmipServers";
 
 const enc = encodeURIComponent;
 const KMS = "vcenter/crypto-manager/kms/providers";
+
+export const keyProviderPath = (vc: string, provider: string) => `/admin/vsphere/key-providers/${enc(vc)}/${enc(provider)}`;
 
 export interface KeyProvider {
   id: string;
@@ -32,33 +37,59 @@ export interface KeyProvider {
 type Health = { provider: string; type?: string; health?: string };
 
 const KINDS: Record<string, string> = { nativeProvider: "Native", vCenter: "Standard (KMIP)", trustAuthority: "Trust Authority" };
-const HEALTH: Record<string, "ok" | "warn" | "error" | "off"> = { OK: "ok", WARNING: "warn", ERROR: "error", NONE: "off" };
+const HEALTH: Record<string, { status: "ok" | "warn" | "error" | "off"; label: string }> = {
+  OK: { status: "ok", label: "Healthy" },
+  WARNING: { status: "warn", label: "Warning" },
+  ERROR: { status: "error", label: "Error" },
+  NONE: { status: "off", label: "Unknown" },
+};
 /** Provider ids vCenter accepts (as the server checks). */
 const ID = /^[A-Za-z0-9_.-](?:[A-Za-z0-9 _.-]{0,78}[A-Za-z0-9_.-])?$/;
 
+const kindLabel = (p: KeyProvider) => tr(KINDS[p.kind] ?? p.kind);
+const deletable = (p: KeyProvider) => p.kind === "nativeProvider" || p.kind === "vCenter";
+
+function HealthDot({ health }: { health?: string }) {
+  if (!health) return <>—</>;
+  const h = HEALTH[health];
+  return <StatusDot status={h?.status ?? "off"} label={h ? tr(h.label) : health} />;
+}
+
+/** The key providers of a vCenter (vim25), shared by the list and a provider's page. */
+function useProviders(vc: string) {
+  return useQuery({ queryKey: ["vsphere", vc, "vim:key-providers"], queryFn: () => vim.get<KeyProvider[]>(vc, "key-providers"), enabled: !!vc, retry: false });
+}
+
 export function KeyProviders() {
   const vcs = useVcenters();
+  const navigate = useNavigate();
   const list = vcs.data?.filter((v) => v.connected) ?? [];
   const [picked, setPicked] = useState("");
   const vc = picked || list[0]?.id || "";
-  const providers = useQuery({ queryKey: ["vsphere", vc, "vim:key-providers"], queryFn: () => vim.get<KeyProvider[]>(vc, "key-providers"), enabled: !!vc, retry: false });
+  const providers = useProviders(vc);
   const health = useVs<Health[]>(vc || undefined, KMS, { retry: false });
-  const [op, setOp] = useState<"add" | "standard" | "restore" | { backup: KeyProvider } | { dflt: KeyProvider } | { remove: KeyProvider } | { servers: KeyProvider } | { addServer: KeyProvider } | null>(null);
+  const [op, setOp] = useState<"add" | "standard" | "restore" | { backup: KeyProvider } | { dflt: KeyProvider } | { remove: KeyProvider } | { addServer: KeyProvider } | null>(null);
   const h = (id: string) => (health.data ?? []).find((x) => x.provider === id)?.health;
   const columns: Column<KeyProvider>[] = [
     {
       key: "id",
       header: tr("Key provider"),
       cell: (p) => (
-        <span className="flex items-center gap-2 font-medium">
-          {p.id}
-          {p.default && <Badge tone="accent">{tr("Default")}</Badge>}
+        <span className="flex min-w-0 items-center gap-2">
+          <Link to={keyProviderPath(vc, p.id)} className="min-w-0 truncate font-medium text-cable hover:underline" title={p.id}>
+            {p.id}
+          </Link>
+          {p.default && (
+            <span className="shrink-0">
+              <Badge tone="accent">{tr("Default")}</Badge>
+            </span>
+          )}
         </span>
       ),
       value: (p) => p.id,
     },
-    { key: "kind", header: tr("Type"), width: "11rem", cell: (p) => tr(KINDS[p.kind] ?? p.kind), value: (p) => p.kind },
-    { key: "health", header: tr("Health"), width: "9rem", cell: (p) => (h(p.id) ? <StatusDot status={HEALTH[h(p.id)!] ?? "off"} label={tr(h(p.id)!.charAt(0) + h(p.id)!.slice(1).toLowerCase())} /> : "—"), value: (p) => h(p.id) },
+    { key: "kind", header: tr("Type"), width: "11rem", cell: kindLabel, value: (p) => p.kind },
+    { key: "health", header: tr("Health"), width: "9rem", cell: (p) => <HealthDot health={h(p.id)} />, value: (p) => h(p.id) },
     {
       key: "backup",
       header: tr("Backup"),
@@ -114,34 +145,156 @@ export function KeyProviders() {
           </div>
         }
         rowActions={(p) => [
+          { label: tr("View details"), icon: "eye", onSelect: () => navigate(keyProviderPath(vc, p.id)) },
+          "-",
           !p.default && { label: tr("Set as default"), icon: "check", onSelect: () => setOp({ dflt: p }) },
           p.kind === "nativeProvider" && { label: tr("Back up…"), icon: "download", onSelect: () => setOp({ backup: p }) },
-          p.kind === "vCenter" && { label: tr("Servers and trust…"), icon: "server", onSelect: () => setOp({ servers: p }) },
+          p.kind === "vCenter" && { label: tr("KMIP servers and trust"), icon: "server", onSelect: () => navigate(`${keyProviderPath(vc, p.id)}?tab=servers`) },
           p.kind === "vCenter" && { label: tr("Add KMIP server…"), icon: "plus", onSelect: () => setOp({ addServer: p }) },
-          (p.kind === "nativeProvider" || p.kind === "vCenter") && "-",
-          (p.kind === "nativeProvider" || p.kind === "vCenter") && { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ remove: p }) },
+          deletable(p) && "-",
+          deletable(p) && { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ remove: p }) },
         ]}
       />
       {op === "add" && <AddDialog vc={vc} taken={(providers.data ?? []).map((p) => p.id)} onClose={() => setOp(null)} />}
       {op && typeof op === "object" && "backup" in op && <BackupDialog vc={vc} p={op.backup} onClose={() => setOp(null)} onDone={() => providers.refetch()} />}
-      {op && typeof op === "object" && "dflt" in op && (
-        <PlatformAction
-          scope="vsphere"
-          onClose={() => setOp(null)}
-          title={tr("Make {name} the default key provider?", { name: op.dflt.id })}
-          submitLabel={tr("Set as default")}
-          done={tr("{name} is the default key provider", { name: op.dflt.id })}
-          run={() => vim.post(vc, `key-providers/${enc(op.dflt.id)}/default`)}
-        >
-          <p className="text-sm">{tr("New encryption (VMs, vTPMs) uses it. VMs already encrypted keep their keys.")}</p>
-        </PlatformAction>
-      )}
+      {op && typeof op === "object" && "dflt" in op && <DefaultDialog vc={vc} p={op.dflt} onClose={() => setOp(null)} />}
       {op && typeof op === "object" && "remove" in op && (op.remove.kind === "vCenter" ? <DeleteStandardDialog vc={vc} p={op.remove} onClose={() => setOp(null)} /> : <DeleteDialog vc={vc} p={op.remove} onClose={() => setOp(null)} />)}
       {op === "standard" && <ServerDialog vc={vc} taken={(providers.data ?? []).map((p) => p.id)} onClose={() => setOp(null)} />}
       {op === "restore" && <RestoreDialog vc={vc} onClose={() => setOp(null)} />}
-      {op && typeof op === "object" && "servers" in op && <StandardDialog vc={vc} p={op.servers} onClose={() => setOp(null)} />}
       {op && typeof op === "object" && "addServer" in op && <ServerDialog vc={vc} provider={op.addServer.id} onClose={() => setOp(null)} />}
     </>
+  );
+}
+
+// ------------------------------------------------------------------ one key provider
+
+const TABS = ["overview", "servers"] as const;
+
+/** A key provider's page: its details; for a standard provider, its KMIP servers and trust. */
+export function KeyProviderDetail() {
+  const { vc = "", provider = "" } = useParams();
+  const navigate = useNavigate();
+  const vcs = useVcenters();
+  const where = vcs.data?.find((v) => v.id === vc);
+  const providers = useProviders(vc);
+  const health = useVs<Health[]>(vc, KMS, { retry: false });
+  const p = providers.data?.find((x) => x.id === provider);
+  const standard = p?.kind === "vCenter";
+  const native = p?.kind === "nativeProvider";
+  const status = useKmipStatus(vc, provider, standard);
+  const [tabParam, setTab] = useTab(TABS, "overview");
+  // Only standard providers have KMIP servers.
+  const tab = standard ? tabParam : "overview";
+  const [op, setOp] = useState<"default" | "backup" | "delete" | null>(null);
+  const h = health.data?.find((x) => x.provider === provider)?.health;
+  const back = () => navigate("/admin/vsphere/key-providers");
+  return (
+    <>
+      <Link to="/admin/vsphere/key-providers" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <Icon name="arrow-left" className="size-3.5" />
+        {tr("Key providers")}
+      </Link>
+      <PageHeader
+        title={provider}
+        description={
+          p && (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              {h && <HealthDot health={h} />}
+              <span>
+                {h ? "· " : ""}
+                {kindLabel(p)}
+              </span>
+              {p.default && <Badge tone="accent">{tr("Default")}</Badge>}
+              {where && vcs.many && <span>· {where.label}</span>}
+            </span>
+          )
+        }
+        actions={
+          p && (
+            <>
+              {!p.default && (
+                <Button onClick={() => setOp("default")}>
+                  <Icon name="check" />
+                  {tr("Set as default")}
+                </Button>
+              )}
+              {native && (
+                <Button onClick={() => setOp("backup")}>
+                  <Icon name="download" />
+                  {tr("Back up…")}
+                </Button>
+              )}
+              {deletable(p) && (
+                <Button variant="danger" onClick={() => setOp("delete")}>
+                  <Icon name="trash" />
+                  {tr("Delete")}
+                </Button>
+              )}
+            </>
+          )
+        }
+      />
+      <ErrorNotice error={providers.error} className="mb-4" />
+      {providers.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
+      {providers.data && !p && <p className="text-sm text-muted">{tr("This key provider is not in the vCenter any more: it was deleted.")}</p>}
+      {p && (
+        <>
+          {standard && (
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              className="mb-5"
+              tabs={[
+                { id: "overview", label: tr("Overview") },
+                { id: "servers", label: tr("KMIP servers ({n})", { n: status.data?.servers.length ?? p.servers.length }) },
+              ]}
+            />
+          )}
+          {tab === "overview" && (
+            <section className="grid items-start gap-6 lg:grid-cols-2">
+              <Card title={tr("Details")}>
+                <dl>
+                  <Detail label={tr("Name")}>{p.id}</Detail>
+                  <Detail label={tr("Type")}>{kindLabel(p)}</Detail>
+                  <Detail label={tr("Default")}>{p.default ? tr("Yes") : tr("No")}</Detail>
+                  <Detail label={tr("Health")}>
+                    <HealthDot health={h} />
+                  </Detail>
+                  {native && <Detail label={tr("Backup")}>{p.has_backup ? tr("Backed up") : <Badge tone="warn">{tr("Not backed up")}</Badge>}</Detail>}
+                  {native && <Detail label={tr("Hosts")}>{p.tpm_required ? tr("With a TPM only") : tr("All")}</Detail>}
+                  {standard && (
+                    <Detail label={tr("KMIP servers")} wrap>
+                      {p.servers.join(", ") || "—"}
+                    </Detail>
+                  )}
+                  {where && <Detail label={tr("vCenter Server")}>{where.label}</Detail>}
+                </dl>
+              </Card>
+              {standard && <KmipTrustCard status={status} />}
+            </section>
+          )}
+          {tab === "servers" && <KmipServersPanel vc={vc} provider={provider} status={status} />}
+        </>
+      )}
+      {op === "default" && p && <DefaultDialog vc={vc} p={p} onClose={() => setOp(null)} />}
+      {op === "backup" && p && <BackupDialog vc={vc} p={p} onClose={() => setOp(null)} onDone={() => providers.refetch()} />}
+      {op === "delete" && p && (standard ? <DeleteStandardDialog vc={vc} p={p} onClose={() => setOp(null)} onDone={back} /> : <DeleteDialog vc={vc} p={p} onClose={() => setOp(null)} onDone={back} />)}
+    </>
+  );
+}
+
+function DefaultDialog({ vc, p, onClose }: { vc: string; p: KeyProvider; onClose: () => void }) {
+  return (
+    <PlatformAction
+      scope="vsphere"
+      onClose={onClose}
+      title={tr("Make {name} the default key provider?", { name: p.id })}
+      submitLabel={tr("Set as default")}
+      done={tr("{name} is the default key provider", { name: p.id })}
+      run={() => vim.post(vc, `key-providers/${enc(p.id)}/default`)}
+    >
+      <p className="text-sm">{tr("New encryption (VMs, vTPMs) uses it. VMs already encrypted keep their keys.")}</p>
+    </PlatformAction>
   );
 }
 
@@ -216,13 +369,14 @@ function BackupDialog({ vc, p, onClose, onDone }: { vc: string; p: KeyProvider; 
   );
 }
 
-function DeleteDialog({ vc, p, onClose }: { vc: string; p: KeyProvider; onClose: () => void }) {
+function DeleteDialog({ vc, p, onClose, onDone }: { vc: string; p: KeyProvider; onClose: () => void; onDone?: () => void }) {
   const [typed, setTyped] = useState("");
   return (
     <PlatformAction
       scope="vsphere"
       danger
       onClose={onClose}
+      onDone={onDone}
       title={tr("Delete key provider {name}?", { name: p.id })}
       submitLabel={tr("Delete")}
       canSubmit={typed === p.id}

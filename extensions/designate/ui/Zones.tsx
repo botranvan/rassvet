@@ -9,6 +9,7 @@ import {
   DataTable,
   Dialog,
   ErrorNotice,
+  FileDrop,
   Field,
   Icon,
   Input,
@@ -369,8 +370,10 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   const [text, setText] = useState("");
   const [project, setProject] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<{ name: string; size: number } | null>(null);
   const load = (f?: File) => {
     if (!f) return;
+    setChosen({ name: f.name, size: f.size });
     if (f.size > 1024 * 1024) return setFileError(tr("Zone files are limited to 1 MiB"));
     setFileError(null);
     f.text().then(setText);
@@ -391,13 +394,9 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
       <Field label={tr("Zone file")}>
         {(id) => (
           <>
-            <input
-              type="file"
-              accept=".zone,.txt,.db,text/plain,text/dns"
-              className="mb-2 block text-sm"
-              onChange={(e) => load(e.target.files?.[0])}
-              aria-label={tr("Choose a file")}
-            />
+            <div className="mb-2">
+              <FileDrop file={chosen} onFile={load} accept=".zone,.txt,.db,text/plain,text/dns" prompt={tr("Drop a zone file here, or choose one; or paste it below.")} />
+            </div>
             <Textarea
               id={id}
               rows={14}

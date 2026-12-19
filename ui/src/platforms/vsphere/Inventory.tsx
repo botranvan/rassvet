@@ -1,23 +1,24 @@
 /**
- * vCenter inventory: clusters, ESXi hosts (connect / disconnect, maintenance mode through
- * vim25) and resource pools (create,
- * rename, delete) of every vCenter the cloud reaches (vSphere Automation REST
- * `vcenter/cluster`, `vcenter/host`, `vcenter/resource-pool`).
+ * vCenter inventory: clusters and datacenters, ESXi hosts (connect / disconnect, maintenance
+ * mode through vim25) and resource pools (create, rename, delete) of every vCenter the cloud
+ * reaches (vSphere Automation REST `vcenter/cluster`, `vcenter/datacenter`, `vcenter/host`,
+ * `vcenter/resource-pool`).
  */
+import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot, Switch } from "@/components/ui";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot, Switch, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
-import { DrsRulesDialog } from "./DrsRules";
-import { DatacentersDialog, DeleteEntityDialog, NewClusterDialog } from "./HostConfig";
+import { DeleteEntityDialog, NewClusterDialog, NewDatacenterDialog } from "./HostConfig";
 import { clusterPath } from "./ClusterDetail";
 import { hostPath } from "./HostDetail";
 import { MaintenanceImpact } from "./maintenanceImpact";
 import { PoolAllocationDialog } from "./PoolAllocation";
-import { ClusterSettingsDialog, HostPerformanceDialog } from "./vimInventory";
+import { ClusterSettingsDialog } from "./vimInventory";
 import { type At, type Cluster, type Host, type HostMaintenance, useAcross, useVcenters, useVs, vim, vs, waitTask } from "./api";
 import { RenameEntityDialog } from "./VmTemplates";
 
@@ -38,14 +39,48 @@ function domainColumn<T extends { vc: string }>(many: boolean, label: (vc: strin
 
 const on = (b?: boolean) => <Badge tone={b ? "accent" : "neutral"}>{b ? tr("On") : tr("Off")}</Badge>;
 
+const CLUSTER_TABS = ["clusters", "datacenters"] as const;
+
+/** Clusters, and the datacenters they are created in. */
 export function Clusters() {
+  const [tab, setTab] = useTab(CLUSTER_TABS, "clusters");
+  const [creating, setCreating] = useState(false);
+  return (
+    <>
+      <PageHeader
+        title={tr("Clusters")}
+        description={tr("vSphere clusters of the vCenter Servers, with their high availability and load balancing settings.")}
+        actions={
+          tab === "clusters" && (
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <Icon name="plus" />
+              {tr("New cluster")}
+            </Button>
+          )
+        }
+      />
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        className="mb-5"
+        tabs={[
+          { id: "clusters", label: tr("Clusters") },
+          { id: "datacenters", label: tr("Datacenters") },
+        ]}
+      />
+      {tab === "clusters" ? <ClusterList /> : <Datacenters />}
+      {creating && <NewClusterDialog onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+function ClusterList() {
   const list = useAcross<Cluster>("vcenter/cluster");
   const label = useLabel(list.vcenters);
-  const [rules, setRules] = useState<At<Cluster> | null>(null);
   const [editing, setEditing] = useState<At<Cluster> | null>(null);
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState<At<Cluster> | null>(null);
-  const [admin, setAdmin] = useState<"cluster" | "datacenters" | At<Cluster> | null>(null);
+  const [deleting, setDeleting] = useState<At<Cluster> | null>(null);
   const columns: Column<At<Cluster>>[] = [
     {
       key: "name",
@@ -64,19 +99,6 @@ export function Clusters() {
   ];
   return (
     <>
-      <PageHeader
-        title={tr("Clusters")}
-        description={tr("vSphere clusters of the vCenter Servers, with their high availability and load balancing settings.")}
-        actions={
-          <>
-            <Button onClick={() => setAdmin("datacenters")}>{tr("Datacenters")}</Button>
-            <Button variant="primary" onClick={() => setAdmin("cluster")}>
-              <Icon name="plus" />
-              {tr("New cluster")}
-            </Button>
-          </>
-        }
-      />
       <ErrorNotice error={list.error} className="mb-4" />
       <DataTable
         rows={list.rows}
@@ -89,14 +111,61 @@ export function Clusters() {
         empty={tr("No clusters.")}
         onRefresh={list.refetch}
         refreshing={list.fetching}
-        rowActions={(c) => [{ label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) }, { label: tr("DRS rules"), icon: "layers", onSelect: () => setRules(c) }, { label: tr("Rename"), icon: "pencil", onSelect: () => setRenaming(c) }, "-", { label: tr("Permissions"), icon: "shield", onSelect: () => navigate(`${clusterPath(c.vc, c.cluster)}?tab=permissions`) }, { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setAdmin(c) }]}
+        rowActions={(c) => [
+          { label: tr("View details"), icon: "eye", onSelect: () => navigate(clusterPath(c.vc, c.cluster)) },
+          "-",
+          { label: tr("Edit HA and DRS"), icon: "settings", onSelect: () => setEditing(c) },
+          { label: tr("DRS rules"), icon: "layers", onSelect: () => navigate(`${clusterPath(c.vc, c.cluster)}?tab=drs`) },
+          { label: tr("Rename"), icon: "pencil", onSelect: () => setRenaming(c) },
+          "-",
+          { label: tr("Permissions"), icon: "shield", onSelect: () => navigate(`${clusterPath(c.vc, c.cluster)}?tab=permissions`) },
+          { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setDeleting(c) },
+        ]}
       />
-      {admin === "cluster" && <NewClusterDialog onClose={() => setAdmin(null)} />}
-      {admin === "datacenters" && <DatacentersDialog onClose={() => setAdmin(null)} />}
-      {admin && typeof admin === "object" && <DeleteEntityDialog vc={admin.vc} kind="cluster" id={admin.cluster} name={admin.name} onClose={() => setAdmin(null)} />}
+      {deleting && <DeleteEntityDialog vc={deleting.vc} kind="cluster" id={deleting.cluster} name={deleting.name} onClose={() => setDeleting(null)} />}
       {renaming && <RenameEntityDialog vc={renaming.vc} type="ClusterComputeResource" id={renaming.cluster} name={renaming.name} onClose={() => setRenaming(null)} />}
       {editing && <ClusterSettingsDialog vc={editing.vc} cluster={editing.cluster} name={editing.name} onClose={() => setEditing(null)} />}
-      {rules && <DrsRulesDialog vc={rules.vc} cluster={rules.cluster} name={rules.name} onClose={() => setRules(null)} />}
+    </>
+  );
+}
+
+type Datacenter = { datacenter: string; name: string };
+
+/** The datacenters of every vCenter: new, and delete when empty. */
+function Datacenters() {
+  const list = useAcross<Datacenter>("vcenter/datacenter");
+  const label = useLabel(list.vcenters);
+  const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<At<Datacenter> | null>(null);
+  const columns: Column<At<Datacenter>>[] = [
+    { key: "name", header: tr("Name"), cell: (d) => <span className="truncate font-medium">{d.name}</span>, value: (d) => d.name },
+    ...domainColumn<At<Datacenter>>(list.many, label),
+    { key: "id", header: tr("ID"), width: "12rem", hideBelow: "sm", mono: true, cell: (d) => d.datacenter, value: (d) => d.datacenter },
+  ];
+  return (
+    <>
+      <ErrorNotice error={list.error} className="mb-4" />
+      <DataTable
+        rows={list.rows}
+        columns={columns}
+        rowKey={(d) => `${d.vc}/${d.datacenter}`}
+        loading={list.loading}
+        tableId="vs-datacenters"
+        noun={tr("datacenters")}
+        rowLabel={(d) => d.name}
+        empty={tr("No datacenters.")}
+        onRefresh={list.refetch}
+        refreshing={list.fetching}
+        toolbar={
+          <Button className="h-9" onClick={() => setAdding(true)} disabled={!list.vcenters?.some((v) => v.connected)}>
+            <Icon name="plus" />
+            {tr("New datacenter")}
+          </Button>
+        }
+        rowActions={(d) => [{ label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setDeleting(d) }]}
+      />
+      {adding && <NewDatacenterDialog vcenters={(list.vcenters ?? []).filter((v) => v.connected)} onClose={() => setAdding(false)} />}
+      {deleting && <DeleteEntityDialog vc={deleting.vc} kind="datacenter" id={deleting.datacenter} name={deleting.name} onClose={() => setDeleting(null)} />}
     </>
   );
 }
@@ -121,7 +190,7 @@ export function Hosts() {
   const [op, setOp] = useState<{ host: At<Host>; action: "connect" | "disconnect" } | null>(null);
   const [mm, setMm] = useState<{ host: At<Host>; enter: boolean } | null>(null);
   const [evacuate, setEvacuate] = useState(false);
-  const [perf, setPerf] = useState<At<Host> | null>(null);
+  const navigate = useNavigate();
   const [power, setPower] = useState<{ host: At<Host>; reboot: boolean } | null>(null);
   const maint = useAcross<HostMaintenance>("hosts/maintenance", { vim: true, refetchInterval: 30_000 });
   // undefined: not known (no vim25 session, or not read yet).
@@ -180,6 +249,8 @@ export function Hosts() {
         refreshing={list.fetching}
         toolbar={<Picker value={state} onChange={setState} options={STATES} size="sm" aria-label={tr("Connection")} className="w-44" />}
         rowActions={(h) => [
+          { label: tr("View details"), icon: "eye", onSelect: () => navigate(hostPath(h.vc, h.host)) },
+          "-",
           h.connection_state === "CONNECTED"
             ? { label: tr("Disconnect host"), icon: "unplug", danger: true, onSelect: () => setOp({ host: h, action: "disconnect" }) }
             : { label: tr("Connect host"), icon: "plug", onSelect: () => setOp({ host: h, action: "connect" }) },
@@ -197,7 +268,7 @@ export function Hosts() {
                     },
               ]
             : []),
-          ...(h.connection_state === "CONNECTED" ? [{ label: tr("Performance"), icon: "activity", onSelect: () => setPerf(h) }] : []),
+          ...(h.connection_state === "CONNECTED" ? [{ label: tr("Performance"), icon: "activity", onSelect: () => navigate(`${hostPath(h.vc, h.host)}?tab=performance`) }] : []),
           ...(h.connection_state === "CONNECTED" && inMaintenance(h) !== undefined
             ? [
                 "-" as const,
@@ -236,7 +307,6 @@ export function Hosts() {
           </p>
         </PlatformAction>
       )}
-      {perf && <HostPerformanceDialog vc={perf.vc} host={perf.host} name={perf.name} onClose={() => setPerf(null)} />}
       {power && (
         <PlatformAction
           scope="vsphere"
@@ -288,6 +358,22 @@ export function Hosts() {
   );
 }
 
+/**
+ * The cluster each resource pool is in, read cluster by cluster (`vcenter/resource-pool?clusters=`):
+ * the list doesn't say, and every cluster has a root pool named Resources.
+ */
+function usePoolClusters(clusters: At<Cluster>[] | undefined, enabled: boolean) {
+  const results = useQueries({
+    queries: (clusters ?? []).map((c) => {
+      const path = `vcenter/resource-pool?clusters=${enc(c.cluster)}`;
+      return { queryKey: ["vsphere", c.vc, path], queryFn: () => vs.get<ResourcePool[]>(c.vc, path), enabled };
+    }),
+  });
+  const of = new Map<string, At<Cluster>>();
+  results.forEach((r, i) => r.data?.forEach((p) => of.set(`${clusters![i].vc}/${p.resource_pool}`, clusters![i])));
+  return (vc: string, pool: string) => of.get(`${vc}/${pool}`);
+}
+
 export function ResourcePools() {
   const list = useAcross<ResourcePool>("vcenter/resource-pool");
   const label = useLabel(list.vcenters);
@@ -295,8 +381,34 @@ export function ResourcePools() {
   const [renaming, setRenaming] = useState<At<ResourcePool> | null>(null);
   const [deleting, setDeleting] = useState<At<ResourcePool> | null>(null);
   const [allocating, setAllocating] = useState<At<ResourcePool> | null>(null);
+  // Pools that share a name in a vCenter (each cluster's "Resources") get a column with their cluster.
+  const names = (list.rows ?? []).map((r) => `${r.vc}/${r.name}`);
+  const shared = new Set(names).size < names.length;
+  const clusters = useAcross<Cluster>("vcenter/cluster", { enabled: shared });
+  const clusterOf = usePoolClusters(clusters.rows, shared);
   const columns: Column<At<ResourcePool>>[] = [
     { key: "name", header: tr("Name"), cell: (r) => <span className="truncate font-medium">{r.name}</span>, value: (r) => r.name },
+    ...(shared
+      ? [
+          {
+            key: "cluster",
+            header: tr("Cluster"),
+            width: "14rem",
+            hideBelow: "sm" as const,
+            cell: (r: At<ResourcePool>) => {
+              const c = clusterOf(r.vc, r.resource_pool);
+              return c ? (
+                <Link to={clusterPath(c.vc, c.cluster)} className="truncate text-cable hover:underline">
+                  {c.name}
+                </Link>
+              ) : (
+                <span className="text-muted">—</span>
+              );
+            },
+            value: (r: At<ResourcePool>) => clusterOf(r.vc, r.resource_pool)?.name ?? "",
+          },
+        ]
+      : []),
     ...domainColumn<At<ResourcePool>>(list.many, label),
     { key: "id", header: tr("ID"), width: "12rem", mono: true, cell: (r) => r.resource_pool, value: (r) => r.resource_pool },
   ];
@@ -366,6 +478,8 @@ function CreatePool({ under, onClose }: { under?: At<ResourcePool>; onClose: () 
   const [name, setName] = useState("");
   const valid = !!vc && !!parent && name.trim().length > 0 && name.trim().length <= 80;
   const n = clusters.data?.length ?? 0;
+  // With several clusters, each pool's cluster (their root pools are all named Resources).
+  const clusterOf = usePoolClusters(clusters.data?.map((c) => ({ ...c, vc })), n > 1);
   return (
     <PlatformAction
       scope="vsphere"
@@ -390,7 +504,7 @@ function CreatePool({ under, onClose }: { under?: At<ResourcePool>; onClose: () 
               value={parent}
               onChange={setParent}
               loading={pools.isPending}
-              options={(pools.data ?? []).map((p) => ({ value: p.resource_pool, label: p.name, description: p.resource_pool, icon: "layers" }))}
+              options={(pools.data ?? []).map((p) => ({ value: p.resource_pool, label: p.name, description: [clusterOf(vc, p.resource_pool)?.name, p.resource_pool].filter(Boolean).join(" · "), icon: "layers" }))}
             />
           )}
         </Field>

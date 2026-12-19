@@ -86,8 +86,9 @@ deleting them needs the **admin** role.
 
 ### Follow and manage tasks
 
-Each task shows its action and schedule, **Next** and **Last** run, and badges for *Disabled*, *Running* or
-*Last run failed* (with the error). Its **⋮** menu has:
+The table shows each task's **Name**, **Action**, **Schedule**, **Next run**, **Last run**, **Status**
+(*Enabled*, *Disabled*, *Running* or *Last run failed*, with the error under the name) and **Modified by**. Its
+**⋮** menu has:
 
 - **Run now** — runs the action at once; the schedule stays as it is.
 - **Edit** — change any setting and click **Save**.

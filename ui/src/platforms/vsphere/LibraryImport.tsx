@@ -9,6 +9,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { cloudHeaders } from "@/lib/api";
+import { FileDrop } from "@/components/FileDrop";
 import { Picker } from "@/components/Picker";
 import { Button, Card, ErrorNotice, Field, Icon, Input, StatusDot } from "@/components/ui";
 import { tr } from "@/lib/i18n";
@@ -95,7 +96,7 @@ function useLibraries(vc: string) {
 }
 
 /** `mode` url: vCenter downloads a link; file: upload from this computer. */
-export function ImportDialog({ onClose, onStarted, defaultVc, mode = "url" }: { onClose: () => void; onStarted: (i: Import) => void; defaultVc?: string; mode?: "url" | "file" }) {
+export function ImportDialog({ onClose, onStarted, defaultVc, defaultLibrary, mode = "url" }: { onClose: () => void; onStarted: (i: Import) => void; defaultVc?: string; defaultLibrary?: string; mode?: "url" | "file" }) {
   const vcs = useVcenters();
   const connected = (vcs.data ?? []).filter((v) => v.connected);
   const [chosen, setVc] = useState("");
@@ -103,7 +104,7 @@ export function ImportDialog({ onClose, onStarted, defaultVc, mode = "url" }: { 
   const libs = useLibraries(vc);
   const local = (libs.data ?? []).filter((l) => l.type !== "SUBSCRIBED");
   const [library, setLibrary] = useState("");
-  const lib = library || local[0]?.id || "";
+  const lib = library || local.find((l) => l.id === defaultLibrary)?.id || local[0]?.id || "";
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -173,21 +174,22 @@ export function ImportDialog({ onClose, onStarted, defaultVc, mode = "url" }: { 
           <Field
             label={tr("File")}
             hint={
-              file && !fileOk(file)
-                ? tr("Choose an .ova or .iso file of at most 64 GiB.")
-                : file
-                  ? `${file.name} · ${(file.size / 1024 ** 2).toFixed(1)} MiB`
-                  : tr("An .ova (a single-file OVF template) or an .iso image, at most 64 GiB.")
+              file && !fileOk(file) ? (
+                <span className="text-led-red">{tr("Choose an .ova or .iso file of at most 64 GiB.")}</span>
+              ) : (
+                tr("An .ova (a single-file OVF template) or an .iso image, at most 64 GiB.")
+              )
             }
           >
             {(id) => (
-              <input
+              <FileDrop
                 id={id}
-                type="file"
+                file={file}
+                onFile={setFile}
                 accept=".ova,.iso"
+                icon="package"
+                prompt={tr("Drop an .ova or .iso file here, or choose one.")}
                 disabled={sent !== null}
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-panel file:px-3 file:py-1.5 file:text-sm hover:file:bg-ink/5"
               />
             )}
           </Field>
@@ -208,7 +210,7 @@ export function ImportDialog({ onClose, onStarted, defaultVc, mode = "url" }: { 
               <span>{Math.round((sent / file.size) * 100)}%</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-ink/10">
-              <div className="h-full bg-accent transition-[width]" style={{ width: `${Math.min(100, (sent / file.size) * 100)}%` }} />
+              <div className="h-full bg-cable transition-[width]" style={{ width: `${Math.min(100, (sent / file.size) * 100)}%` }} />
             </div>
           </div>
         )}

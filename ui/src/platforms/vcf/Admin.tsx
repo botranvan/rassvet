@@ -8,29 +8,39 @@
  * - License keys, users and roles, cluster images (vLCM personalities).
  */
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Dialog } from "@/components/Dialog";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, Card, Checkbox, Detail, ErrorNotice, Field, Icon, Input, PageHeader, Switch } from "@/components/ui";
-import { api, withCloud } from "@/lib/api";
+import { ApiError, api, withCloud } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
-import { type Cluster, type Domain, type Vcenter, useVcfList, vcf, words } from "./api";
+import { type Cluster, type Domain, type Task, type Vcenter, useVcfList, vcf, words } from "./api";
 import { VcfAction, VcfStatus } from "./common";
+import { domainPath } from "./Inventory";
+import { bundlePath, taskPath } from "./Resources";
 import { validate } from "./validation";
 
 type Json = Parameters<typeof api.post>[1];
 const enc = encodeURIComponent;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const HOST = /^(?=.{1,253}$)[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
 
-/** Names of domains and clusters by id. */
+/** Names of domains and clusters by id; `link` makes a domain's name a link to its page. */
 function useNames() {
   const d = useVcfList<Domain>("domains");
   const c = useVcfList<Cluster>("clusters");
-  return (id?: string) => (d.data ?? []).find((x) => x.id === id)?.name ?? (c.data ?? []).find((x) => x.id === id)?.name ?? id ?? "—";
+  const name = (id?: string) => (d.data ?? []).find((x) => x.id === id)?.name ?? (c.data ?? []).find((x) => x.id === id)?.name ?? id ?? "—";
+  const link = (id?: string) =>
+    id && (d.data ?? []).some((x) => x.id === id) ? (
+      <Link to={domainPath(id)} className="text-cable hover:underline">
+        {name(id)}
+      </Link>
+    ) : (
+      name(id)
+    );
+  return { name, link };
 }
 
 // ------------------------------------------------------------------ Upgrades
@@ -52,20 +62,11 @@ interface Upgrade {
   resourceUpgradeSpecs?: { resourceId?: string; scheduledTimestamp?: string; upgradeNow?: boolean }[];
 }
 
-interface Task {
-  id: string;
-  name?: string;
-  status?: string;
-  resolutionStatus?: string;
-  subTasks?: { name?: string; description?: string; status?: string }[];
-  errors?: { message?: string }[];
-}
-
 const component = (c: NonNullable<Upgradable["softwareComponents"]>[number]) =>
   typeof c === "string" ? c : [words(c.type ?? c.name), c.toVersion ?? c.version].filter(Boolean).join(" ");
 
 export function Upgrades() {
-  const name = useNames();
+  const names = useNames();
   const bundles = useVcfList<{ id: string; description?: string; version?: string }>("bundles");
   const ups = useVcfList<Upgradable>("system/upgradables");
   const history = useVcfList<Upgrade>("upgrades", { refetchInterval: 30_000 });
@@ -73,18 +74,55 @@ export function Upgrades() {
   const [upgrading, setUpgrading] = useState<Upgradable | null>(null);
   const [rescheduling, setRescheduling] = useState<Upgrade | null>(null);
   const bundle = (id?: string) => (bundles.data ?? []).find((b) => b.id === id);
+  const bundleLink = (id?: string) =>
+    id ? (
+      <Link to={bundlePath(id)} className="text-cable hover:underline">
+        {bundle(id)?.description ?? id}
+      </Link>
+    ) : (
+      "—"
+    );
   const columns: Column<Upgradable>[] = [
-    { key: "res", header: tr("Domain or cluster"), cell: (u) => <span className="font-medium">{name(u.resource?.resourceId)}</span>, value: (u) => name(u.resource?.resourceId) },
+    { key: "res", header: tr("Domain or cluster"), cell: (u) => <span className="font-medium">{names.link(u.resource?.resourceId)}</span>, value: (u) => names.name(u.resource?.resourceId) },
     { key: "kind", header: tr("Scope"), width: "7rem", cell: (u) => words(u.resource?.type), value: (u) => u.resource?.type },
-    { key: "bundle", header: tr("Bundle"), cell: (u) => <span className="truncate">{bundle(u.bundleId)?.description ?? u.bundleId}</span>, value: (u) => bundle(u.bundleId)?.description },
+    { key: "bundle", header: tr("Bundle"), cell: (u) => bundleLink(u.bundleId), value: (u) => bundle(u.bundleId)?.description ?? u.bundleId },
     { key: "comp", header: tr("Components"), hideBelow: "lg", cell: (u) => <span className="truncate text-muted">{(u.softwareComponents ?? []).map(component).join(", ") || words(u.bundleType)}</span>, value: (u) => u.bundleType },
     { key: "status", header: tr("Status"), width: "9rem", cell: (u) => <VcfStatus status={u.status} />, value: (u) => u.status },
   ];
   const hcols: Column<Upgrade>[] = [
-    { key: "res", header: tr("Domain or cluster"), cell: (u) => (u.resourceUpgradeSpecs ?? []).map((r) => name(r.resourceId)).join(", ") || "—", value: (u) => u.resourceUpgradeSpecs?.[0]?.resourceId },
-    { key: "bundle", header: tr("Bundle"), cell: (u) => <span className="truncate">{bundle(u.bundleId)?.description ?? u.bundleId}</span>, value: (u) => u.bundleId },
+    {
+      key: "res",
+      header: tr("Domain or cluster"),
+      cell: (u) =>
+        u.resourceUpgradeSpecs?.length
+          ? u.resourceUpgradeSpecs.map((r, i) => (
+              <span key={i}>
+                {i > 0 && ", "}
+                {names.link(r.resourceId)}
+              </span>
+            ))
+          : "—",
+      value: (u) => (u.resourceUpgradeSpecs ?? []).map((r) => names.name(r.resourceId)).join(", "),
+    },
+    { key: "bundle", header: tr("Bundle"), cell: (u) => bundleLink(u.bundleId), value: (u) => bundle(u.bundleId)?.description ?? u.bundleId },
     { key: "when", header: tr("When"), width: "12rem", cell: (u) => (u.resourceUpgradeSpecs?.[0]?.upgradeNow ? tr("Now") : fmtDate(u.resourceUpgradeSpecs?.[0]?.scheduledTimestamp)), value: (u) => u.resourceUpgradeSpecs?.[0]?.scheduledTimestamp },
     { key: "status", header: tr("Status"), width: "9rem", cell: (u) => <VcfStatus status={u.status} />, value: (u) => u.status },
+    {
+      key: "task",
+      header: tr("Task"),
+      width: "9rem",
+      hideBelow: "md",
+      mono: true,
+      cell: (u) =>
+        u.taskId ? (
+          <Link to={taskPath(u.taskId)} className="text-cable hover:underline">
+            {u.taskId}
+          </Link>
+        ) : (
+          "—"
+        ),
+      value: (u) => u.taskId,
+    },
   ];
   return (
     <>
@@ -97,7 +135,7 @@ export function Upgrades() {
         loading={ups.isPending}
         tableId="vcf-upgradables"
         noun={tr("upgrades")}
-        rowLabel={(u) => name(u.resource?.resourceId)}
+        rowLabel={(u) => names.name(u.resource?.resourceId)}
         empty={tr("Nothing to upgrade: download a bundle, or everything is current.")}
         onRefresh={() => ups.refetch()}
         refreshing={ups.isFetching}
@@ -119,8 +157,8 @@ export function Upgrades() {
         empty={tr("No upgrades yet.")}
         rowActions={(u) => [(u.status === "SCHEDULED" || u.status === "PENDING") && { label: tr("Reschedule…"), icon: "clock", onSelect: () => setRescheduling(u) }]}
       />
-      {prechecking && <PrecheckDialog u={prechecking} name={name(prechecking.resource?.resourceId)} onClose={() => setPrechecking(null)} />}
-      {upgrading && <UpgradeDialog u={upgrading} name={name(upgrading.resource?.resourceId)} bundle={bundle(upgrading.bundleId)?.description ?? upgrading.bundleId ?? ""} onClose={() => setUpgrading(null)} />}
+      {prechecking && <PrecheckDialog u={prechecking} name={names.name(prechecking.resource?.resourceId)} onClose={() => setPrechecking(null)} />}
+      {upgrading && <UpgradeDialog u={upgrading} name={names.name(upgrading.resource?.resourceId)} bundle={bundle(upgrading.bundleId)?.description ?? upgrading.bundleId ?? ""} onClose={() => setUpgrading(null)} />}
       {rescheduling && <RescheduleDialog u={rescheduling} onClose={() => setRescheduling(null)} />}
     </>
   );
@@ -201,24 +239,24 @@ interface Assessment {
   completionTimestamp?: string;
 }
 
-/** One finding of a check run: a nested error or a notification, with what to do about it. */
+/** One finding of a check run: a nested error or a notification, where it is, what to do about it. */
 interface Finding {
   severity: string;
+  /** The labels of the errors above this one (e.g. the domain, then the cluster). */
+  resource: string;
   text: string;
   fix?: string;
 }
 
-/** `where`: the labels of the errors above this one (e.g. the domain, then the cluster), so a
- * finding says which resource it is about. */
 function findings(e: VcfError | undefined, out: Finding[] = [], where: string[] = []): Finding[] {
   if (!e) return out;
-  const at = (text: string) => (where.length ? `${where.join(" › ")}: ${text}` : text);
+  const resource = where.join(" › ");
   for (const n of e.notifications ?? []) {
-    out.push({ severity: n.severity ?? "INFO", text: at([n.message, n.impactMessage].filter(Boolean).join(" ")), fix: (n.remediations ?? []).map((r) => r.message).filter(Boolean).join(" ") || undefined });
+    out.push({ severity: n.severity ?? "INFO", resource, text: [n.message, n.impactMessage].filter(Boolean).join(" "), fix: (n.remediations ?? []).map((r) => r.message).filter(Boolean).join(" ") || undefined });
   }
   for (const x of e.nestedErrors ?? []) {
     if ((x.nestedErrors ?? []).length || (x.notifications ?? []).length) findings(x, out, x.label ? [...where, x.label] : where);
-    else if (x.message || x.label) out.push({ severity: x.errorType ?? "ERROR", text: at([x.label, x.message].filter(Boolean).join(": ")), fix: x.remediationMessage });
+    else if (x.message || x.label) out.push({ severity: x.errorType ?? "ERROR", resource, text: [x.label, x.message].filter(Boolean).join(": "), fix: x.remediationMessage });
   }
   return out;
 }
@@ -226,15 +264,24 @@ function findings(e: VcfError | undefined, out: Finding[] = [], where: string[] 
 const sevTone = (s: string) => (/ERROR|FAIL|CRITICAL/i.test(s) ? "warn" : "neutral");
 
 /**
+ * A precheck run's page, under Upgrades (which stays the current menu entry); `resource` (the
+ * domain or cluster checked) names it: the run's own answer doesn't say.
+ */
+export const precheckPath = (id: string, resource?: string) => `/admin/vcf/upgrades/prechecks/${enc(id)}${resource ? `?resource=${enc(resource)}` : ""}`;
+
+/**
  * Upgrade precheck as SDDC Manager check sets (VCF 5.2 and 9.x): asks which UPGRADE check sets
- * apply to the domain, runs the chosen ones and follows the run. Checks change nothing.
+ * apply to the domain and runs the chosen ones; the run is followed on its own page. Checks
+ * change nothing.
  */
 function PrecheckDialog({ u, name, onClose }: { u: Upgradable; name: string; onClose: () => void }) {
+  const navigate = useNavigate();
   const domains = useVcfList<Domain>("domains");
   const rid = u.resource?.resourceId;
   const domainId = u.resource?.type === "DOMAIN" ? rid : (domains.data ?? []).find((d) => (d.clusters ?? []).some((c) => c.id === rid))?.id;
   const query = useQuery({
-    queryKey: ["vcf", "check-sets", "query", domainId],
+    // Not under ["vcf"]: starting the run refreshes the platform's lists, not this query.
+    queryKey: ["vcf-check-sets", "query", domainId],
     queryFn: () => vcf.post<{ queryId: string; resources?: CheckResource[] }>("system/check-sets/queries", { checkSetType: "UPGRADE", domains: [{ domainId }] } as unknown as Json),
     enabled: !!domainId,
     retry: false,
@@ -251,65 +298,37 @@ function PrecheckDialog({ u, name, onClose }: { u: Upgradable; name: string; onC
     setPicked(Object.fromEntries(pick.flatMap((r) => (r.checkSets ?? []).map((c) => [key(r, c), true]))));
   }, [query.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = resources.map((r) => ({ ...r, checkSets: (r.checkSets ?? []).filter((c) => picked?.[key(r, c)]) })).filter((r) => r.checkSets.length > 0);
-  const [run, setRun] = useState<Assessment | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const live = useRef(true);
-  useEffect(() => () => void (live.current = false), []);
-  async function start() {
-    setBusy(true);
-    setError(null);
-    try {
-      const t = await vcf.post<Task>("system/check-sets", {
-        queryId: query.data!.queryId,
-        resources: chosen.map((r) => ({ resourceName: r.resourceName, resourceId: r.resourceId, resourceType: r.resourceType, domain: r.domain, checkSets: r.checkSets.map((c) => ({ checkSetId: c.checkSetId })) })),
-      } as unknown as Json);
-      let a: Assessment = { status: "IN_PROGRESS" };
-      setRun(a);
-      for (let i = 0; live.current && a.status === "IN_PROGRESS" && i < 400; i++) {
-        await sleep(3000);
-        a = await vcf.get<Assessment>(`system/check-sets/${enc(t.id)}`);
-        if (live.current) setRun(a);
-      }
-    } catch (e) {
-      if (live.current) setError(e);
-    } finally {
-      if (live.current) setBusy(false);
-    }
-  }
-  const found = run ? [...findings(run.validationResult), ...(run.inputValidationErrors ?? []).flatMap((e) => findings({ nestedErrors: [e] }))] : [];
   return (
-    <Dialog
-      open
+    <VcfAction
       onClose={onClose}
       size="lg"
       title={tr("Precheck of {name}", { name })}
       description={tr("Checks that the domain or cluster is ready for the upgrade: it changes nothing.")}
-      footer={
-        <>
-          <Button type="button" onClick={onClose}>
-            {tr("Close")}
-          </Button>
-          {!run && (
-            <Button type="button" variant="primary" disabled={busy || chosen.length === 0} onClick={start}>
-              {tr("Run checks")}
-            </Button>
-          )}
-        </>
+      submitLabel={tr("Run checks")}
+      canSubmit={!!query.data && chosen.length > 0}
+      done={tr("Precheck started")}
+      run={() =>
+        vcf.post<Task>("system/check-sets", {
+          queryId: query.data!.queryId,
+          resources: chosen.map((r) => ({ resourceName: r.resourceName, resourceId: r.resourceId, resourceType: r.resourceType, domain: r.domain, checkSets: r.checkSets.map((c) => ({ checkSetId: c.checkSetId })) })),
+        } as unknown as Json)
       }
+      onDone={(t) => t?.id && navigate(precheckPath(t.id, rid))}
     >
-      <ErrorNotice error={domains.error ?? query.error ?? error} />
+      <ErrorNotice error={domains.error ?? query.error} />
       {!domainId && domains.data && <p className="text-sm text-muted">{tr("The domain of this cluster wasn't found.")}</p>}
       {query.isFetching && <p className="text-sm text-muted">{tr("Finding the checks that apply…")}</p>}
-      {!run && query.data && (
+      {query.data && (
         <div className="space-y-3">
           {resources.length === 0 && <p className="text-sm text-muted">{tr("SDDC Manager has no upgrade checks for this domain.")}</p>}
           {resources.map((r) => (
             <div key={r.resourceId} className="rounded-md border border-line p-3">
-              <div className="mb-2 flex items-center gap-2 text-sm">
-                <span className="font-medium">{r.resourceName ?? r.resourceId}</span>
+              <div className="mb-2 flex min-w-0 items-center gap-2 text-sm">
+                <span className="min-w-0 truncate font-medium" title={r.resourceName ?? r.resourceId}>
+                  {r.resourceName ?? r.resourceId}
+                </span>
                 <Badge>{words(r.resourceType)}</Badge>
-                {r.resourceVersion && <span className="text-muted">{r.resourceVersion}</span>}
+                {r.resourceVersion && <span className="shrink-0 text-muted">{r.resourceVersion}</span>}
               </div>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {(r.checkSets ?? []).map((c) => (
@@ -322,32 +341,74 @@ function PrecheckDialog({ u, name, onClose }: { u: Upgradable; name: string; onC
           ))}
         </div>
       )}
-      {run && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-3 text-sm">
-            <VcfStatus status={run.status === "COMPLETED_WITH_SUCCESS" ? "SUCCESSFUL" : run.status === "COMPLETED_WITH_FAILURE" ? "FAILED" : "IN_PROGRESS"} />
-            {run.status === "IN_PROGRESS" && <span className="text-muted">{tr("Checking… (this can take several minutes)")}</span>}
-            {run.completionTimestamp && <span className="text-muted">{fmtDate(run.completionTimestamp)}</span>}
-          </div>
-          {run.validationResult?.message && <p className="text-sm">{run.validationResult.message}</p>}
-          {found.length > 0 ? (
-            <ul className="divide-y divide-line rounded-md border border-line text-sm">
-              {found.map((f, i) => (
-                <li key={i} className="space-y-1 px-3 py-2">
-                  <div className="flex items-start gap-2">
-                    <Badge tone={sevTone(f.severity)}>{words(f.severity)}</Badge>
-                    <span className="min-w-0 flex-1">{f.text}</span>
-                  </div>
-                  {f.fix && <p className="text-xs text-muted">{f.fix}</p>}
-                </li>
-              ))}
-            </ul>
+    </VcfAction>
+  );
+}
+
+type FindingRow = Finding & { n: number };
+
+/** A precheck run: followed while SDDC Manager checks, then its findings. */
+export function PrecheckDetail() {
+  const { id = "" } = useParams();
+  const [params] = useSearchParams();
+  const resource = params.get("resource");
+  const names = useNames();
+  const check = useQuery({
+    queryKey: ["vcf", `system/check-sets/${id}`],
+    queryFn: async () => (await vcf.get<Assessment>(`system/check-sets/${enc(id)}`)) ?? null,
+    refetchInterval: (q) => (q.state.data?.status === "IN_PROGRESS" ? 3000 : false),
+  });
+  const run = check.data;
+  // SDDC Manager answers 404 (or nothing) for a run it doesn't have.
+  const gone = check.data === null || (check.error instanceof ApiError && check.error.status === 404);
+  const checking = run?.status === "IN_PROGRESS";
+  const rows: FindingRow[] | undefined = run ? [...findings(run.validationResult), ...(run.inputValidationErrors ?? []).flatMap((e) => findings({ nestedErrors: [e] }))].map((f, n) => ({ ...f, n })) : undefined;
+  const columns: Column<FindingRow>[] = [
+    { key: "severity", header: tr("Severity"), width: "7rem", cell: (f) => <Badge tone={sevTone(f.severity)}>{words(f.severity)}</Badge>, value: (f) => f.severity },
+    { key: "resource", header: tr("Resource"), width: "13rem", hideBelow: "md", cell: (f) => f.resource || "—", value: (f) => f.resource },
+    { key: "finding", header: tr("Finding"), wrap: true, className: "break-words", cell: (f) => f.text, value: (f) => f.text },
+    { key: "fix", header: tr("Remediation"), wrap: true, className: "break-words", cell: (f) => (f.fix ? <span className="text-muted">{f.fix}</span> : "—"), value: (f) => f.fix },
+  ];
+  return (
+    <>
+      <Link to="/admin/vcf/upgrades" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <Icon name="arrow-left" className="size-3.5" />
+        {tr("Upgrades")}
+      </Link>
+      <PageHeader
+        title={resource ? tr("Precheck of {name}", { name: names.name(resource) }) : tr("Upgrade precheck")}
+        description={
+          run ? (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <VcfStatus status={run.status} />
+              {checking && <span>· {tr("Checking… (this can take several minutes)")}</span>}
+              {run.completionTimestamp && <span>· {fmtDate(run.completionTimestamp)}</span>}
+            </span>
           ) : (
-            run.status !== "IN_PROGRESS" && <p className="text-sm text-muted">{tr("No findings.")}</p>
-          )}
-        </div>
+            tr("Checks that the domain or cluster is ready for the upgrade: it changes nothing.")
+          )
+        }
+      />
+      <ErrorNotice error={gone ? null : check.error} className="mb-4" />
+      {check.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
+      {gone && <p className="text-sm text-muted">{tr("This precheck run is not in SDDC Manager any more.")}</p>}
+      {run && (
+        <>
+          {run.validationResult?.message && <p className="mb-4 max-w-[100ch] text-sm break-words">{run.validationResult.message}</p>}
+          <DataTable
+            rows={rows}
+            columns={columns}
+            rowKey={(f) => String(f.n)}
+            tableId="vcf-precheck-findings"
+            noun={tr("findings")}
+            rowLabel={(f) => f.text}
+            empty={checking ? tr("Checking… (this can take several minutes)") : tr("No findings.")}
+            onRefresh={() => check.refetch()}
+            refreshing={check.isFetching}
+          />
+        </>
       )}
-    </Dialog>
+    </>
   );
 }
 
@@ -497,7 +558,7 @@ export function SystemSettings() {
     <>
       <PageHeader title={tr("Settings")} description={tr("DNS and NTP servers SDDC Manager configures on every component, and the account it downloads bundles with.")} />
       {deprecated && (
-        <p className="mb-4 text-sm text-warn">
+        <p className="mb-4 text-sm text-[#9a6412] dark:text-led-amber">
           {tr("SDDC Manager {v} marks its DNS and NTP settings as deprecated: they still work, but may be removed in a later release. Each vCenter's own settings are on the vCenter appliance page.", { v: sddc.data?.elements?.[0]?.version ?? "" })}
         </p>
       )}

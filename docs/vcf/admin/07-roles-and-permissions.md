@@ -21,8 +21,16 @@ shows every role of every vCenter:
 
 ![vCenter roles](../images/admin/07-vcenter-roles.png)
 
-Built-in roles (Administrator, Read-only, …) can't be changed: **⋮ → View privileges** shows them, and
-**⋮ → Clone** starts a custom role from them.
+Click a role's name to open its page. **Details** shows the name, description, *Built in* or *Custom*, how
+many privileges it holds, the vCenter and the ID. **Privileges** shows the privilege groups with the
+role's privileges ticked: **Only this role's privileges** (on at first) hides the others, and
+**Search privileges** finds one by name or ID. The buttons at the top (**Edit**, **Clone**, **Delete role**)
+do the same as the row's **⋮** menu.
+
+![A role's page](../images/admin/07-role-page.png)
+
+Built-in roles (Administrator, Read-only, …) can't be changed: their page and menu offer only **Clone**,
+which starts a custom role from them.
 
 ## Create a custom role
 
@@ -39,10 +47,10 @@ Built-in roles (Administrator, Read-only, …) can't be changed: **⋮ → View 
 
 ## Edit or delete a custom role
 
-- **⋮ → Edit** renames the role or changes its privileges. Changes apply at once to everyone with this role,
-  on every object it is given on.
-- **⋮ → Delete role** removes it. vCenter refuses while a permission still uses the role: remove those
-  permissions first.
+- **⋮ → Edit** (or **Edit** on the role's page) renames the role or changes its privileges. Changes apply at
+  once to everyone with this role, on every object it is given on.
+- **⋮ → Delete role** (or **Delete role** on its page) removes it. vCenter refuses while a permission still
+  uses the role: remove those permissions first.
 
 ![Edit role dialog with the privileges of one group](../images/admin/07-edit-role.png)
 

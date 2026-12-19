@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { ActionMenu } from "@/components/Menu";
 import { Picker } from "@/components/Picker";
+import { SimpleTable } from "@/components/SimpleTable";
 import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { useTab } from "@/lib/useTab";
@@ -83,6 +84,8 @@ export default function Folders() {
         onRefresh={list.refetch}
         refreshing={list.fetching}
         rowActions={(r) => [
+          { label: tr("View details"), icon: "eye", onSelect: () => navigate(folderPath(r.f.vc, r.f.folder)) },
+          "-",
           { label: tr("Create subfolder"), icon: "folder-plus", onSelect: () => setCreating({ vc: r.f.vc, parent: r.f.folder }) },
           { label: tr("Permissions"), icon: "shield", onSelect: () => navigate(`${folderPath(r.f.vc, r.f.folder)}?tab=permissions`) },
           ...(isRoot(r.f)
@@ -198,7 +201,7 @@ export function FolderDetail() {
                   <Detail label={tr("Path")}>{me.path}</Detail>
                   <Detail label={tr("Parent folder")}>
                     {parent ? (
-                      <Link to={folderPath(vc, parent.f.folder)} className="text-cable hover:underline">
+                      <Link to={folderPath(vc, parent.f.folder)} className="text-cable hover:underline" title={parent.path}>
                         {parent.path}
                       </Link>
                     ) : (
@@ -213,21 +216,29 @@ export function FolderDetail() {
                 </dl>
               </Card>
               <Card flush title={tr("Subfolders ({n})", { n: subfolders.length })}>
-                {subfolders.length === 0 ? (
-                  <p className="px-5 py-4 text-sm text-muted">{tr("No subfolders.")}</p>
-                ) : (
-                  <ul className="divide-y divide-line">
-                    {subfolders.map((r) => (
-                      <li key={r.f.folder} className="flex items-center gap-3 px-5 py-2.5 text-sm">
-                        <Icon name="folder" className="size-4 shrink-0 text-muted" />
-                        <Link to={folderPath(vc, r.f.folder)} className="min-w-0 flex-1 truncate font-medium text-cable hover:underline">
-                          {r.f.name}
-                        </Link>
-                        <span className="shrink-0 text-xs text-muted">{tr("{vms} VMs · {folders} folders", { vms: r.f.vms, folders: r.f.folders })}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <SimpleTable
+                  rows={subfolders}
+                  rowKey={(r) => r.f.folder}
+                  empty={tr("No subfolders.")}
+                  minWidth="20rem"
+                  columns={[
+                    {
+                      key: "name",
+                      header: tr("Name"),
+                      cell: (r) => (
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Icon name="folder" className="size-4 shrink-0 text-muted" />
+                          <Link to={folderPath(vc, r.f.folder)} className="truncate font-medium text-cable hover:underline">
+                            {r.f.name}
+                          </Link>
+                        </span>
+                      ),
+                      title: (r) => r.f.name,
+                    },
+                    { key: "vms", header: tr("VMs"), width: "5.5rem", className: "text-right tabular-nums", cell: (r) => r.f.vms },
+                    { key: "folders", header: tr("Subfolders"), width: "7.5rem", className: "text-right tabular-nums", cell: (r) => r.f.folders },
+                  ]}
+                />
               </Card>
             </section>
           )}
@@ -245,7 +256,7 @@ export function FolderDetail() {
                 empty={tr("No virtual machines in this folder.")}
                 onRefresh={() => vms.refetch()}
                 refreshing={vms.isFetching}
-                rowActions={(v) => actions.menu({ ...v, vc }, invalidate)}
+                rowActions={(v) => [{ label: tr("View details"), icon: "eye", onSelect: () => navigate(vmPath(vc, v.vm)) }, "-", ...actions.menu({ ...v, vc }, invalidate)]}
               />
               {actions.dialogs}
             </>

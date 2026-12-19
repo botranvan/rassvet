@@ -83,10 +83,18 @@ and sends them only to the SDDC Manager; they never reach the browser. Look them
 **Management → Passwords** ([Certificates, passwords and backups](09-certificates-passwords-backups.md)).
 
 The list shows each domain's **Type** (*Management* or *VI*), **Status**, number of **Clusters**, **vCenter
-Server**, **NSX Manager** and **SSO domain**. Click a name (or **⋮ → View details**) to see its clusters with
-host count and datastore type.
+Server**, **NSX Manager** and **SSO domain**. Click a domain's name to open its page:
+
+- **Overview**: **Details** (name, type, status, vCenter Server, NSX Manager, SSO domain, ID) and
+  **Capacity** (hosts, and CPU, memory and storage use of its clusters).
+- **Clusters**: the domain's clusters with **Name**, **Status**, **Hosts**, **Primary datastore**, **Storage
+  type** and **Stretched**; each row's **⋮** has the cluster actions of section 5.
+
+A VI workload domain's page has **Delete** at the top, like **⋮ → Delete workload domain** in the list.
 
 ![Workload domains](../images/admin/02-workload-domains.png)
+
+![A workload domain's page, Clusters tab](../images/admin/02-domain-page.png)
 
 ## 4. Cluster fields
 
@@ -101,7 +109,7 @@ The same fields appear when you create a domain or a cluster:
 | **Distributed switch name** | empty: `<cluster>-vds01`. One switch carries management, vMotion, vSAN and NSX; its port groups are named `<cluster>-vds01-pg-mgmt`, `-pg-vmotion`, `-pg-vsan` |
 | **Physical NICs of each host** | 2 to 8, e.g. `vmnic0, vmnic1` |
 | **NSX host overlay VLAN** | 0 to 4094: the VLAN of the hosts' tunnel endpoints (TEP) |
-| **Hosts** | tick free hosts; the counter shows how many you need |
+| **Hosts** | tick free hosts in the table (**FQDN**, **Storage**, **Network pool**; a filter box once there are 8 or more); the counter shows how many you need |
 
 ## 5. Clusters: create, expand, shrink, rename, delete
 

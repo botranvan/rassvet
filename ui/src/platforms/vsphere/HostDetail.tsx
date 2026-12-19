@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
+import { SimpleTable } from "@/components/SimpleTable";
 import { Badge, Card, Detail, ErrorNotice, Icon, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
 import { PermissionsPanel } from "./Permissions";
 import { fmtDate } from "@/lib/format";
@@ -158,21 +159,18 @@ export function HostDetail() {
                   </div>
                 </Card>
                 <Card flush title={tr("Physical adapters ({n})", { n: d.nics.length })}>
-                  {d.nics.length === 0 ? (
-                    <p className="px-5 py-4 text-sm text-muted">{tr("None reported.")}</p>
-                  ) : (
-                    <ul className="divide-y divide-line">
-                      {d.nics.map((n) => (
-                        <li key={n.device} className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-2.5 text-sm">
-                          <span className="font-medium">{n.device}</span>
-                          <span className="min-w-0 truncate text-muted">
-                            <Mono>{n.mac}</Mono> · {n.driver}
-                          </span>
-                          {speed(n)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <SimpleTable
+                    rows={d.nics}
+                    rowKey={(n) => n.device}
+                    empty={tr("None reported.")}
+                    minWidth="28rem"
+                    columns={[
+                      { key: "device", header: tr("Device"), width: "6.5rem", cell: (n) => <span className="font-medium">{n.device}</span>, title: (n) => n.device },
+                      { key: "mac", header: tr("MAC address"), width: "10.5rem", mono: true, cell: (n) => n.mac || "—" },
+                      { key: "driver", header: tr("Driver"), cell: (n) => n.driver || "—" },
+                      { key: "speed", header: tr("Link speed"), width: "10rem", cell: speed },
+                    ]}
+                  />
                 </Card>
               </div>
             </section>

@@ -1,18 +1,21 @@
 /**
- * DRS rules and groups of a cluster (vim25 `configurationEx.rule` / `.group`,
- * `/api/platform/vim/<vc>/clusters/<c>/rules|groups`): VM-VM rules that keep VMs together
- * (affinity) or apart (anti-affinity), like OpenStack server groups; VM-host rules that tie a
- * VM group to a host group; and those groups. Dependency rules are listed and can be deleted.
+ * DRS rules and groups of a cluster, the "DRS rules" tab of its page (vim25
+ * `configurationEx.rule` / `.group`, `/api/platform/vim/<vc>/clusters/<c>/rules|groups`): VM-VM
+ * rules that keep VMs together (affinity) or apart (anti-affinity), like OpenStack server groups;
+ * VM-host rules that tie a VM group to a host group; and those groups. Dependency rules are
+ * listed and can be deleted.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Dialog } from "@/components/Dialog";
+import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
+import { type Column, DataTable } from "@/components/DataTable";
 import { MultiPicker, Picker } from "@/components/Picker";
-import { Badge, Button, ErrorNotice, Field, Icon, Input, StatusDot, Switch, Tabs } from "@/components/ui";
-import { ActionMenu } from "@/components/Menu";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, type Status, StatusDot, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { type Host, type VmSummary, useVs, vim, waitTask } from "./api";
+import { hostPath } from "./HostDetail";
+import { vmPath } from "./VirtualMachines";
 
 const enc = encodeURIComponent;
 
@@ -86,13 +89,13 @@ function RuleForm({ vc, cluster, rule, onClose }: { vc: string; cluster: string;
         <Field label={tr("Rule")}>{(id) => <Picker id={id} value={v.kind} onChange={(k) => set({ kind: k })} disabled={!!rule} options={KINDS.map((k) => ({ ...k, label: tr(k.label), description: tr(k.description) }))} />}</Field>
         {vmHost ? (
           <>
-            <Field label={tr("VM group")} hint={groups.data && !vmGroups.length ? tr("Create a VM group on the Groups tab first.") : undefined}>
+            <Field label={tr("VM group")} hint={groups.data && !vmGroups.length ? tr("Add a VM group first, in Groups below the rules.") : undefined}>
               {(id) => <Picker id={id} value={v.vm_group} onChange={(g) => set({ vm_group: g })} loading={groups.isPending} options={groupOpts(vmGroups)} />}
             </Field>
             <Field label={tr("Relation")} hint={tr("A must rule is never broken, even by HA; a should rule lets DRS break it when it has to.")}>
               {(id) => <Picker id={id} value={v.relation} onChange={(r) => set({ relation: r })} options={RELATIONS.map((r) => ({ value: r.value, label: tr(r.label) }))} />}
             </Field>
-            <Field label={tr("Host group")} hint={groups.data && !hostGroups.length ? tr("Create a host group on the Groups tab first.") : undefined}>
+            <Field label={tr("Host group")} hint={groups.data && !hostGroups.length ? tr("Add a host group first, in Groups below the rules.") : undefined}>
               {(id) => <Picker id={id} value={v.host_group} onChange={(g) => set({ host_group: g })} loading={groups.isPending} options={groupOpts(hostGroups)} />}
             </Field>
             <ErrorNotice error={groups.error} />
@@ -170,117 +173,194 @@ type Sub =
   | { t: "edit-group"; g: DrsGroup }
   | { t: "del-group"; g: DrsGroup };
 
-export function DrsRulesDialog({ vc, cluster, name, onClose }: { vc: string; cluster: string; name: string; onClose: () => void }) {
-  const q = useQuery({
+const ruleState = (r: DrsRule): { status: Status; label: string } =>
+  !r.enabled ? { status: "off", label: tr("Disabled") } : r.in_compliance === false ? { status: "warn", label: tr("Not in compliance") } : { status: "ok", label: tr("Enabled") };
+const nameOf = (m: { id: string; name: string }) => m.name || m.id;
+const groupKind = (g: DrsGroup) => (g.kind === "vm" ? tr("VM group") : tr("Host group"));
+
+/** "3 · web-01, web-02, web-03": the count first, so it still shows when the names are cut. */
+function Listed({ names }: { names: string[] }) {
+  if (!names.length) return <span className="text-muted">{tr("Empty")}</span>;
+  return (
+    <>
+      <span className="text-muted tabular-nums">{names.length} ·</span> {names.join(", ")}
+    </>
+  );
+}
+
+/** The VMs or hosts of a rule or group, each a link to its page. */
+function MemberLinks({ vc, kind, members }: { vc: string; kind: "vm" | "host"; members: { id: string; name: string }[] }) {
+  if (!members.length) return <span className="text-muted">{tr("Empty")}</span>;
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1">
+      {members.map((m) => (
+        <li key={m.id} className="max-w-full min-w-0">
+          <Link to={kind === "vm" ? vmPath(vc, m.id) : hostPath(vc, m.id)} title={nameOf(m)} className="flex min-w-0 items-center gap-1.5 text-cable hover:underline">
+            <Icon name={kind === "vm" ? "monitor" : "server"} className="size-3.5 text-muted" />
+            <span className="truncate">{nameOf(m)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A label and its value in a row's sub-row. */
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-4 gap-y-1 py-1.5 text-sm sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+      <dt className="truncate text-muted" title={label}>
+        {label}
+      </dt>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  );
+}
+
+/** The "DRS rules" tab of a cluster's page: its rules, its VM and host groups, and their forms. */
+export function DrsRulesPanel({ vc, cluster, drsOn }: { vc: string; cluster: string; drsOn?: boolean }) {
+  const rules = useQuery({
     queryKey: ["vsphere", vc, "vim:drs-rules", cluster],
     queryFn: () => vim.get<DrsRule[]>(vc, `clusters/${enc(cluster)}/rules`),
     retry: false,
   });
   const groups = useGroups(vc, cluster);
-  const [tab, setTab] = useState("rules");
   const [sub, setSub] = useState<Sub | null>(null);
   const close = () => setSub(null);
-  const usedBy = (g: DrsGroup) => (q.data ?? []).filter((r) => r.vm_group === g.name || r.host_group === g.name).map((r) => r.name);
+  const usedBy = (g: DrsGroup) => (rules.data ?? []).filter((r) => r.vm_group === g.name || r.host_group === g.name).map((r) => r.name);
+  const group = (kind: "vm" | "host", name: string | null) => groups.data?.find((g) => g.kind === kind && g.name === name);
+  const ruleColumns: Column<DrsRule>[] = [
+    { key: "name", header: tr("Name"), cell: (r) => <span className="font-medium">{r.name}</span>, value: (r) => r.name },
+    {
+      key: "kind",
+      header: tr("Type"),
+      width: "12rem",
+      // Wraps rather than cuts: the "Must" badge goes under the type when both don't fit.
+      wrap: true,
+      cell: (r) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={r.kind === "anti-affinity" ? "accent" : "neutral"}>{tr(KIND_LABEL[r.kind] ?? r.kind)}</Badge>
+          {r.mandatory && <Badge tone="warn">{tr("Must")}</Badge>}
+        </span>
+      ),
+      value: (r) => (r.mandatory ? `${tr(KIND_LABEL[r.kind] ?? r.kind)} · ${tr("Must")}` : tr(KIND_LABEL[r.kind] ?? r.kind)),
+    },
+    { key: "applies", header: tr("Applies to"), hideBelow: "sm", cell: (r) => r.detail ?? <Listed names={r.vms.map(nameOf)} />, value: (r) => r.detail ?? r.vms.map(nameOf).join(", ") },
+    { key: "state", header: tr("Status"), width: "11.5rem", cell: (r) => <StatusDot {...ruleState(r)} />, value: (r) => ruleState(r).label },
+  ];
+  const groupColumns: Column<DrsGroup>[] = [
+    {
+      key: "name",
+      header: tr("Name"),
+      cell: (g) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <Icon name={g.kind === "vm" ? "monitor" : "server"} className="text-muted" />
+          <span className="truncate font-medium">{g.name}</span>
+        </span>
+      ),
+      value: (g) => g.name,
+    },
+    { key: "kind", header: tr("Type"), width: "9rem", cell: (g) => <Badge>{groupKind(g)}</Badge>, value: groupKind },
+    { key: "members", header: tr("Members"), hideBelow: "sm", cell: (g) => <Listed names={g.members.map(nameOf)} />, value: (g) => g.members.map(nameOf).join(", ") },
+    { key: "used", header: tr("Used by"), width: "12rem", hideBelow: "md", cell: (g) => usedBy(g).join(", ") || <span className="text-muted">—</span>, value: (g) => usedBy(g).join(", ") },
+  ];
+  const groupLine = (label: string, kind: "vm" | "host", name: string | null) => {
+    const g = group(kind, name);
+    return (
+      <Line label={label}>
+        <p className="truncate font-medium" title={name ?? undefined}>
+          {name ?? "—"}
+        </p>
+        {g && <MemberLinks vc={vc} kind={kind} members={g.members} />}
+      </Line>
+    );
+  };
   return (
-    <>
-      <Dialog
-        open={!sub}
-        // Hiding the list for a sub-dialog fires its close event: only a real close ends the flow.
-        onClose={() => !sub && onClose()}
-        size="xl"
-        title={tr("DRS rules of {name}", { name })}
-        description={tr("Keep VMs on the same host (affinity) or on different hosts (anti-affinity), like server groups, or tie VM groups to host groups. vSphere DRS must be on for rules to apply.")}
-        footer={
-          <>
-            <Button onClick={onClose}>{tr("Close")}</Button>
-            <Button variant="primary" onClick={() => setSub(tab === "rules" ? { t: "add-rule" } : { t: "add-group" })}>
+    <div className="space-y-6">
+      <div className="space-y-1">
+        <p className="max-w-[100ch] text-sm text-muted">{tr("Keep VMs on the same host (affinity) or on different hosts (anti-affinity), like server groups, or tie VM groups to host groups. vSphere DRS must be on for rules to apply.")}</p>
+        {drsOn === false && <p className="text-sm text-[#9a6412] dark:text-led-amber">{tr("DRS is off in this cluster: the rules apply once it is turned on.")}</p>}
+      </div>
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">{rules.data ? tr("Rules ({n})", { n: rules.data.length }) : tr("Rules")}</h2>
+        <ErrorNotice error={rules.error} className="mb-2" />
+        <DataTable
+          rows={rules.data}
+          columns={ruleColumns}
+          rowKey={(r) => String(r.key)}
+          loading={rules.isPending}
+          tableId="vs-drs-rules"
+          noun={tr("rules")}
+          rowLabel={(r) => r.name}
+          empty={tr("No DRS rules in this cluster.")}
+          onRefresh={() => rules.refetch()}
+          refreshing={rules.isFetching}
+          toolbar={
+            <Button className="h-9" onClick={() => setSub({ t: "add-rule" })}>
               <Icon name="plus" />
-              {tab === "rules" ? tr("Add rule") : tr("Add group")}
+              {tr("Add rule")}
             </Button>
-          </>
-        }
-      >
-        <Tabs
-          value={tab}
-          onChange={setTab}
-          className="mb-4"
-          tabs={[
-            { id: "rules", label: tr("Rules ({n})", { n: q.data?.length ?? 0 }) },
-            { id: "groups", label: tr("Groups ({n})", { n: groups.data?.length ?? 0 }) },
+          }
+          expand={(r) => (
+            <dl>
+              {r.kind === "vm-host" ? (
+                <>
+                  {groupLine(tr("VM group"), "vm", r.vm_group)}
+                  <Line label={tr("Relation")}>{tr(RELATIONS.find((x) => x.value === r.relation)?.label ?? r.relation ?? "—")}</Line>
+                  {groupLine(tr("Host group"), "host", r.host_group)}
+                </>
+              ) : r.kind === "dependency" ? (
+                <Line label={tr("Rule")}>{r.detail ?? "—"}</Line>
+              ) : (
+                <Line label={tr("Virtual machines")}>
+                  <MemberLinks vc={vc} kind="vm" members={r.vms} />
+                </Line>
+              )}
+            </dl>
+          )}
+          rowActions={(r) => [
+            editable(r) && { label: tr("Edit"), icon: "pencil", onSelect: () => setSub({ t: "edit-rule", r }) },
+            editable(r) && { label: r.enabled ? tr("Disable") : tr("Enable"), icon: r.enabled ? "pause" : "play", onSelect: () => setSub({ t: "toggle", r }) },
+            "-",
+            { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setSub({ t: "del-rule", r }) },
           ]}
         />
-        {tab === "rules" && (
-          <>
-            <ErrorNotice error={q.error} />
-            {q.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
-            {q.data && q.data.length === 0 && <p className="text-sm text-muted">{tr("No DRS rules in this cluster.")}</p>}
-            {q.data && q.data.length > 0 && (
-              <ul className="divide-y divide-line rounded-lg border border-line">
-                {q.data.map((r) => (
-                  <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-4 px-4 py-3 text-sm">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate font-medium">{r.name}</span>
-                        <Badge tone={r.kind === "anti-affinity" ? "accent" : "neutral"}>{tr(KIND_LABEL[r.kind] ?? r.kind)}</Badge>
-                        {r.mandatory && <Badge tone="warn">{tr("Must")}</Badge>}
-                      </div>
-                      <p className="mt-1 text-xs text-muted">{r.detail ?? (r.vms.map((v) => v.name).join(", ") || "—")}</p>
-                    </div>
-                    <StatusDot
-                      status={!r.enabled ? "off" : r.in_compliance === false ? "warn" : "ok"}
-                      label={!r.enabled ? tr("Disabled") : r.in_compliance === false ? tr("Not in compliance") : tr("Enabled")}
-                    />
-                    <ActionMenu
-                      label={tr("Actions for {name}", { name: r.name })}
-                      items={[
-                        editable(r) && { label: tr("Edit"), icon: "pencil", onSelect: () => setSub({ t: "edit-rule", r }) },
-                        editable(r) && { label: r.enabled ? tr("Disable") : tr("Enable"), icon: r.enabled ? "pause" : "play", onSelect: () => setSub({ t: "toggle", r }) },
-                        editable(r) && "-",
-                        { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setSub({ t: "del-rule", r }) },
-                      ]}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-        {tab === "groups" && (
-          <>
-            <ErrorNotice error={groups.error} />
-            {groups.isPending && <p className="text-sm text-muted">{tr("Loading…")}</p>}
-            {groups.data && groups.data.length === 0 && <p className="text-sm text-muted">{tr("No DRS groups in this cluster.")}</p>}
-            {groups.data && groups.data.length > 0 && (
-              <ul className="divide-y divide-line rounded-lg border border-line">
-                {groups.data.map((g) => {
-                  const used = usedBy(g);
-                  return (
-                    <li key={`${g.kind}/${g.name}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 px-4 py-3 text-sm">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Icon name={g.kind === "vm" ? "monitor" : "server"} className="text-muted" />
-                          <span className="truncate font-medium">{g.name}</span>
-                          <Badge tone="neutral">{g.kind === "vm" ? tr("VM group") : tr("Host group")}</Badge>
-                          {used.length > 0 && <span className="text-xs text-muted">{tr("Used by {rules}", { rules: used.join(", ") })}</span>}
-                        </div>
-                        <p className="mt-1 text-xs text-muted">{g.members.map((m) => m.name).join(", ") || tr("Empty")}</p>
-                      </div>
-                      <ActionMenu
-                        label={tr("Actions for {name}", { name: g.name })}
-                        items={[
-                          { label: tr("Edit members"), icon: "pencil", onSelect: () => setSub({ t: "edit-group", g }) },
-                          "-",
-                          { label: tr("Delete"), icon: "trash", danger: true, disabled: used.length ? tr("Delete the rules that use it first") : undefined, onSelect: () => setSub({ t: "del-group", g }) },
-                        ]}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </>
-        )}
-      </Dialog>
+      </section>
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">{groups.data ? tr("Groups ({n})", { n: groups.data.length }) : tr("Groups")}</h2>
+        <ErrorNotice error={groups.error} className="mb-2" />
+        <DataTable
+          rows={groups.data}
+          columns={groupColumns}
+          rowKey={(g) => `${g.kind}/${g.name}`}
+          loading={groups.isPending}
+          tableId="vs-drs-groups"
+          noun={tr("groups")}
+          rowLabel={(g) => g.name}
+          empty={tr("No DRS groups in this cluster.")}
+          onRefresh={() => groups.refetch()}
+          refreshing={groups.isFetching}
+          toolbar={
+            <Button className="h-9" onClick={() => setSub({ t: "add-group" })}>
+              <Icon name="plus" />
+              {tr("Add group")}
+            </Button>
+          }
+          expand={(g) => (
+            <dl>
+              <Line label={g.kind === "vm" ? tr("Virtual machines") : tr("Hosts")}>
+                <MemberLinks vc={vc} kind={g.kind} members={g.members} />
+              </Line>
+              <Line label={tr("Used by")}>{usedBy(g).join(", ") || "—"}</Line>
+            </dl>
+          )}
+          rowActions={(g) => [
+            { label: tr("Edit members"), icon: "pencil", onSelect: () => setSub({ t: "edit-group", g }) },
+            "-",
+            { label: tr("Delete"), icon: "trash", danger: true, disabled: usedBy(g).length ? tr("Delete the rules that use it first") : undefined, onSelect: () => setSub({ t: "del-group", g }) },
+          ]}
+        />
+      </section>
       {sub?.t === "add-rule" && <RuleForm vc={vc} cluster={cluster} onClose={close} />}
       {sub?.t === "edit-rule" && <RuleForm vc={vc} cluster={cluster} rule={sub.r} onClose={close} />}
       {sub?.t === "add-group" && <GroupForm vc={vc} cluster={cluster} onClose={close} />}
@@ -324,6 +404,6 @@ export function DrsRulesDialog({ vc, cluster, name, onClose }: { vc: string; clu
           <p className="text-sm">{tr("Only the group goes; its VMs and hosts are not changed.")}</p>
         </PlatformAction>
       )}
-    </>
+    </div>
   );
 }

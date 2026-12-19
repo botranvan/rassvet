@@ -9,37 +9,45 @@ tasks are on **SDDC Manager → Certificates** and, on the **Management** menu, 
 
 ## SDDC Manager certificates
 
-**SDDC Manager → Certificates** shows the certificates of the SDDC Manager, vCenter Server and
-NSX Manager of one workload domain — choose the domain in the selector above the list. Columns: **Issued to**,
-**Component**, **Issued by**, **Valid until**, **Expires in** (amber under 30 days) and **Status**.
-**⋮ → View details** shows the subject, alternative names, serial number, thumbprint, key size and the PEM.
+**SDDC Manager → Certificates** has three tabs: **Certificates**, **CSRs** and **Certificate authority**. The
+first two work on one workload domain: choose it in the **Workload domain** selector at the top right.
+
+The **Certificates** tab shows the certificates of the domain's SDDC Manager, vCenter Server and NSX Manager.
+Columns: **Issued to**, **Component**, **Issued by**, **Valid until**, **Expires in** (amber under 30 days) and
+**Status**. **▸** in front of a certificate shows its subject, issuer, validity, alternative names, serial
+number, thumbprint and key size, and the PEM with copy and download. A row's **⋮** starts **Generate CSR**,
+**Generate certificate**, **Install certificate** or **Upload signed certificate** for that component alone;
+the buttons above the table do the same for several components.
 
 ![SDDC Manager certificates of a workload domain](../images/admin/09-sddc-certificates.png)
 
 ### 1. Configure the certificate authority
 
-1. Click **Certificate authority**. The dialog lists the configured CA, if any.
-2. Click **Configure Microsoft CA** (an Active Directory Certificate Services server) and enter the
-   **Server URL** (e.g. `https://ca01.rainpole.io/certsrv`), **Template**, **User** and **Password**; or
-   **Configure OpenSSL CA** (built into SDDC Manager) and enter the **Common name**, **Country (2 letters)**,
-   **State**, **Locality**, **Organization** and **Organizational unit**.
+1. Open the **Certificate authority** tab. It has a card for the **Microsoft CA** (an Active Directory
+   Certificate Services server) and one for the **OpenSSL CA** (built into SDDC Manager), with the settings
+   of the one that is configured, or *Not configured*.
+2. Click **Configure** on the card. For Microsoft enter the **Server URL** (e.g.
+   `https://ca01.rainpole.io/certsrv`), **Template**, **User** and **Password**; for OpenSSL the
+   **Common name**, **Country (2 letters)**, **State**, **Locality**, **Organization** and
+   **Organizational unit**.
 3. Click **Save**. The password is sent once to SDDC Manager, which keeps it.
 
-Reconfiguring an existing CA changes only the template (Microsoft) or the common name (OpenSSL). **Remove**
-removes a CA; installed certificates stay.
+**Reconfigure** on a configured CA changes only the template (Microsoft) or the common name (OpenSSL).
+**Remove** removes a CA; installed certificates stay.
 
-![Certificate authority dialog](../images/admin/09-certificate-authority.png)
+![Certificate authority tab](../images/admin/09-certificate-authority.png)
 
 ### 2. Generate CSRs
 
-1. Click **Generate CSRs** and tick the components (all are ticked).
+1. On the **CSRs** tab, click **Generate CSRs** and tick the components (all are ticked).
 2. Fill in **Country (2 letters)**, **State**, **Locality**, **Organization**, **Organizational unit**,
    optionally **Email (optional)**, and choose the **Key size** (RSA 2048, 3072 or 4096).
 3. Click **Generate** and follow the task under **SDDC Manager → Tasks**.
 
 ![Generate CSRs dialog](../images/admin/09-generate-csrs.png)
 
-The private keys stay in SDDC Manager. **View CSRs** shows each request with a **Copy** button.
+The private keys stay in SDDC Manager. The **CSRs** tab lists the requests by **Component** and **Type**:
+**▸** shows a request with copy and download, and **⋮ → Copy CSR** copies it.
 
 ### 3a. Let SDDC Manager get them signed
 
@@ -50,7 +58,7 @@ The private keys stay in SDDC Manager. **View CSRs** shows each request with a *
 
 ### 3b. Or upload certificates you had signed
 
-1. Copy a CSR from **View CSRs** to your CA.
+1. Copy a CSR from the **CSRs** tab to your CA.
 2. Click **Upload signed certificate**, choose the **Component**, paste the **Signed certificate (PEM)** and
    the **CA certificate chain (PEM)**. Don't paste a private key — the dialog refuses it.
 3. Click **Validate and install**. SDDC Manager checks the certificate against the CSR's key first, then
@@ -83,28 +91,29 @@ The **Machine SSL certificate** card shows the certificate browsers and API clie
 
 The **Trusted root chain** list holds the root certificates vCenter trusts. **Add root certificate** takes a
 **Certificate chain (PEM)** (root first, then intermediates) and an optional **ID (optional)**;
-**⋮ → View** shows the chain; **⋮ → Remove** makes vCenter stop trusting certificates signed by that
-authority, so connections to servers that use them fail.
+**▸** in front of a chain shows its certificates as PEM, each with copy and download; **⋮ → Remove** makes
+vCenter stop trusting certificates signed by that authority, so connections to servers that use them fail.
 
 ## Passwords
 
-**Management → Passwords** lists the accounts SDDC Manager manages on every component: **Component**,
-**Type**, **Account**, **Kind**, **Workload domain**, **Auto-rotate** and **Changed**. Filter by component
-type with the selector in the toolbar. Passwords are never shown in Rassvet: look them up in SDDC Manager when
+**Management → Passwords** has two tabs. **Accounts** lists the accounts SDDC Manager manages on every
+component: **Component**, **Type**, **Account**, **Kind**, **Workload domain**, **Auto-rotate** and
+**Changed**. Filter by component type with the selector in the toolbar. Passwords are never shown in Rassvet: look them up in SDDC Manager when
 you need one.
 
 ![Passwords with four accounts selected](../images/admin/09-passwords.png)
 
 ### Rotate passwords now
 
-1. Tick the accounts and choose **Rotate** in the bulk bar.
+1. Tick the accounts and choose **Rotate** in the bulk bar, or choose **⋮ → Rotate** on one account.
 2. Confirm. SDDC Manager sets a new random password on each component and keeps it.
 
 > Integrations that use these accounts with a stored password stop working until they get the new one.
 
 ### Rotate automatically
 
-Tick the accounts, choose **Auto-rotate…**, keep **Rotate automatically** on and set **Every (days)**
+Tick the accounts and choose **Auto-rotate…** (or **⋮ → Auto-rotate…** on one account), keep
+**Rotate automatically** on and set **Every (days)**
 (1–365), or turn it off. The **Auto-rotate** column shows the policy.
 
 ![Auto-rotate dialog](../images/admin/09-auto-rotate.png)
@@ -112,8 +121,10 @@ Tick the accounts, choose **Auto-rotate…**, keep **Rotate automatically** on a
 Service accounts are managed by SDDC Manager and are skipped by both actions. Rassvet only offers rotation,
 so no password is ever typed into or sent from the browser.
 
-The **Rotation tasks** card shows recent rotations with their status and number of accounts. **Cancel** stops
-an unfinished task: accounts already rotated keep their new password, the others keep their current one.
+The **Rotation tasks** tab shows recent rotations: **Task**, **Status**, **Accounts** (how many),
+**Created** and **ID**; it refreshes every 15 seconds. **▸** lists each account of the task with its
+status. **⋮ → Cancel task** stops a task that didn't succeed: accounts already rotated keep their new
+password, the others keep their current one.
 
 ## Backups
 

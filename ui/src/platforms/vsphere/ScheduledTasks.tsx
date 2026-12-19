@@ -6,9 +6,9 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActionMenu } from "@/components/Menu";
+import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
-import { Badge, Button, Card, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui";
+import { Button, ErrorNotice, Field, Icon, Input, type Status, StatusDot, Switch } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -89,6 +89,14 @@ function describe(s: Schedule) {
 const editable = (t: ScheduledTask) => t.schedule.kind !== "other" && ACTIONS.some((a) => a.value === t.action);
 const specOf = (t: ScheduledTask): Spec => ({ name: t.name, description: t.description, enabled: t.enabled, action: t.action, snapshot: t.snapshot, schedule: t.schedule });
 
+/** Running now, disabled, last run failed, or waiting for its next run. */
+function statusOf(t: ScheduledTask): { status: Status; label: string } {
+  if (t.state === "running") return { status: "ok", label: "Running" };
+  if (!t.enabled) return { status: "off", label: "Disabled" };
+  if (t.state === "error") return { status: "error", label: "Last run failed" };
+  return { status: "ok", label: "Enabled" };
+}
+
 type Op = { kind: "new" } | { kind: "edit" | "run" | "delete" | "toggle"; t: ScheduledTask };
 
 export function ScheduledTasksPanel({ vm }: { vm: VmRef }) {
@@ -101,59 +109,85 @@ export function ScheduledTasksPanel({ vm }: { vm: VmRef }) {
   });
   const [op, setOp] = useState<Op | null>(null);
   const close = () => setOp(null);
-  const rows = q.data ?? [];
+  const notHere = tr("Change it in the vSphere Client");
+  const columns: Column<ScheduledTask>[] = [
+    {
+      key: "name",
+      header: tr("Name"),
+      cell: (t) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <Icon name="clock" className={cn("size-4 shrink-0", t.enabled ? "text-cable" : "text-muted")} />
+          <span className="min-w-0">
+            <span className="block truncate font-medium" title={t.description ? `${t.name}\n${t.description}` : t.name}>
+              {t.name}
+            </span>
+            {t.state === "error" && t.error && (
+              <span className="block truncate text-xs text-led-red" title={t.error}>
+                {t.error}
+              </span>
+            )}
+          </span>
+        </span>
+      ),
+      value: (t) => t.name,
+    },
+    { key: "action", header: tr("Action"), width: "10.5rem", hideBelow: "sm", cell: (t) => actionLabel(t.action), value: (t) => actionLabel(t.action) },
+    { key: "schedule", header: tr("Schedule"), cell: (t) => describe(t.schedule), value: (t) => describe(t.schedule) },
+    {
+      key: "next",
+      header: tr("Next run"),
+      width: "11.5rem",
+      hideBelow: "md",
+      cell: (t) => (t.enabled && t.next_run ? fmtDate(t.next_run) : <span className="text-muted">—</span>),
+      value: (t) => (t.enabled ? t.next_run : null),
+    },
+    {
+      key: "last",
+      header: tr("Last run"),
+      width: "11.5rem",
+      hideBelow: "lg",
+      cell: (t) => (t.prev_run ? fmtDate(t.prev_run) : <span className="text-muted">{tr("Not run yet")}</span>),
+      value: (t) => t.prev_run,
+    },
+    {
+      key: "status",
+      header: tr("Status"),
+      width: "10rem",
+      cell: (t) => <StatusDot {...statusOf(t)} />,
+      value: (t) => tr(statusOf(t).label),
+      csv: (t) => (t.state === "error" && t.error ? `${tr(statusOf(t).label)}: ${t.error}` : tr(statusOf(t).label)),
+    },
+    { key: "modified", header: tr("Modified by"), width: "13rem", hideBelow: "xl", cell: (t) => t.modified_by ?? <span className="text-muted">—</span>, value: (t) => t.modified_by ?? "" },
+  ];
   return (
-    <Card
-      flush
-      actions={
-        <Button variant="primary" onClick={() => setOp({ kind: "new" })} disabled={!!q.error}>
-          <Icon name="clock" />
-          {tr("New scheduled task")}
-        </Button>
-      }
-    >
-      {q.error ? (
-        <div className="px-5 py-4">
-          <ErrorNotice error={q.error} />
-        </div>
-      ) : q.isPending ? (
-        <p className="px-5 py-4 text-sm text-muted">{tr("Loading…")}</p>
-      ) : rows.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-muted">{tr("No scheduled tasks. vCenter can power this virtual machine on or off, restart it or take a snapshot at set times.")}</p>
-      ) : (
-        <ul className="divide-y divide-line text-sm">
-          {rows.map((t) => (
-            <li key={t.task} className="flex items-center gap-3 px-5 py-3">
-              <Icon name="clock" className={cn("shrink-0", t.enabled ? "text-cable" : "text-muted")} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
-                  <span className="truncate font-medium">{t.name}</span>
-                  {!t.enabled && <Badge>{tr("Disabled")}</Badge>}
-                  {t.state === "running" && <Badge tone="accent">{tr("Running")}</Badge>}
-                  {t.state === "error" && <Badge tone="warn">{tr("Last run failed")}</Badge>}
-                </span>
-                <span className="block truncate text-xs text-muted">
-                  {actionLabel(t.action)} · {describe(t.schedule)}
-                </span>
-                {t.state === "error" && t.error && <span className="block truncate text-xs text-led-red">{t.error}</span>}
-              </span>
-              <span className="hidden w-44 shrink-0 text-xs text-muted md:block">
-                {t.next_run && t.enabled ? tr("Next: {at}", { at: fmtDate(t.next_run) }) : tr("Next: —")}
-                <br />
-                {t.prev_run ? tr("Last: {at}", { at: fmtDate(t.prev_run) }) : tr("Last: never")}
-              </span>
-              <ActionMenu
-                items={() => [
-                  { label: tr("Run now"), icon: "play", onSelect: () => setOp({ kind: "run", t }), disabled: t.state === "running" },
-                  { label: tr("Edit"), icon: "pencil", onSelect: () => setOp({ kind: "edit", t }), disabled: !editable(t) },
-                  { label: t.enabled ? tr("Disable") : tr("Enable"), icon: t.enabled ? "pause" : "power", onSelect: () => setOp({ kind: "toggle", t }), disabled: !editable(t) },
-                  "-",
-                  { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", t }) },
-                ]}
-              />
-            </li>
-          ))}
-        </ul>
+    <>
+      <ErrorNotice error={q.error} className="mb-4" />
+      {!q.error && (
+        <DataTable
+          rows={q.data}
+          columns={columns}
+          rowKey={(t) => t.task}
+          loading={q.isPending}
+          tableId="vs-vm-scheduled-tasks"
+          noun={tr("scheduled tasks")}
+          rowLabel={(t) => t.name}
+          empty={tr("No scheduled tasks. vCenter can power this virtual machine on or off, restart it or take a snapshot at set times.")}
+          onRefresh={() => q.refetch()}
+          refreshing={q.isFetching}
+          toolbar={
+            <Button className="h-9" onClick={() => setOp({ kind: "new" })}>
+              <Icon name="clock" />
+              {tr("New scheduled task")}
+            </Button>
+          }
+          rowActions={(t) => [
+            { label: tr("Run now"), icon: "play", disabled: t.state === "running", onSelect: () => setOp({ kind: "run", t }) },
+            { label: tr("Edit"), icon: "pencil", disabled: !editable(t) && notHere, onSelect: () => setOp({ kind: "edit", t }) },
+            { label: t.enabled ? tr("Disable") : tr("Enable"), icon: t.enabled ? "pause" : "power", disabled: !editable(t) && notHere, onSelect: () => setOp({ kind: "toggle", t }) },
+            "-",
+            { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", t }) },
+          ]}
+        />
       )}
       {(op?.kind === "new" || op?.kind === "edit") && <TaskDialog vm={vm} task={op.kind === "edit" ? op.t : undefined} onClose={close} />}
       {op?.kind === "run" && (
@@ -193,7 +227,7 @@ export function ScheduledTasksPanel({ vm }: { vm: VmRef }) {
           <p className="text-sm">{tr("The task no longer runs. The virtual machine itself is not changed.")}</p>
         </PlatformAction>
       )}
-    </Card>
+    </>
   );
 }
 

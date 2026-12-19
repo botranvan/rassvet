@@ -89,7 +89,7 @@ export function HostPciPanel({ vc, host, hostName }: { vc: string; host: string;
   return (
     <section className="space-y-3">
       <ErrorNotice error={q.error} />
-      {pending && <p className="text-sm text-warn">{tr("Some changes take effect when the host reboots: put it in maintenance mode, then reboot it.")}</p>}
+      {pending && <p className="text-sm text-[#9a6412] dark:text-led-amber">{tr("Some changes take effect when the host reboots: put it in maintenance mode, then reboot it.")}</p>}
       <DataTable
         rows={(q.data ?? []).filter((d) => !onlyCapable || d.capable || d.sriov?.capable)}
         columns={cols}
@@ -122,7 +122,7 @@ export function HostPciPanel({ vc, host, hostName }: { vc: string; host: string;
               ? tr("After the host reboots, ESXi uses the device again and VMs with it as a DirectPath device can't power on on this host.")
               : tr("After the host reboots, ESXi stops using the device and VMs on this host can use it as a DirectPath device. Don't pass through a device ESXi needs (its boot disk controller or management network adapter).")}
           </p>
-          {op.toggle.dependent && <p className="mt-2 text-sm text-warn">{tr("{id} is passed through together with it.", { id: op.toggle.dependent })}</p>}
+          {op.toggle.dependent && <p className="mt-2 text-sm text-[#9a6412] dark:text-led-amber">{tr("{id} is passed through together with it.", { id: op.toggle.dependent })}</p>}
         </PlatformAction>
       )}
       {op && "sriov" in op && <SriovDialog vc={vc} host={host} hostName={hostName} d={op.sriov} onClose={() => setOp(null)} />}

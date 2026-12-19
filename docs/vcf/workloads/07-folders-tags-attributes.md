@@ -10,7 +10,7 @@ clouds (in VCF, across every workload domain's vCenter Server):
 |------|----------|-------|
 | **VM folders** | a tree to organize VMs, and the place to set permissions for a team | **Compute → VM folders** |
 | **Tags** | labels in categories (environment, owner, backup policy) used for searches, backup and policy tools | **Compute → Tags** |
-| **Custom attributes** | free-text values per VM (cost center, ticket number) | the VM page |
+| **Custom attributes** | free-text values per VM (cost center, ticket number) | **Compute → Tags**, **Custom attributes** tab; values on the VM page |
 
 Creating, renaming and deleting folders, tags, categories and attributes needs the Rassvet **admin** role.
 
@@ -29,7 +29,7 @@ and an **Actions** menu (**Rename**, **Delete folder**; not on the datacenter ro
 
 | Tab | What you see |
 |-----|--------------|
-| **Overview** | the name, path, **Parent folder** (click it to go up), vCenter Server, contents and ID, and the **Subfolders** with their VMs and folders (click one to open it) |
+| **Overview** | the name, path, **Parent folder** (click it to go up), vCenter Server, contents and ID, and a **Subfolders** table with the **VMs** and **Subfolders** of each (click one to open it) |
 | **Virtual machines** | the VMs directly in this folder, with power state, vCPUs and memory; click a name to open the VM, or use its **⋮** for power and the other VM actions |
 | **Permissions** | who has which vCenter role on the folder: set on it, or inherited from the folders above and the datacenter ([Roles and permissions](../admin/07-roles-and-permissions.md)) |
 
@@ -64,13 +64,14 @@ organize the inventory (and carry permissions): the VM keeps running where it is
 
 ## Tags and categories
 
-Every tag belongs to a **category**. The page has two tabs, **Tags** and **Categories**.
+Every tag belongs to a **category**. The page has three tabs: **Tags**, **Categories** and **Custom attributes**
+(see [below](#custom-attributes)).
 
 ![Tags page, Tags tab](../images/workloads/07-tags.png)
 
 ### Create a category
 
-1. Click **Create category**.
+1. On the **Categories** tab, click **Create category**.
 2. Choose the **Workload domain** (with several vCenters) and enter a **Name**.
 3. **Tags per object**: **Many** (an object can carry several tags of this category) or **One** (at most one —
    good for "Environment").
@@ -81,7 +82,7 @@ Every tag belongs to a **category**. The page has two tabs, **Tags** and **Categ
 
 ### Create a tag
 
-1. Click **Create tag** (available once a category exists).
+1. On the **Tags** tab, click **Create tag** (available once a category exists).
 2. Choose the **Category**, enter a **Name** and optionally a **Description**.
 3. Click **Create tag**.
 
@@ -107,13 +108,15 @@ Custom attributes are vCenter-wide fields that every VM (or host) can carry a va
 
 ### Define attributes
 
-1. Open any VM. On the **Overview** tab find the **Custom attributes** card and click **Manage**.
-2. Click **Add attribute**, enter a **Name** (e.g. *Owner*), choose **For** — **All objects**,
-   **Virtual machines** or **Hosts** — and click **Add attribute**.
+1. Open **Compute → Tags** and the **Custom attributes** tab (from a VM, the **Manage** button on its **Custom
+   attributes** card goes there too). The table lists each attribute's **Name**, **For** and, with several
+   vCenters, **Workload domain**.
+2. Click **Add attribute**, choose the **Workload domain** (with several vCenters), enter a **Name** (e.g. *Owner*),
+   choose **For** — **All objects**, **Virtual machines** or **Hosts** — and click **Add attribute**.
 3. Use **⋮ → Rename** or **⋮ → Remove attribute** on existing ones. Removing an attribute deletes its value from
    every object in that vCenter.
 
-![Custom attributes dialog](../images/workloads/07-custom-attributes.png)
+![Tags page, Custom attributes tab](../images/workloads/07-custom-attributes.png)
 
 ### Set a VM's value
 

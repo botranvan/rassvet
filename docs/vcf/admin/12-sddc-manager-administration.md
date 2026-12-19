@@ -128,16 +128,19 @@ every 15 seconds; the list at the top filters *All tasks*, *In progress*, *Faile
 
 ![SDDC Manager tasks page](../images/admin/12-sddc-tasks.png)
 
-- Click a task (or **⋮ → View details**) to see its resources, errors and each subtask with its status.
+- Click a task's name to open its page: **Details** (status, type, started, finished, the resources it works
+  on, ID), its **Errors** (message and error code), and its **Subtasks** with **#**, **Name**,
+  **Description** and **Status**. While the task runs, the page refreshes every 5 seconds.
 
-  ![Details of a failed task](../images/admin/12-task-details.png)
+  ![A failed task's page](../images/admin/12-task-details.png)
 
-- **⋮ → Retry task** (failed or retryable tasks) starts the task again from the step that failed. Fix the
-  cause first — the error in the details usually names it.
+- **⋮ → Retry task** (or **Retry task** on its page; failed or retryable tasks) starts the task again from the
+  step that failed. Fix the cause first — the task's errors usually name it.
 
   ![Retry task confirmation](../images/admin/12-retry-task.png)
 
-- **⋮ → Cancel task** is offered only when SDDC Manager says the task can be cancelled.
+- **⋮ → Cancel task** (or **Cancel task** on its page) is offered only when SDDC Manager says the task can be
+  cancelled.
 
 vCenter's own tasks are on **Monitoring → vCenter tasks** (User screens), see
 [Alarms and tasks](../workloads/11-alarms-and-tasks.md).

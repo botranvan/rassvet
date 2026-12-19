@@ -1,12 +1,12 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Picker } from "@/components/Picker";
 import { useNavigate } from "@/components/Link";
 import { Dialog } from "@/components/Dialog";
+import { FileDrop } from "@/components/FileDrop";
 import { useToast } from "@/components/Toast";
 import { useUploads } from "@/components/UploadTray";
 import { MetadataEditor, useMetadataErrors } from "@/components/MetadataEditor";
-import { Button, Checkbox, ErrorNotice, Field, Icon, Input, Switch, Tabs } from "@/components/ui";
-import { fmtBytes } from "@/lib/format";
+import { Button, Checkbox, ErrorNotice, Field, Input, Switch, Tabs } from "@/components/ui";
 import {
   CONTAINER_FORMATS,
   DISK_FORMATS,
@@ -90,54 +90,6 @@ function StorePicker({ value, onChange }: { value: string[]; onChange: (v: strin
   );
 }
 
-/** File drop zone / picker. */
-function FileField({ file, onFile }: { file: File | null; onFile: (f: File) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  return (
-    <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        const f = e.dataTransfer.files[0];
-        if (f) onFile(f);
-      }}
-      className={cn(
-        "flex items-center gap-3 rounded-lg border border-dashed px-4 py-4 text-sm",
-        over ? "border-cable bg-cable-soft/60" : "border-line",
-      )}
-    >
-      <Icon name="disc-3" className="size-6 text-muted" />
-      <div className="min-w-0 flex-1">
-        {file ? (
-          <>
-            <p className="truncate font-medium" title={file.name}>
-              {file.name}
-            </p>
-            <p className="text-xs text-muted">{fmtBytes(file.size)}</p>
-          </>
-        ) : (
-          <p className="text-muted">{tr("Drop an image file here, or choose one.")}</p>
-        )}
-      </div>
-      <input
-        ref={input}
-        type="file"
-        className="hidden"
-        onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
-      />
-      <Button type="button" className="h-8" onClick={() => input.current?.click()}>
-        {file ? tr("Change file") : tr("Choose file")}
-      </Button>
-    </div>
-  );
-}
-
 type Source = "file" | "url";
 
 function SourceFields({
@@ -172,8 +124,10 @@ function SourceFields({
         />
       )}
       {source === "file" ? (
-        <FileField
+        <FileDrop
           file={file}
+          icon="disc-3"
+          prompt={tr("Drop an image file here, or choose one.")}
           onFile={(f) => {
             setFile(f);
             onFileChosen?.(f);

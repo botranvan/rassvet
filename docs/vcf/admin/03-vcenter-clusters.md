@@ -45,12 +45,21 @@ page on its **Permissions** tab, see [Roles and permissions](07-roles-and-permis
 
 ## 2. Keep VMs together or apart: DRS rules
 
-Choose **⋮ → DRS rules**. The dialog has two tabs, **Rules** and **Groups**. Rules only apply while vSphere
-DRS is on.
+Open the cluster's page on its **DRS rules** tab (or choose **⋮ → DRS rules** in the list). The tab has two
+tables, **Rules** and, under it, **Groups**. Rules only apply while vSphere DRS is on: the tab says so when DRS
+is off.
+
+- **Rules** shows each rule's **Name**, **Type** (with *Must* for a rule that is never broken), **Applies to**
+  (its VMs) and **Status** (*Enabled*, *Disabled* or *Not in compliance*).
+- **Groups** shows each group's **Name**, **Type** (*VM group* or *Host group*), **Members** and the rules it is
+  **Used by**.
+
+Click **▸** at the start of a row to see the members, each linked to its VM or host page (for a VM-host rule:
+the VM group, the relation and the host group).
 
 ### Keep apart / keep together
 
-1. On **Rules** click **Add rule**.
+1. Above **Rules** click **Add rule**.
 2. Enter a **Name** and pick the **Rule**: **Keep apart** (anti-affinity: different hosts) or **Keep
    together** (affinity: the same host).
 3. Pick at least two **Virtual machines** of this cluster. Keep **Enabled** on and click **Add rule**.
@@ -61,9 +70,9 @@ A rule that can't be met (more VMs to keep apart than hosts, for example) shows 
 
 ### VMs on hosts (VM-host rules)
 
-1. On **Groups** click **Add group**, enter a **Name**, choose the **Type** (**VM group** or **Host group**)
+1. Above **Groups** click **Add group**, enter a **Name**, choose the **Type** (**VM group** or **Host group**)
    and pick the members. Make one of each. A VM or host can be in several groups.
-2. On **Rules** click **Add rule**, pick **VMs on hosts**, the **VM group**, the **Relation** and the **Host
+2. Above **Rules** click **Add rule**, pick **VMs on hosts**, the **VM group**, the **Relation** and the **Host
    group**:
    - **Must run on hosts in group** / **Must not run on hosts in group**: never broken, even by HA;
    - **Should run on hosts in group** / **Should not run on hosts in group**: DRS may break it when it has to.
@@ -75,13 +84,13 @@ can't be deleted, and groups can't be renamed.
 
 ## 3. The cluster page
 
-Click a cluster name. It has four tabs: **Overview**, **vSAN**, **Image and updates** and **Permissions**
-(see [Roles and permissions](07-roles-and-permissions.md)).
+Click a cluster name. It has five tabs: **Overview**, **DRS rules** (see above), **vSAN**, **Image and
+updates** and **Permissions** (see [Roles and permissions](07-roles-and-permissions.md)).
 
 ### Overview
 
-HA and DRS state, the ID, and the cluster's **ESXi hosts** with their connection state (click a host to open
-it, see [ESXi hosts](04-esxi-hosts.md)).
+HA and DRS state, the ID, and a table of the cluster's **ESXi hosts** with their **Connection** and **Power**
+state (click a host to open it, see [ESXi hosts](04-esxi-hosts.md)).
 
 ### vSAN
 
@@ -130,16 +139,16 @@ To update the hosts:
    keep running in vCenter after the dialog closes.
 
 Image changes are made through a draft that Rassvet commits at once (and discards if a step fails). Drafts left
-behind by other tools show under **Unfinished image changes** with a **Discard** button.
+behind by other tools show under **Unfinished image changes** (draft, owner, creation time), with **⋮ → Discard**.
 
 For VCF-wide upgrades through the SDDC Manager see [Lifecycle and upgrades](11-lifecycle-upgrades.md).
 
 ## 4. Datacenters and new clusters
 
-- **Datacenters** (page header) lists the datacenters of each vCenter Server. **New datacenter** creates one;
-  the delete button next to a datacenter removes it if it is empty (no hosts or clusters), after you type its
-  name.
-- **New cluster** creates an empty cluster: pick the **Datacenter**, enter the **Name**, choose **vSphere HA**
+- The **Datacenters** tab of the page lists the datacenters of each vCenter Server (**Name**, **Workload
+  domain** with several vCenters, **ID**). **New datacenter** creates one; **⋮ → Delete** removes a datacenter
+  if it is empty (no hosts or clusters), after you type its name.
+- **New cluster** (page header, on the **Clusters** tab) creates an empty cluster: pick the **Datacenter**, enter the **Name**, choose **vSphere HA**
   and **DRS** and click **Create**. On VCF, prefer **SDDC Manager → Clusters → Create cluster**.
 
 ## 5. Rename or delete a cluster

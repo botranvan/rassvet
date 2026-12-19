@@ -128,6 +128,9 @@ On a VCF cloud, lists such as virtual machines merge every workload domain and a
 column and filter. The top bar shows where you are, the cloud switcher and your account menu. VMware clouds
 have no projects, regions or command palette.
 
+In a list, click a name (or **⋮ → View details**) to open that item's page; the other ⋮ entries are quick
+actions. Every dropdown has a search box: type to narrow its choices.
+
 ## Work with several clouds
 
 1. Click the cloud name in the top bar and choose **Sign in to another cloud**.

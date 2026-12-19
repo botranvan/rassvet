@@ -39,10 +39,12 @@ export default async ({ open, settle, shot, BASE }) => {
   // ------------------------------------------------------------ 11 Lifecycle
   await go("/admin/vcf/bundles");
   await shot(page, "admin/11-bundles");
-  await page.getByRole("button", { name: "NSX 9.0.2.0 upgrade bundle", exact: true }).click();
-  await settle(page, 400);
-  await shot(page, "admin/11-bundle-details", { locator: dialog });
-  await close();
+  // A bundle's name opens its page.
+  await page.getByRole("link", { name: "NSX 9.0.2.0 upgrade bundle", exact: true }).click();
+  await settle(page, 900);
+  await page.mouse.move(1430, 890);
+  await shot(page, "admin/11-bundle-details");
+  await go("/admin/vcf/bundles");
   await menu("ESXi 9.0.2 upgrade bundle", "Download now");
   await shot(page, "admin/11-bundle-download", { locator: dialog });
   await close();
@@ -52,12 +54,14 @@ export default async ({ open, settle, shot, BASE }) => {
   await menu("w01", "Run precheck");
   await settle(page, 800);
   await shot(page, "admin/11-precheck-checks", { locator: dialog });
+  // Run checks opens the precheck's page, which follows the run.
   await page.getByRole("button", { name: "Run checks" }).click();
+  await page.waitForURL(/\/admin\/vcf\/upgrades\/prechecks\//);
   await page.waitForTimeout(4500);
   await settle(page, 500);
-  await shot(page, "admin/11-precheck-result", { locator: dialog });
-  await page.getByRole("button", { name: "Close" }).first().click();
-  await page.waitForTimeout(300);
+  await page.mouse.move(1430, 890);
+  await shot(page, "admin/11-precheck-result");
+  await go("/admin/vcf/upgrades");
   await menu("w01", "Upgrade…");
   await page.getByRole("switch", { name: "Start now" }).click().catch(async () => page.getByText("Start now").click());
   await settle(page, 300);
@@ -121,10 +125,12 @@ export default async ({ open, settle, shot, BASE }) => {
 
   await go("/admin/vcf/tasks");
   await shot(page, "admin/12-sddc-tasks");
-  await page.getByRole("button", { name: "Rotate passwords", exact: true }).click();
-  await settle(page, 400);
-  await shot(page, "admin/12-task-details", { locator: dialog });
-  await close();
+  // A task's name opens its page.
+  await page.getByRole("link", { name: "Rotate passwords", exact: true }).first().click();
+  await settle(page, 900);
+  await page.mouse.move(1430, 890);
+  await shot(page, "admin/12-task-details");
+  await go("/admin/vcf/tasks");
   await menu("Rotate passwords", "Retry task");
   await shot(page, "admin/12-retry-task", { locator: dialog });
   await close();
@@ -150,14 +156,18 @@ export default async ({ open, settle, shot, BASE }) => {
   await go("/ext/vcf-operations/alerts", 1200);
   await shot(page, "admin/14-alerts");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await menu("Host has lost connection to vCenter Server", "Details");
-  await settle(page, 500);
-  await shot(page, "admin/14-alert-details", { locator: dialog });
-  await close();
-  await menu("Host has lost connection to vCenter Server", "Notes");
-  await settle(page, 500);
-  await shot(page, "admin/14-alert-notes", { locator: dialog });
-  await close();
+  // The alert opened under its row: description, symptoms, recommendations and notes.
+  await page.getByRole("button", { name: "Show details of Host has lost connection to vCenter Server" }).first().click();
+  await settle(page, 700);
+  {
+    const row = page.getByRole("button", { name: "Hide details of Host has lost connection to vCenter Server" }).first().locator("xpath=ancestor::tr[1]");
+    const panel = row.locator("xpath=following-sibling::tr[1]");
+    const a = await row.boundingBox();
+    const b = await panel.boundingBox();
+    await shot(page, "admin/14-alert-details", { clip: { x: a.x, y: a.y, width: a.width, height: b.y + b.height - a.y } });
+  }
+  await page.getByRole("button", { name: "Hide details of Host has lost connection to vCenter Server" }).first().click();
+  await settle(page, 300);
   await menu("Datastore is running out of disk space", "Suspend");
   await page.locator(dialog).getByLabel("Minutes").fill("240");
   await shot(page, "admin/14-suspend-alert", { locator: dialog });

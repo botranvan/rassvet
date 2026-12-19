@@ -84,10 +84,12 @@ survives. The page lists each policy with **Name**, **Workload domain**, **Descr
 
 ![Storage policies page](../images/workloads/08-storage-policies.png)
 
-- **⋮ → View rules** shows the rule sets. Built-in policies are marked *Created by vCenter Server* and can't be
-  changed here. A policy with no rules lets VMs go on any datastore; with several rule sets, a datastore is
-  compatible when it meets any one of them.
-- **⋮ → Delete** deletes a policy. vCenter refuses while a VM or disk uses it.
+- Click a policy's name to open its page: **Details** (name, description, vCenter, ID) and its **Rules**, one
+  card per rule set. Built-in policies carry a *Built in* badge, are marked *Created by vCenter Server* and
+  can't be changed here; custom ones have **Edit** and **Delete** at the top. A policy with no rules lets VMs
+  go on any datastore; with several rule sets, a datastore is compatible when it meets any one of them.
+- **⋮ → Delete** (or **Delete** on the policy's page) deletes a policy. vCenter refuses while a VM or disk
+  uses it.
 
 ![Rules of a vSAN storage policy](../images/workloads/08-policy-rules.png)
 

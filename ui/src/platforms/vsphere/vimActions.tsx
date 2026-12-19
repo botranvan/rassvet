@@ -1,14 +1,15 @@
 /**
  * VM operations through vim25 (server routes `/api/platform/vim/...`): snapshots (take,
- * revert, delete, delete all), rename, disk extend, move to folder, and the VM's events. Each change starts a vCenter task
- * that the dialog follows until it ends.
+ * revert, delete, delete all), rename, disk extend, move to folder, and the events of a VM or
+ * host. Each change starts a vCenter task that the dialog follows until it ends.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { ActionMenu } from "@/components/Menu";
-import { Badge, Button, Card, ErrorNotice, Field, Icon, Input, Switch } from "@/components/ui";
+import { useMemo, useState } from "react";
+import { type Column, DataTable } from "@/components/DataTable";
+import { Badge, Button, ErrorNotice, Field, Icon, Input, Mono, Switch } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { PlatformAction } from "../vcf/common";
 import { Picker } from "@/components/Picker";
 import { type FolderInfo, type Snapshot, type VcEvent, bytes, folderTree, vim, waitTask } from "./api";
@@ -29,72 +30,91 @@ function useSnapshots(vm: VmRef) {
 }
 
 type Op = { kind: "take" } | { kind: "all" } | { kind: "revert" | "delete"; s: Snapshot };
+type SnapRow = { s: Snapshot; depth: number; path: string };
+
+/** The snapshot tree in order (each snapshot before the ones taken after it), with depth and path. */
+function snapshotRows(tree: Snapshot[]): SnapRow[] {
+  const out: SnapRow[] = [];
+  const walk = (list: Snapshot[], depth: number, path: string) =>
+    list.forEach((s) => {
+      const here = path ? `${path} / ${s.name}` : s.name;
+      out.push({ s, depth, path: here });
+      walk(s.children, depth + 1, here);
+    });
+  walk(tree, 0, "");
+  return out;
+}
+
+/** The VM's power state the snapshot keeps: running with its memory, suspended or off. */
+const snapState = (s: Snapshot) =>
+  `${s.state === "poweredOn" ? tr("With memory") : s.state === "suspended" ? tr("Suspended") : tr("Powered off")}${s.quiesced ? ` · ${tr("quiesced")}` : ""}`;
 
 export function SnapshotsPanel({ vm }: { vm: VmRef }) {
   const q = useSnapshots(vm);
   const [op, setOp] = useState<Op | null>(null);
-  const rows: { s: Snapshot; depth: number }[] = [];
-  const walk = (list: Snapshot[], depth: number) =>
-    list.forEach((s) => {
-      rows.push({ s, depth });
-      walk(s.children, depth + 1);
-    });
-  walk(q.data?.tree ?? [], 0);
+  const rows = useMemo(() => (q.data ? snapshotRows(q.data.tree) : undefined), [q.data]);
+  const current = q.data?.current;
   const close = () => setOp(null);
-  return (
-    <Card
-      flush
-      actions={
-        <>
-          {rows.length > 0 && (
-            <Button onClick={() => setOp({ kind: "all" })}>
-              <Icon name="trash" />
-              {tr("Delete all")}
-            </Button>
+  const columns: Column<SnapRow>[] = [
+    {
+      key: "name",
+      header: tr("Name"),
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: `${Math.min(r.depth, 8) * 1.25}rem` }}>
+          {r.depth > 0 && <span className="shrink-0 text-muted">└</span>}
+          <Icon name="camera" className="size-4 shrink-0 text-muted" />
+          <span className="truncate font-medium" title={r.path}>
+            {r.s.name}
+          </span>
+          {current === r.s.snapshot && (
+            <span className="shrink-0">
+              <Badge tone="accent">{tr("You are here")}</Badge>
+            </span>
           )}
-          <Button variant="primary" onClick={() => setOp({ kind: "take" })} disabled={!!q.error}>
-            <Icon name="camera" />
-            {tr("Take snapshot")}
-          </Button>
-        </>
-      }
-    >
-      {q.error ? (
-        <div className="px-5 py-4">
-          <ErrorNotice error={q.error} />
-        </div>
-      ) : q.isPending ? (
-        <p className="px-5 py-4 text-sm text-muted">{tr("Loading…")}</p>
-      ) : rows.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-muted">{tr("No snapshots. A snapshot keeps the disks (and optionally the memory) as they are now, to go back to later.")}</p>
-      ) : (
-        <ul className="divide-y divide-line text-sm">
-          {rows.map(({ s, depth }) => (
-            <li key={s.snapshot} className="flex items-center gap-3 px-5 py-3">
-              <span className="flex min-w-0 flex-1 items-center gap-2" style={{ paddingLeft: `${Math.min(depth, 8) * 1.25}rem` }}>
-                {depth > 0 && <span className="text-muted">└</span>}
-                <Icon name="camera" className="text-muted" />
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{s.name}</span>
-                  {s.description && <span className="block truncate text-xs text-muted">{s.description}</span>}
-                </span>
-                {q.data?.current === s.snapshot && <Badge tone="accent">{tr("You are here")}</Badge>}
-              </span>
-              <span className="hidden w-28 shrink-0 text-xs text-muted sm:block">
-                {s.state === "poweredOn" ? tr("With memory") : s.state === "suspended" ? tr("Suspended") : tr("Powered off")}
-                {s.quiesced ? ` · ${tr("quiesced")}` : ""}
-              </span>
-              <span className="hidden w-40 shrink-0 text-xs text-muted md:block">{fmtDate(s.create_time)}</span>
-              <ActionMenu
-                items={() => [
-                  { label: tr("Revert to this snapshot"), icon: "undo", onSelect: () => setOp({ kind: "revert", s }) },
-                  "-",
-                  { label: tr("Delete snapshot"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", s }) },
-                ]}
-              />
-            </li>
-          ))}
-        </ul>
+        </span>
+      ),
+      // The path: sorting by name keeps each snapshot under the one it was taken after.
+      value: (r) => r.path,
+    },
+    { key: "state", header: tr("State"), width: "13rem", hideBelow: "sm", cell: (r) => snapState(r.s), value: (r) => snapState(r.s) },
+    { key: "created", header: tr("Created"), width: "12.5rem", cell: (r) => fmtDate(r.s.create_time), value: (r) => r.s.create_time },
+    { key: "description", header: tr("Description"), hideBelow: "md", cell: (r) => r.s.description || <span className="text-muted">—</span>, value: (r) => r.s.description },
+  ];
+  return (
+    <>
+      <ErrorNotice error={q.error} className="mb-4" />
+      {!q.error && (
+        <DataTable
+          rows={rows}
+          columns={columns}
+          rowKey={(r) => r.s.snapshot}
+          loading={q.isPending}
+          tableId="vs-vm-snapshots"
+          noun={tr("snapshots")}
+          rowLabel={(r) => r.s.name}
+          empty={tr("No snapshots. A snapshot keeps the disks (and optionally the memory) as they are now, to go back to later.")}
+          onRefresh={() => q.refetch()}
+          refreshing={q.isFetching}
+          toolbar={
+            <>
+              <Button className="h-9" onClick={() => setOp({ kind: "take" })}>
+                <Icon name="camera" />
+                {tr("Take snapshot")}
+              </Button>
+              {!!rows?.length && (
+                <Button className="h-9" onClick={() => setOp({ kind: "all" })}>
+                  <Icon name="trash" />
+                  {tr("Delete all")}
+                </Button>
+              )}
+            </>
+          }
+          rowActions={(r) => [
+            { label: tr("Revert to this snapshot"), icon: "undo", onSelect: () => setOp({ kind: "revert", s: r.s }) },
+            "-",
+            { label: tr("Delete snapshot"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "delete", s: r.s }) },
+          ]}
+        />
       )}
       {op?.kind === "take" && <TakeSnapshot vm={vm} onClose={close} />}
       {op?.kind === "revert" && (
@@ -128,7 +148,7 @@ export function SnapshotsPanel({ vm }: { vm: VmRef }) {
           <p className="text-sm">{tr("The virtual machine keeps its current state; the snapshots' changes are merged into its disks. This can take a while for large snapshots.")}</p>
         </PlatformAction>
       )}
-    </Card>
+    </>
   );
 }
 
@@ -266,8 +286,14 @@ export function MoveToFolderDialog({ vm, onClose }: { vm: VmRef; onClose: () => 
   );
 }
 
-/** The VM's newest vCenter events. */
-/** Events of a VM (default) or another entity type vCenter keeps events for (`HostSystem`). */
+/** Event classes that report a failure (`VmFailedToRebootGuestEvent`, `…ErrorEvent`). */
+const failure = (e: VcEvent) => e.kind.includes("Error") || e.kind.includes("Failed");
+
+/**
+ * The newest events of a VM (default) or another entity type vCenter keeps events for
+ * (`HostSystem`), newest first. Long messages (a reconfiguration lists every change) are cut
+ * in the row and shown whole under it (▸).
+ */
 export function EventsPanel({ vm, type = "VirtualMachine" }: { vm: Pick<VmRef, "vc" | "vm">; type?: string }) {
   const q = useQuery({
     queryKey: ["vsphere", vm.vc, "vim:events", type, vm.vm],
@@ -275,22 +301,40 @@ export function EventsPanel({ vm, type = "VirtualMachine" }: { vm: Pick<VmRef, "
     retry: false,
     refetchInterval: 30_000,
   });
+  const message = (e: VcEvent) => e.message || e.kind;
+  const columns: Column<VcEvent>[] = [
+    { key: "time", header: tr("Time"), width: "12.5rem", cell: (e) => fmtDate(e.time), value: (e) => e.time },
+    { key: "kind", header: tr("Event type"), width: "14rem", hideBelow: "lg", mono: true, cell: (e) => <span className={cn(failure(e) && "text-led-red")}>{e.kind}</span>, value: (e) => e.kind },
+    { key: "message", header: tr("Message"), cell: (e) => <span className={cn(failure(e) && "text-led-red")}>{message(e)}</span>, value: message },
+    { key: "user", header: tr("User"), width: "14rem", hideBelow: "md", cell: (e) => e.user ?? <span className="text-muted">—</span>, value: (e) => e.user ?? "" },
+  ];
   return (
-    <Card flush title={tr("Events")} actions={<span className="text-xs text-muted">{tr("The newest {n}, as vCenter keeps them", { n: 200 })}</span>}>
-      <ErrorNotice error={q.error} className="m-4" />
-      {q.isPending && <p className="px-5 py-4 text-sm text-muted">{tr("Loading…")}</p>}
-      {q.data?.length === 0 && <p className="px-5 py-4 text-sm text-muted">{tr("No events.")}</p>}
-      <ul className="divide-y divide-line">
-        {q.data?.map((e) => (
-          <li key={e.key} className="grid gap-x-4 gap-y-0.5 px-5 py-2.5 text-sm sm:grid-cols-[11rem_minmax(0,1fr)]">
-            <span className="text-xs text-muted sm:text-sm">{fmtDate(e.time)}</span>
-            <span className="min-w-0">
-              <span className={e.kind.includes("Error") || e.kind.includes("Failed") ? "text-led-red" : ""}>{e.message || e.kind}</span>
-              {e.user && <span className="ml-2 text-xs text-muted">{e.user}</span>}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <>
+      <ErrorNotice error={q.error} className="mb-4" />
+      {!q.error && (
+        <DataTable
+          rows={q.data}
+          columns={columns}
+          rowKey={(e) => String(e.key)}
+          loading={q.isPending}
+          tableId={`vs-events-${type.toLowerCase()}`}
+          noun={tr("events")}
+          rowLabel={(e) => `${e.kind} ${fmtDate(e.time) ?? ""}`}
+          empty={tr("No events.")}
+          onRefresh={() => q.refetch()}
+          refreshing={q.isFetching}
+          toolbar={<span className="text-xs text-muted">{tr("The newest {n}, as vCenter keeps them", { n: 200 })}</span>}
+          expand={(e) => (
+            <div className="min-w-0 space-y-1.5 pt-1 text-sm">
+              <p className={cn("break-words whitespace-pre-wrap", failure(e) && "text-led-red")}>{message(e)}</p>
+              <p className="truncate text-xs text-muted">
+                <Mono>{e.kind}</Mono>
+                {e.user && ` · ${e.user}`}
+              </p>
+            </div>
+          )}
+        />
+      )}
+    </>
   );
 }

@@ -1,12 +1,13 @@
 /**
  * Custom attributes (vim25 `CustomFieldsManager` through `/api/platform/vim/<vc>/custom-fields`
- * and `/vms/<vm>/custom-values`): a VM's values, editing one, and managing the definitions.
+ * and `/vms/<vm>/custom-values`): a VM's values, editing one, and the definitions (a tab of the
+ * Tags page).
  * Also the "disks need consolidation" notice of a VM (`/vms/<vm>/consolidation`).
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Dialog } from "@/components/Dialog";
-import { ActionMenu } from "@/components/Menu";
+import { useNavigate } from "react-router";
+import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, Card, ErrorNotice, Field, Icon, Input } from "@/components/ui";
 import { tr } from "@/lib/i18n";
@@ -30,16 +31,14 @@ export function CustomAttributesCard({ vm }: { vm: VmRef }) {
   const fields = useFields(vm.vc);
   const values = useQuery({ queryKey: ["vsphere", vm.vc, "vim:custom-values", vm.vm], queryFn: () => vim.get<Value[]>(vm.vc, `vms/${enc(vm.vm)}/custom-values`), retry: false });
   const [editing, setEditing] = useState<Field_ | null>(null);
-  const [managing, setManaging] = useState(false);
+  const navigate = useNavigate();
   const vmFields = (fields.data ?? []).filter((f) => f.object_type === "" || f.object_type === "VirtualMachine");
   const valueOf = (k: number) => values.data?.find((v) => v.key === k)?.value ?? "";
   return (
     <Card
       title={tr("Custom attributes")}
       actions={
-        <Button onClick={() => setManaging(true)} disabled={!fields.data}>
-          {tr("Manage")}
-        </Button>
+        <Button onClick={() => navigate("/vsphere/tags?tab=attributes")}>{tr("Manage")}</Button>
       }
     >
       <ErrorNotice error={fields.error ?? values.error} />
@@ -61,7 +60,6 @@ export function CustomAttributesCard({ vm }: { vm: VmRef }) {
         </dl>
       )}
       {editing && <EditValue vm={vm} field={editing} current={valueOf(editing.key)} onClose={() => setEditing(null)} />}
-      {managing && <FieldsDialog vc={vm.vc} onClose={() => setManaging(false)} />}
     </Card>
   );
 }
@@ -83,52 +81,49 @@ function EditValue({ vm, field, current, onClose }: { vm: VmRef; field: Field_; 
   );
 }
 
-type Op = { kind: "add" } | { kind: "rename" | "remove"; f: Field_ };
+type Def = Field_ & { vc: string };
+type Op = { kind: "add" } | { kind: "rename" | "remove"; f: Def };
 
-/** The vCenter's custom attribute definitions: add, rename, remove. */
-export function FieldsDialog({ vc, onClose }: { vc: string; onClose: () => void }) {
-  const fields = useFields(vc);
+/** The custom attribute definitions of every vCenter, a tab of the Tags page: add, rename, remove. */
+export function CustomAttributesTable({ connected, many }: { connected: { id: string; label: string }[]; many?: boolean }) {
+  const results = useQueries({ queries: connected.map((v) => ({ queryKey: ["vsphere", v.id, "vim:custom-fields"], queryFn: () => vim.get<Field_[]>(v.id, "custom-fields"), retry: false })) });
+  const rows = results.some((r) => r.isPending) ? undefined : results.flatMap((r, i) => (r.data ?? []).map((f): Def => ({ ...f, vc: connected[i].id })));
+  const label = (vc: string) => connected.find((v) => v.id === vc)?.label ?? vc;
   const [op, setOp] = useState<Op | null>(null);
+  const typeOf = (f: Def) => tr(TYPE_LABEL[f.object_type] ?? f.object_type);
+  const columns: Column<Def>[] = [
+    { key: "name", header: tr("Name"), cell: (f) => <span className="font-medium">{f.name}</span>, value: (f) => f.name },
+    { key: "type", header: tr("For"), width: "11rem", cell: (f) => <Badge>{typeOf(f)}</Badge>, value: typeOf },
+    ...(many ? [{ key: "domain", header: tr("Workload domain"), width: "12rem", hideBelow: "md" as const, cell: (f: Def) => label(f.vc), value: (f: Def) => label(f.vc) }] : []),
+  ];
   return (
     <>
-      <Dialog
-        open={!op}
-        onClose={() => !op && onClose()}
-        size="md"
-        title={tr("Custom attributes")}
-        description={tr("Attributes every object of a type can carry a value for (owner, cost center, backup policy…). They are vCenter-wide.")}
-        footer={
-          <>
-            <Button onClick={() => setOp({ kind: "add" })}>
-              <Icon name="plus" />
-              {tr("Add attribute")}
-            </Button>
-            <Button onClick={onClose}>{tr("Close")}</Button>
-          </>
+      <ErrorNotice error={results.find((r) => r.error)?.error ?? null} className="mb-4" />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(f) => `${f.vc}/${f.key}`}
+        loading={!rows}
+        tableId="vs-custom-attributes"
+        noun={tr("custom attributes")}
+        rowLabel={(f) => f.name}
+        empty={tr("No custom attributes.")}
+        onRefresh={() => results.forEach((r) => r.refetch())}
+        refreshing={results.some((r) => r.isFetching)}
+        toolbar={
+          <Button className="h-9" onClick={() => setOp({ kind: "add" })} disabled={!connected.length}>
+            <Icon name="plus" />
+            {tr("Add attribute")}
+          </Button>
         }
-      >
-        <ErrorNotice error={fields.error} />
-        {fields.data && fields.data.length === 0 && <p className="text-sm text-muted">{tr("No custom attributes.")}</p>}
-        {fields.data && fields.data.length > 0 && (
-          <ul className="divide-y divide-line rounded-md border border-line text-sm">
-            {fields.data.map((f) => (
-              <li key={f.key} className="flex items-center gap-3 px-4 py-2">
-                <span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
-                <Badge>{tr(TYPE_LABEL[f.object_type] ?? f.object_type)}</Badge>
-                <ActionMenu
-                  items={() => [
-                    { label: tr("Rename"), icon: "pencil", onSelect: () => setOp({ kind: "rename", f }) },
-                    "-",
-                    { label: tr("Remove attribute"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "remove", f }) },
-                  ]}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Dialog>
-      {op?.kind === "add" && <AddField vc={vc} onClose={() => setOp(null)} />}
-      {op?.kind === "rename" && <RenameField vc={vc} f={op.f} onClose={() => setOp(null)} />}
+        rowActions={(f) => [
+          { label: tr("Rename"), icon: "pencil", onSelect: () => setOp({ kind: "rename", f }) },
+          "-",
+          { label: tr("Remove attribute"), icon: "trash", danger: true, onSelect: () => setOp({ kind: "remove", f }) },
+        ]}
+      />
+      {op?.kind === "add" && <AddField vcs={connected} onClose={() => setOp(null)} />}
+      {op?.kind === "rename" && <RenameField vc={op.f.vc} f={op.f} onClose={() => setOp(null)} />}
       {op?.kind === "remove" && (
         <PlatformAction
           scope="vsphere"
@@ -137,7 +132,7 @@ export function FieldsDialog({ vc, onClose }: { vc: string; onClose: () => void 
           title={tr("Remove {name}?", { name: op.f.name })}
           submitLabel={tr("Remove attribute")}
           done={tr("{name} removed", { name: op.f.name })}
-          run={() => vim.del(vc, `custom-fields/${op.f.key}`)}
+          run={() => vim.del(op.f.vc, `custom-fields/${op.f.key}`)}
         >
           <p className="text-sm">{tr("Its values are removed from every object, in this vCenter, that has one.")}</p>
         </PlatformAction>
@@ -146,9 +141,11 @@ export function FieldsDialog({ vc, onClose }: { vc: string; onClose: () => void 
   );
 }
 
-function AddField({ vc, onClose }: { vc: string; onClose: () => void }) {
+function AddField({ vcs, onClose }: { vcs: { id: string; label: string }[]; onClose: () => void }) {
   const [name, setName] = useState("");
   const [type, setType] = useState("VirtualMachine");
+  const [picked, setVc] = useState("");
+  const vc = picked || vcs[0]?.id || "";
   return (
     <PlatformAction
       scope="vsphere"
@@ -156,10 +153,11 @@ function AddField({ vc, onClose }: { vc: string; onClose: () => void }) {
       title={tr("Add custom attribute")}
       submitLabel={tr("Add attribute")}
       done={tr("{name} added", { name: name.trim() })}
-      canSubmit={nameOk(name)}
+      canSubmit={!!vc && nameOk(name)}
       run={() => vim.post(vc, "custom-fields", { name: name.trim(), object_type: type })}
     >
       <div className="space-y-4">
+        {vcs.length > 1 && <Field label={tr("Workload domain")}>{(id) => <Picker id={id} value={vc} onChange={setVc} options={vcs.map((v) => ({ value: v.id, label: v.label }))} />}</Field>}
         <Field label={tr("Name")}>{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus placeholder={tr("Owner")} />}</Field>
         <Field label={tr("For")}>{(id) => <Picker id={id} value={type} onChange={setType} options={Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label: tr(label) }))} />}</Field>
       </div>

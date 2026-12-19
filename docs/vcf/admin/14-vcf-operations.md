@@ -69,12 +69,16 @@ If the page says *No VCF Operations found for this cloud*, the SDDC Manager list
   default) for one criticality: *Critical*, *Immediate*, *Warning* or *Information*.
 - Up to 1000 alerts are read; a note below the table says when there are more.
 
+Click **▸** at the start of a row to open the alert under it, without leaving the list: the alert definition's
+description, the **Symptoms** that triggered it, the **Recommendations** in priority order and, beside them, the
+alert's **Notes**, newest first. **Add note** takes 1 to 4000 characters; **Delete** removes a note (system notes
+can't be deleted).
+
 Each row's **⋮** menu:
 
 | Action | What it does |
 |--------|--------------|
-| **Details** | the alert definition's description, the **Symptoms** that triggered it and the **Recommendations** in priority order |
-| **Notes** | the alert's notes, newest first. **Add note** (1 to 4000 characters); **Delete** removes a note (system notes can't be deleted) |
+| **Add note** | adds a note to the alert (1 to 4000 characters) |
 | **Take ownership** | makes you the alert's owner, so others see who handles it |
 | **Release ownership** | clears the owner (offered when the alert has one) |
 | **Suspend** | hides the alert from the active list for a number of **Minutes** (1 to 525600, default 60) |
@@ -82,14 +86,12 @@ Each row's **⋮** menu:
 
 Ownership, suspend and cancel are not offered on alerts that are already canceled.
 
-![Alert details with symptoms and recommendations](../images/admin/14-alert-details.png)
-
-![Notes of an alert](../images/admin/14-alert-notes.png)
+![An alert opened under its row: symptoms, recommendations and notes](../images/admin/14-alert-details.png)
 
 A typical shift:
 
 1. Filter *Active alerts* and *Critical*.
-2. Open **Details** of the top alert and read the recommendations.
+2. Open the top alert with **▸** and read the recommendations.
 3. **Take ownership** and add a note with what you are doing.
 4. Fix the cause, or **Suspend** the alert during planned maintenance so it doesn't distract others.
 

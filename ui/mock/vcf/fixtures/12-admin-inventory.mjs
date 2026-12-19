@@ -336,6 +336,9 @@ const comps = (gpu) => ({
   "lsi-mr3": { version: "7.730.01.00-1OEM.900.0.0.24755229", details: { display_name: "Broadcom Native MegaRAID SAS driver", vendor: "Broadcom" } },
   ...(gpu ? { "nvd-gpu-mgmt-daemon": { version: "580.65.05-1OEM.900.0.0.24755229", details: { display_name: "NVIDIA AI Enterprise vGPU Manager", vendor: "NVIDIA" } } } : {}),
 });
+const drafts = {
+  "m01-vc01/domain-c10": { 48: { metadata: { owner: "VSPHERE.LOCAL\\svc-lcm-automation", status: "VALID", creation_time: iso(60 * 24 * 3) } } },
+};
 const images = {
   "m01-vc01/domain-c10": { base: "9.0.1.0.24957456", gpu: false, compliance: "COMPLIANT" },
   "w01-vc01/domain-c20": { base: "9.0.1.0.24957456", gpu: false, compliance: "NON_COMPLIANT" },
@@ -553,10 +556,11 @@ export default (r, { fail }) => {
   r.get("/platform/vsphere/:vc/esx/settings/clusters/:c/software", ({ params }) => software(params.vc, params.c) ?? fail(404, "The cluster is not managed with an image"));
   r.post("/platform/vsphere/:vc/esx/settings/clusters/:c/software", () => `${++seq}:com.vmware.esx.settings.clusters.software`);
   r.get("/platform/vsphere/:vc/esx/settings/clusters/:c/software/compliance", ({ params }) => compliance(params.vc, params.c));
-  r.get("/platform/vsphere/:vc/esx/settings/clusters/:c/software/drafts", () => ({}));
+  // A draft another tool left behind on the management cluster (the list nests its details in `metadata`).
+  r.get("/platform/vsphere/:vc/esx/settings/clusters/:c/software/drafts", ({ params }) => drafts[`${params.vc}/${params.c}`] ?? {});
   r.post("/platform/vsphere/:vc/esx/settings/clusters/:c/software/drafts", () => String(++seq));
   r.post("/platform/vsphere/:vc/esx/settings/clusters/:c/software/drafts/:d", () => `${++seq}:com.vmware.esx.settings.clusters.software.drafts`);
-  r.del("/platform/vsphere/:vc/esx/settings/clusters/:c/software/drafts/:d", () => undefined);
+  r.del("/platform/vsphere/:vc/esx/settings/clusters/:c/software/drafts/:d", ({ params }) => void delete drafts[`${params.vc}/${params.c}`]?.[params.d]);
   r.put("/platform/vsphere/:vc/esx/settings/clusters/:c/software/drafts/:d/software/base-image", () => undefined);
   r.del("/platform/vsphere/:vc/esx/settings/clusters/:c/software/drafts/:d/software/components/:name", () => undefined);
   r.get("/platform/vsphere/:vc/esx/settings/depot-content/base-images", () => BASE_IMAGES);

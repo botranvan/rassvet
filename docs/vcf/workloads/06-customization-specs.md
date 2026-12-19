@@ -18,7 +18,7 @@ Customization runs inside the guest, so the template must have **VMware Tools** 
 
 | Column | Meaning |
 |--------|---------|
-| **Name** | the spec's name in vCenter |
+| **Name** | the spec's name in vCenter; click it to open the spec's page |
 | **Guest OS** | *Linux* or *Windows* |
 | **Workload domain** | the vCenter Server holding it (shown with several) |
 | **Description** | free text |
@@ -28,11 +28,16 @@ Customization runs inside the guest, so the template must have **VMware Tools** 
 
 ## View a spec
 
-1. Choose **⋮ → View settings**.
-2. The dialog shows the **Guest OS**, **Computer name** (fixed, a prefix plus a number, the VM's name, or
-   *Asked when applied*), **Domain** and **Time zone** (Linux) or **Join** domain/workgroup (Windows),
-   **DNS servers**, **DNS suffixes**, and each **Network adapter** (static address with gateway, or DHCP).
-3. **Show all settings** shows the full spec as JSON. Passwords and product keys are shown as *(hidden)*.
+Click the spec's name. Its page has two tabs:
+
+- **Overview**: **Details** (name, description, **Guest OS**, when it was **Updated**, vCenter), **Guest
+  customization**: the **Computer name** (fixed, a prefix plus a number, the VM's name, or *Asked when
+  applied*), **Domain** and **Time zone** (Linux) or **Join** domain/workgroup (Windows), **DNS servers** and
+  **DNS suffixes**, and **Network adapters**: each **Adapter** with its **IPv4 settings** (static or DHCP),
+  **IP address** and **Gateway**.
+- **All settings**: the full spec as JSON. Passwords and product keys are shown as *(hidden)*.
+
+The buttons at the top (**Duplicate**, **Rename**, **Delete spec**) do the same as the row's **⋮** menu.
 
 ![Settings of a customization spec](../images/workloads/06-spec-details.png)
 

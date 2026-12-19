@@ -20,6 +20,7 @@ export { DataTable, type Column, type BulkAction } from "@/components/DataTable"
 export { Dialog, ConfirmDialog } from "@/components/Dialog";
 export { useToast } from "@/components/Toast";
 export { CodeBlock, CopyButton, downloadText } from "@/components/CodeBlock";
+export { FileDrop } from "@/components/FileDrop";
 export { lang, tr, trx } from "@/lib/i18n";
 // Gateway helpers: use the service name `ext:<id>` for the extension's own `/api/ext/<id>/os/*` gateway.
 export {

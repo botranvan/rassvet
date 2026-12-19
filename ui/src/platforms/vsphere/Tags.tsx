@@ -7,16 +7,19 @@ import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
+import { useTab } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
+import { CustomAttributesTable } from "./CustomAttributes";
 import { EditDialog } from "./Libraries";
 import { type At, type Tag, type TagCategory, useAllTagging, useTagging, vs } from "./api";
 
 const enc = encodeURIComponent;
 type Tab = "tags" | "categories";
+const TABS = ["tags", "categories", "attributes"] as const;
 
 export default function Tags() {
   const t = useAllTagging();
-  const [tab, setTab] = useState<Tab>("tags");
+  const [tab, setTab] = useTab(TABS, "tags");
   const [creating, setCreating] = useState<Tab | null>(null);
   const [deleting, setDeleting] = useState<{ kind: Tab; vc: string; id: string; name: string } | null>(null);
   const [editing, setEditing] = useState<{ kind: Tab; vc: string; id: string; name: string; description?: string } | null>(null);
@@ -49,19 +52,7 @@ export default function Tags() {
     <>
       <PageHeader
         title={tr("Tags")}
-        description={tr("vSphere tags label virtual machines (owner, environment, backup policy…). Each tag belongs to a category.")}
-        actions={
-          <>
-            <Button onClick={() => setCreating("categories")}>
-              <Icon name="plus" />
-              {tr("Create category")}
-            </Button>
-            <Button variant="primary" onClick={() => setCreating("tags")} disabled={!t.categories?.length}>
-              <Icon name="plus" />
-              {tr("Create tag")}
-            </Button>
-          </>
-        }
+        description={tr("vSphere tags label virtual machines (owner, environment, backup policy…). Each tag belongs to a category. Custom attributes give objects a value of their own, such as an owner or a cost center.")}
       />
       <ErrorNotice error={t.error} className="mb-4" />
       <Tabs
@@ -71,9 +62,11 @@ export default function Tags() {
         tabs={[
           { id: "tags", label: tr("Tags ({n})", { n: t.tags?.length ?? 0 }) },
           { id: "categories", label: tr("Categories ({n})", { n: t.categories?.length ?? 0 }) },
+          { id: "attributes", label: tr("Custom attributes") },
         ]}
       />
-      {tab === "tags" ? (
+      {tab === "attributes" && <CustomAttributesTable connected={t.connected} many={t.many} />}
+      {tab === "tags" && (
         <DataTable
           rows={t.tags}
           columns={tagColumns}
@@ -85,13 +78,20 @@ export default function Tags() {
           empty={tr("No tags.")}
           onRefresh={t.refetch}
           refreshing={t.fetching}
+          toolbar={
+            <Button className="h-9" onClick={() => setCreating("tags")} disabled={!t.categories?.length}>
+              <Icon name="plus" />
+              {tr("Create tag")}
+            </Button>
+          }
           rowActions={(x) => [
             { label: tr("Edit name and description"), icon: "pencil", onSelect: () => setEditing({ kind: "tags", ...x }) },
             "-",
             { label: tr("Delete tag"), icon: "trash", danger: true, onSelect: () => setDeleting({ kind: "tags", vc: x.vc, id: x.id, name: x.name }) },
           ]}
         />
-      ) : (
+      )}
+      {tab === "categories" && (
         <DataTable
           rows={t.categories}
           columns={catColumns}
@@ -103,6 +103,12 @@ export default function Tags() {
           empty={tr("No categories.")}
           onRefresh={t.refetch}
           refreshing={t.fetching}
+          toolbar={
+            <Button className="h-9" onClick={() => setCreating("categories")}>
+              <Icon name="plus" />
+              {tr("Create category")}
+            </Button>
+          }
           rowActions={(c) => [
             { label: tr("Edit name and description"), icon: "pencil", onSelect: () => setEditing({ kind: "categories", ...c }) },
             "-",

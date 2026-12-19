@@ -1,70 +1,74 @@
 /** Guest network adapters and file systems of a powered-on VM, as VMware Tools reports them. */
-import { Card, Mono } from "@/components/ui";
+import { SimpleTable } from "@/components/SimpleTable";
+import { Card } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { Usage } from "../vcf/common";
 import { type GuestFilesystems, type GuestInterface, bytes, useVs } from "./api";
+
+const heading = "px-5 pt-4 pb-1 text-xs font-medium tracking-wide text-muted uppercase";
 
 export function GuestDetailsCard({ vc, vm, nicLabels }: { vc: string; vm: string; nicLabels: Record<string, string | undefined> }) {
   const base = `vcenter/vm/${encodeURIComponent(vm)}/guest`;
   const nics = useVs<GuestInterface[]>(vc, `${base}/networking/interfaces`, { retry: false, refetchInterval: 60_000 });
   const fs = useVs<GuestFilesystems>(vc, `${base}/local-filesystem`, { retry: false, refetchInterval: 60_000 });
-  const mounts = Object.entries(fs.data ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  const none = (q: { isPending: boolean }) => <p className="text-sm text-muted">{q.isPending ? tr("Loading…") : tr("Not reported by VMware Tools.")}</p>;
+  const adapters = (nics.data ?? []).map((n, i) => ({
+    key: n.mac_address ?? `#${i}`,
+    label: (n.nic && nicLabels[n.nic]) || tr("Adapter {n}", { n: i + 1 }),
+    mac: n.mac_address,
+    ips: (n.ip?.ip_addresses ?? []).filter((a) => a.state !== "INVALID").map((a) => `${a.ip_address}/${a.prefix_length}`),
+  }));
+  const mounts = Object.entries(fs.data ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([mount, f]) => ({ mount, ...f, used: Math.max(0, f.capacity - f.free_space) }));
+  const none = (q: { isPending: boolean }) => (q.isPending ? tr("Loading…") : tr("Not reported by VMware Tools."));
   return (
-    <Card title={tr("Guest networking and storage")}>
-      <h3 className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">{tr("Network adapters")}</h3>
-      {nics.data && nics.data.length > 0 ? (
-        <ul className="space-y-2 text-sm">
-          {nics.data.map((n, i) => {
-            const ips = (n.ip?.ip_addresses ?? []).filter((a) => a.state !== "INVALID");
-            return (
-              <li key={n.mac_address ?? i} className="min-w-0">
-                <div className="flex justify-between gap-3">
-                  <span className="truncate font-medium">{(n.nic && nicLabels[n.nic]) || tr("Adapter {n}", { n: i + 1 })}</span>
-                  {n.mac_address && <Mono className="text-xs text-muted">{n.mac_address}</Mono>}
-                </div>
-                {ips.length > 0 ? (
-                  <ul className="mt-0.5">
-                    {ips.map((a) => (
-                      <li key={a.ip_address}>
-                        <Mono className="text-xs">
-                          {a.ip_address}/{a.prefix_length}
-                        </Mono>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-xs text-muted">{tr("No IP address")}</p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        none(nics)
-      )}
-      <h3 className="mt-5 mb-2 text-xs font-medium tracking-wide text-muted uppercase">{tr("File systems")}</h3>
-      {mounts.length > 0 ? (
-        <ul className="space-y-3">
-          {mounts.map(([mount, f]) => {
-            const used = Math.max(0, f.capacity - f.free_space);
-            return (
-              <li key={mount}>
-                <div className="mb-0.5 flex justify-between gap-3 text-sm">
-                  <Mono className="truncate">{mount}</Mono>
-                  {f.filesystem && <span className="text-xs text-muted">{f.filesystem}</span>}
-                </div>
-                <Usage
-                  pct={f.capacity > 0 ? Math.round((used / f.capacity) * 100) : null}
-                  text={tr("{used} of {total} used", { used: bytes(used), total: bytes(f.capacity) })}
-                />
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        none(fs)
-      )}
+    <Card flush title={tr("Guest networking and storage")}>
+      <h3 className={heading}>{tr("Network adapters")}</h3>
+      <SimpleTable
+        rows={adapters}
+        rowKey={(a) => a.key}
+        empty={none(nics)}
+        minWidth="26rem"
+        columns={[
+          { key: "adapter", header: tr("Adapter"), width: "10.5rem", cell: (a) => <span className="font-medium">{a.label}</span>, title: (a) => a.label },
+          { key: "mac", header: tr("MAC address"), width: "9.75rem", mono: true, cell: (a) => a.mac ?? "—" },
+          {
+            key: "ips",
+            header: tr("IP addresses"),
+            wrap: true,
+            cell: (a) =>
+              a.ips.length > 0 ? (
+                <ul className="min-w-0 font-mono text-[12.5px]">
+                  {a.ips.map((ip) => (
+                    <li key={ip} className="truncate" title={ip}>
+                      {ip}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span className="text-muted">{tr("No IP address")}</span>
+              ),
+          },
+        ]}
+      />
+      <h3 className={`${heading} border-t border-line`}>{tr("File systems")}</h3>
+      <SimpleTable
+        rows={mounts}
+        rowKey={(m) => m.mount}
+        empty={none(fs)}
+        minWidth="26rem"
+        columns={[
+          { key: "mount", header: tr("Mount point"), mono: true, cell: (m) => m.mount },
+          { key: "type", header: tr("Type"), width: "5.5rem", cell: (m) => m.filesystem ?? "—" },
+          {
+            key: "usage",
+            header: tr("Usage"),
+            width: "14rem",
+            wrap: true,
+            cell: (m) => <Usage pct={m.capacity > 0 ? Math.round((m.used / m.capacity) * 100) : null} text={tr("{used} of {total}", { used: bytes(m.used), total: bytes(m.capacity) })} />,
+          },
+        ]}
+      />
     </Card>
   );
 }

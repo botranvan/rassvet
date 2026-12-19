@@ -195,6 +195,27 @@ export interface VmSummary {
   memory_size_MiB?: number;
 }
 
+/** Where a disk or CD/DVD drive is plugged (vcenter.vm.hardware Disk.Info / Cdrom.Info): one of these, by its type. */
+export interface DeviceAddress {
+  ide?: { primary?: boolean; master?: boolean };
+  scsi?: { bus?: number; unit?: number };
+  sata?: { bus?: number; unit?: number };
+  nvme?: { bus?: number; unit?: number };
+}
+
+/** "SCSI 0:1", "SATA 0:0", "IDE 1:0": the controller and the slot on it. */
+export function deviceSlot(d: { type?: string } & DeviceAddress) {
+  const a = d.scsi ?? d.sata ?? d.nvme;
+  const at = a ? `${a.bus ?? 0}:${a.unit ?? 0}` : d.ide ? `${d.ide.primary === false ? 1 : 0}:${d.ide.master === false ? 1 : 0}` : "";
+  return [d.type, at].filter(Boolean).join(" ");
+}
+
+/** "[DS-04] vm/vm.vmdk" → the datastore's name and the path on it. */
+export function dsPath(file: string | undefined) {
+  const m = /^\[([^\]]+)\]\s*(.*)$/.exec(file ?? "");
+  return m ? { datastore: m[1], path: m[2] } : { datastore: "", path: file ?? "" };
+}
+
 export interface VmInfo {
   name: string;
   guest_OS?: string;
@@ -203,9 +224,9 @@ export interface VmInfo {
   boot?: { type?: "BIOS" | "EFI" };
   cpu?: { count: number; cores_per_socket?: number; hot_add_enabled?: boolean };
   memory?: { size_MiB: number; hot_add_enabled?: boolean };
-  disks?: Record<string, { label?: string; type?: string; capacity?: number; backing?: { vmdk_file?: string } }>;
-  nics?: Record<string, { label?: string; mac_address?: string; state?: string; start_connected?: boolean; type?: string; backing?: { network?: string; network_name?: string; type?: string } }>;
-  cdroms?: Record<string, { label?: string; state?: string; backing?: { type?: string; iso_file?: string; device_access_type?: string } }>;
+  disks?: Record<string, { label?: string; type?: string; capacity?: number; backing?: { vmdk_file?: string } } & DeviceAddress>;
+  nics?: Record<string, { label?: string; mac_address?: string; mac_type?: string; state?: string; start_connected?: boolean; type?: string; backing?: { network?: string; network_name?: string; type?: string } }>;
+  cdroms?: Record<string, { label?: string; type?: string; state?: string; start_connected?: boolean; backing?: { type?: string; iso_file?: string; host_device?: string; device_access_type?: string } } & DeviceAddress>;
   identity?: { instance_uuid?: string; bios_uuid?: string };
 }
 

@@ -14,14 +14,26 @@ workload domains, pick the vCenter in the selector at the top right.
 
 | Column | Meaning |
 |--------|---------|
-| **Key provider** | name, with a *Default* badge on the default one |
+| **Key provider** | name, with a *Default* badge on the default one; click it to open the provider's page |
 | **Type** | *Native*, *Standard (KMIP)* or *Trust Authority* |
-| **Health** | as vCenter reports it (OK, Warning, Error) |
+| **Health** | as vCenter reports it: *Healthy*, *Warning*, *Error* or *Unknown* |
 | **Backup** | native providers only: *Backed up* or *Not backed up* |
 | **Hosts** | *All*, or *With a TPM only* |
 | **KMIP servers** | standard providers: their servers |
 
 ![Key providers of a vCenter](../images/admin/08-key-providers.png)
+
+## A key provider's page
+
+Click a provider's name. The header shows its health, type and *Default* badge, with buttons for what can be
+done to it: **Set as default** (when it isn't), **Back up…** (native providers) and **Delete**.
+
+- **Overview**: the **Details** (name, type, default, health; for a native provider its backup state and
+  which hosts it is for; for a standard provider its KMIP servers) and, for a standard provider, the
+  **Trust** card: **Overall** connection state and the **Client certificate** vCenter presents to the key
+  servers, with its issuer, validity and fingerprint.
+- **KMIP servers** (standard providers only): the provider's key servers and the trust between them and
+  vCenter (below).
 
 ## Add a native key provider
 
@@ -34,7 +46,7 @@ vCenter keeps the keys itself and hands them to the hosts: no external key serve
 
 ### Back up a native key provider
 
-1. Choose **⋮ → Back up…** on the provider.
+1. Choose **⋮ → Back up…** on the provider, or **Back up…** on its page.
 2. Enter a **Password** (at least 8 characters) and **Repeat the password**.
 3. Click **Download backup**. The browser saves a password-protected `.p12` file and the **Backup** column
    changes to *Backed up*.
@@ -62,14 +74,16 @@ Keys come from external KMIP key servers. Both sides must trust each other befor
    optionally a **Proxy (optional)** with **Proxy port**, and the **User name (optional)** and
    **Password (optional)** if the key server needs them.
 3. Click **Add**.
-4. Choose **⋮ → Servers and trust…** on the new provider. The dialog lists each server with its **Address**,
-   **Status**, **vCenter trusts it**, **It trusts vCenter** and **Certificate expires**.
+4. Click the new provider's name (or choose **⋮ → KMIP servers and trust**) and open the **KMIP servers**
+   tab. It lists each **Server** with its **Address**, **Status**, **vCenter trusts it**, **It trusts
+   vCenter** and **Certificate expires**. **▸** in front of a server shows the certificate it presents:
+   **Subject**, **Issuer**, **Serial number**, **Valid** and **Fingerprint**.
 
-![Servers and trust of a standard key provider](../images/admin/08-kmip-servers-and-trust.png)
+![KMIP servers tab of a standard key provider](../images/admin/08-kmip-servers-and-trust.png)
 
 ### Make vCenter trust the key servers
 
-Either per server or for a whole CA:
+Either per server or for a whole CA, on the **KMIP servers** tab:
 
 - Row **⋮ → Trust its certificate…**: Rassvet asks the server for its certificate and shows the
   **Fingerprint**, subject, issuer and validity. Check the fingerprint with the key server's administrator,
@@ -81,7 +95,7 @@ Either per server or for a whole CA:
 
 ### Make the key servers trust vCenter
 
-Click **Make the servers trust vCenter…** and choose **How**:
+On the **KMIP servers** tab, click **Make the servers trust vCenter…** and choose **How**:
 
 | Choice | What happens |
 |--------|--------------|
@@ -91,21 +105,21 @@ Click **Make the servers trust vCenter…** and choose **How**:
 | **Certificate and private key** | paste a pair the key server's vendor gave you (the key goes only to vCenter) |
 | **Download vCenter's current certificate** | nothing changes on vCenter; use it for another key server |
 
-When a certificate or CSR is produced, a dialog shows it with **Copy** and **Download**. The
-**vCenter client certificate** line at the bottom of **Servers and trust…** shows the one in use, and
-**Overall** the provider's connection state.
+When a certificate or CSR is produced, a dialog shows it with **Copy** and **Download**. The **Trust**
+card on the **Overview** tab shows the **Client certificate** in use, and **Overall** the provider's
+connection state.
 
 ### Manage servers
 
-**Add server** (or **⋮ → Add KMIP server…** on the provider) adds another server for redundancy.
-**⋮ → Edit…** changes the address, port, proxy or credentials (leave the password empty to keep it; a server
-can't be renamed). **⋮ → Remove** removes a server; removing the last one means vCenter can't get new keys or
-unlock encrypted VMs from this provider until a server is added again.
+**Add server** on the **KMIP servers** tab (or **⋮ → Add KMIP server…** in the list) adds another server for
+redundancy. A server's **⋮ → Edit…** changes the address, port, proxy or credentials (leave the password
+empty to keep it; a server can't be renamed). **⋮ → Remove** removes a server; removing the last one means
+vCenter can't get new keys or unlock encrypted VMs from this provider until a server is added again.
 
 ## The default key provider
 
 New encryption (VMs, vTPMs) uses the default provider unless another is chosen. Choose **⋮ → Set as default**
-on a provider; VMs already encrypted keep their keys.
+on a provider, or **Set as default** on its page; VMs already encrypted keep their keys.
 
 ## How VMs use the key provider
 
@@ -122,7 +136,7 @@ The dialog warns when a native key provider has no backup. Details are in
 
 ## Delete a key provider
 
-**⋮ → Delete**, then type the provider's name to confirm.
+**⋮ → Delete** (or **Delete** on the provider's page), then type the provider's name to confirm.
 
 - **Native**: VMs and vTPMs encrypted with its keys can no longer be powered on or registered, unless the
   provider is restored from a backup.

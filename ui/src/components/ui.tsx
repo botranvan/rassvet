@@ -389,7 +389,7 @@ export function Card({
               {title}
             </h2>
           )}
-          {actions && <div className="ml-auto flex gap-2">{actions}</div>}
+          {actions && <div className="ml-auto flex flex-wrap justify-end gap-2">{actions}</div>}
         </div>
       )}
       <div className={cn(!flush && "px-5 py-4")}>{children}</div>
@@ -401,7 +401,9 @@ export function Card({
 export function Detail({ label, children, wrap }: { label: string; children: ReactNode; wrap?: boolean }) {
   return (
     <div className="grid grid-cols-[8.5rem_1fr] gap-4 border-b border-line py-2.5 text-sm last:border-0">
-      <dt className="truncate text-muted">{label}</dt>
+      <dt className="truncate text-muted" title={label}>
+        {label}
+      </dt>
       <dd
         className={cn("min-w-0", wrap ? "break-words" : "truncate")}
         title={!wrap && (typeof children === "string" || typeof children === "number") ? String(children) : undefined}

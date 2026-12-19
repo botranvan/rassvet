@@ -62,16 +62,18 @@ export default async ({ open, settle, shot, BASE }) => {
     await button("Create edge cluster").click();
     await settle(page, 500);
     await fill("Name", "w01-ec02");
-    const ph = (t) => page.getByPlaceholder(t, { exact: true }).first();
-    await ph("FQDN, e.g. sfo-w01-en03.sfo.rainpole.io").fill("w01-en03.vcf.lab");
-    await choose(page.locator("dialog[open] fieldset").first().getByRole("button", { name: /cluster$/ }), "w01-cl01");
-    for (const [t, v] of [["Management IP/prefix", "172.16.11.91/24"], ["Management gateway", "172.16.11.1"], ["TEP 1 IP/prefix", "172.16.25.11/24"], ["TEP 2 IP/prefix", "172.16.25.12/24"], ["TEP gateway", "172.16.25.1"], ["TEP VLAN", "2015"]]) await ph(t).fill(v);
+    // The first edge node's fields (labels are exact: "peer" is also part of "peer ASN").
     const fs = page.locator("dialog[open] fieldset").first();
+    const field = (t) => fs.getByLabel(t, { exact: true });
+    await field("FQDN").fill("w01-en03.vcf.lab");
+    await choose(fs.getByRole("button", { name: /cluster$/ }), "w01-cl01");
+    for (const [t, v] of [["Management IP/prefix", "172.16.11.91/24"], ["Management gateway", "172.16.11.1"], ["TEP 1 IP/prefix", "172.16.25.11/24"], ["TEP 2 IP/prefix", "172.16.25.12/24"], ["TEP gateway", "172.16.25.1"], ["TEP VLAN", "2015"]]) await field(t).fill(v);
     for (const [i, vals] of [[0, ["2016", "172.16.26.2/24", "172.16.26.1", "65001"]], [1, ["2017", "172.16.27.2/24", "172.16.27.1", "65001"]]]) {
-      await fs.getByPlaceholder(`Uplink ${i + 1} VLAN`).fill(vals[0]);
-      await fs.getByPlaceholder("Interface IP/prefix").nth(i).fill(vals[1]);
-      await fs.getByPlaceholder("BGP peer IP").nth(i).fill(vals[2]);
-      await fs.getByPlaceholder("Peer ASN").nth(i).fill(vals[3]);
+      const up = (what) => field(`Edge node 1 uplink ${i + 1} ${what}`);
+      await up("VLAN").fill(vals[0]);
+      await up("IP").fill(vals[1]);
+      await up("peer").fill(vals[2]);
+      await up("peer ASN").fill(vals[3]);
     }
     await blur();
     await shot(page, "admin/06-create-edge-cluster");
@@ -101,11 +103,12 @@ export default async ({ open, settle, shot, BASE }) => {
 
     await go("/admin/vcf/nsx/firewall");
     await choose(page.locator("#nsx-manager"), "w01-nsx.vcf.lab");
-    await rowMenu("Three-tier app", "Show rules");
-    await page.setViewportSize({ width: 1440, height: 1240 });
-    await settle(page, 400);
     await shot(page, "admin/06-nsx-firewall");
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // A policy's name opens its page with the rules.
+    await page.getByRole("link", { name: "Three-tier app", exact: true }).click();
+    await settle(page, 700);
+    await page.mouse.move(1430, 890);
+    await shot(page, "admin/06-nsx-firewall-policy");
     await button("New rule").click();
     await settle(page, 400);
     await fill("Name", "App to cache");
@@ -136,6 +139,11 @@ export default async ({ open, settle, shot, BASE }) => {
     await settle(page, 300);
     await shot(page, "admin/07-edit-role", { locator: DIALOG });
     await close();
+    // A role's name opens its page: details and the privileges it holds.
+    await page.getByRole("link", { name: "VM Operator", exact: true }).first().click();
+    await settle(page, 900);
+    await page.mouse.move(1430, 890);
+    await shot(page, "admin/07-role-page");
 
     // ⋮ → Permissions opens the cluster page on its Permissions tab.
     await go("/admin/vsphere/clusters");
@@ -163,13 +171,16 @@ export default async ({ open, settle, shot, BASE }) => {
     await go("/admin/vsphere/key-providers");
     await choose(page.locator("#vc-kms-vc"), "w01");
     await shot(page, "admin/08-key-providers");
-    await rowMenu("kmip-hsm01", "Servers and trust…");
-    await settle(page, 500);
-    await shot(page, "admin/08-kmip-servers-and-trust", { locator: DIALOG });
+    // ⋮ → KMIP servers and trust opens the provider's page on its KMIP servers tab.
+    await rowMenu("kmip-hsm01", "KMIP servers and trust");
+    await settle(page, 700);
+    await page.getByRole("button", { name: "Show details of kms-b", exact: true }).click();
+    await settle(page, 400);
+    await page.mouse.move(1430, 890);
+    await shot(page, "admin/08-kmip-servers-and-trust");
     await rowMenu("kms-b", "Trust its certificate…");
     await settle(page, 600);
     await shot(page, "admin/08-trust-kmip-certificate", { locator: DIALOG });
-    await close();
     await close();
     await go("/admin/vsphere/key-providers");
     await choose(page.locator("#vc-kms-vc"), "w01");
@@ -186,10 +197,12 @@ export default async ({ open, settle, shot, BASE }) => {
     await go("/admin/vcf/certificates");
     await choose(page.getByLabel("Workload domain", { exact: true }), "w01");
     await shot(page, "admin/09-sddc-certificates");
-    await button("Certificate authority").click();
-    await settle(page, 500);
-    await shot(page, "admin/09-certificate-authority", { locator: DIALOG });
-    await close();
+    await page.getByRole("tab", { name: "Certificate authority", exact: true }).click();
+    await settle(page, 600);
+    await page.mouse.move(1430, 890);
+    await shot(page, "admin/09-certificate-authority");
+    await page.getByRole("tab", { name: "CSRs", exact: true }).click();
+    await settle(page, 600);
     await button("Generate CSRs").click();
     await settle(page, 400);
     for (const [l, v] of [["Country (2 letters)", "US"], ["State", "CA"], ["Locality", "Springfield"], ["Organization", "VCF Lab"], ["Organizational unit", "Platform"]]) await fill(l, v);
