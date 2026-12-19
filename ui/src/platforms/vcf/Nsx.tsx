@@ -214,7 +214,17 @@ export function NsxSegments() {
   ];
   return (
     <>
-      <PageHeader title={tr("Segments")} description={tr("NSX segments of the workload domains: the networks virtual machines connect to. A segment connected to a tier-1 gateway is routed; one without a gateway is isolated.")} actions={m.picker} />
+      <PageHeader title={tr("Segments")} description={tr("NSX segments of the workload domains: the networks virtual machines connect to. A segment connected to a tier-1 gateway is routed; one without a gateway is isolated.")}
+        actions={
+          <>
+            {m.picker}
+            <Button variant="primary" disabled={!m.id} onClick={() => setOp("new")}>
+              <Icon name="plus" />
+              {tr("New segment")}
+            </Button>
+          </>
+        }
+      />
       {m.notice}
       <ErrorNotice error={segs.error} className="mb-4" />
       <DataTable
@@ -227,12 +237,6 @@ export function NsxSegments() {
         rowLabel={(x) => x.display_name ?? x.id}
         onRefresh={() => segs.refetch()}
         refreshing={segs.isFetching}
-        toolbar={
-          <Button disabled={!m.id} onClick={() => setOp("new")}>
-            <Icon name="plus" />
-            {tr("New segment")}
-          </Button>
-        }
         rowActions={(x) => [
           { label: tr("Edit"), icon: "pencil", onSelect: () => setOp({ edit: x }) },
           { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ del: x }) },
@@ -367,7 +371,19 @@ export function NsxGateways() {
   ];
   return (
     <>
-      <PageHeader title={tr("Gateways")} description={tr("Tier-1 gateways route the segments of a workload domain and connect them to a tier-0 gateway, which reaches the physical network through the NSX Edge clusters.")} actions={m.picker} />
+      <PageHeader title={tr("Gateways")} description={tr("Tier-1 gateways route the segments of a workload domain and connect them to a tier-0 gateway, which reaches the physical network through the NSX Edge clusters.")}
+        actions={
+          <>
+            {m.picker}
+            {tab === "t1" && (
+              <Button variant="primary" disabled={!m.id} onClick={() => setOp("new")}>
+                <Icon name="plus" />
+                {tr("New tier-1 gateway")}
+              </Button>
+            )}
+          </>
+        }
+      />
       {m.notice}
       <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "t1", label: tr("Tier-1 gateways") }, { id: "t0", label: tr("Tier-0 gateways") }, { id: "edges", label: tr("Edge clusters") }, { id: "tz", label: tr("Transport zones") }]} />
       {tab === "t1" && (
@@ -383,12 +399,6 @@ export function NsxGateways() {
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => t1.refetch()}
             refreshing={t1.isFetching}
-            toolbar={
-              <Button disabled={!m.id} onClick={() => setOp("new")}>
-                <Icon name="plus" />
-                {tr("New tier-1 gateway")}
-              </Button>
-            }
             rowActions={(x) => [
               { label: tr("Edit"), icon: "pencil", onSelect: () => setOp({ edit: x }) },
               { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ del: x }) },
@@ -538,7 +548,24 @@ export function NsxFirewall() {
   ];
   return (
     <>
-      <PageHeader title={tr("Distributed firewall")} description={tr("East-west firewall policies applied at every VM's network adapter. Policies run by category (Ethernet, Emergency, Infrastructure, Environment, Application), then by sequence number; the first matching rule wins.")} actions={m.picker} />
+      <PageHeader title={tr("Distributed firewall")} description={tr("East-west firewall policies applied at every VM's network adapter. Policies run by category (Ethernet, Emergency, Infrastructure, Environment, Application), then by sequence number; the first matching rule wins.")}
+        actions={
+          <>
+            {m.picker}
+            {tab === "policies" ? (
+              <Button variant="primary" disabled={!m.id} onClick={() => setOp("policy")}>
+                <Icon name="plus" />
+                {tr("New policy")}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled={!m.id} onClick={() => setOp("group")}>
+                <Icon name="plus" />
+                {tr("New IP address group")}
+              </Button>
+            )}
+          </>
+        }
+      />
       {m.notice}
       <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: "policies", label: tr("Policies") }, { id: "groups", label: tr("Groups") }]} />
       {tab === "policies" && (
@@ -554,12 +581,6 @@ export function NsxFirewall() {
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => pols.refetch()}
             refreshing={pols.isFetching}
-            toolbar={
-              <Button disabled={!m.id} onClick={() => setOp("policy")}>
-                <Icon name="plus" />
-                {tr("New policy")}
-              </Button>
-            }
             rowActions={(x) => [
               { label: tr("View details"), icon: "eye", onSelect: () => navigate(firewallPolicyPath(m.id, x.id)) },
               "-",
@@ -582,12 +603,6 @@ export function NsxFirewall() {
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => groups.refetch()}
             refreshing={groups.isFetching}
-            toolbar={
-              <Button disabled={!m.id} onClick={() => setOp("group")}>
-                <Icon name="plus" />
-                {tr("New IP address group")}
-              </Button>
-            }
             rowActions={(x) => [
               { label: tr("Edit"), icon: "pencil", disabled: ipsOf(x) ? undefined : tr("Its membership criteria are edited in NSX"), onSelect: () => setOp({ group: x }) },
               { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => setOp({ delGroup: x }) },
