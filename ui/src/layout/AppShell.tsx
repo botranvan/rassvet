@@ -160,24 +160,24 @@ export default function AppShell({ session }: { session: SessionInfo }) {
             )}
           </div>
           <div className="ml-auto flex items-center gap-1.5">
-            {openstack && <button
+            <button
               type="button"
               onClick={() => setPalette(true)}
               aria-label={tr("Search and commands")}
-              title={tr("Search pages, actions and resources ({key})", { key: PALETTE_KEY })}
+              title={openstack ? tr("Search pages, actions and resources ({key})", { key: PALETTE_KEY }) : tr("Search pages and actions ({key})", { key: PALETTE_KEY })}
               className="mr-1 flex h-9 items-center gap-2 rounded-md border border-line bg-surface/60 px-2.5 text-sm text-muted hover:border-cable/50 hover:text-ink"
             >
               <Icon name="search" className="size-4" />
               <span className="hidden md:inline">{tr("Search")}</span>
               <kbd className="hidden rounded border border-line bg-panel px-1 font-mono text-[11px] md:inline">{PALETTE_KEY}</kbd>
-            </button>}
+            </button>
             <CloudSwitcher session={session} />
             {openstack && <ProjectSwitcher session={session} />}
             <RegionSwitcher session={session} />
             <UserMenu session={session} />
           </div>
         </header>
-        {openstack && <CommandPalette session={session} open={palette} onClose={() => setPalette(false)} />}
+        <CommandPalette session={session} open={palette} onClose={() => setPalette(false)} />
         <main className="flex-1 overflow-y-auto">
           <div className={cn("mx-auto px-4 py-8 lg:px-8", rail ? "lg:max-w-none" : "max-w-7xl")}>
             <Outlet />

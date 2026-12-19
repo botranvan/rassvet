@@ -140,6 +140,9 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
   const [, setTheme] = useTheme();
   const services = session.services;
   const has = (t: string) => services.includes(t);
+  // The platform of the cloud signed in to: OpenStack keeps every command it had; vCenter,
+  // ESXi and VCF get their own pages and actions, and none of OpenStack's.
+  const openstack = session.platform === "openstack";
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 250);
@@ -151,15 +154,17 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
     const c = { admin: view, project: session.project?.id, base: "" };
     const ok = (k: ResourceKind) => (!k.view || (k.view === "admin") === view) && (!k.services || k.services.some((s) => services.includes(s)));
     return [
-      ...CORE_RESOURCES.filter(ok).map((k) => ({ k, c })),
+      ...(openstack ? CORE_RESOURCES : []).filter(ok).map((k) => ({ k, c })),
       ...(exts ?? []).flatMap((e) => (e.ui.palette?.resources ?? []).filter(ok).map((k) => ({ k, c: { ...c, base: extBase(e.id, view) } }))),
     ];
-  }, [exts, view, session.project?.id, services]);
+  }, [exts, view, session.project?.id, services, openstack]);
+  // Resources can be searched: always on OpenStack; elsewhere only through an extension's kinds.
+  const finds = openstack || kinds.length > 0;
   // `<kind>:<name>` (e.g. `vol:db`, `instances:web`) searches only that kind, by name or ID.
   const scope = useMemo(() => parseScope(debounced, kinds.map((x) => x.k)), [debounced, kinds]);
   const scoped = useMemo(() => (scope ? scope.kinds.map((i) => kinds[i]) : kinds), [scope, kinds]);
   const term = scope ? scope.q : debounced;
-  const found = useResourceSearch(term, scoped, [view, session.project?.id, exts?.map((e) => e.id), scope?.kinds], scope ? true : term.length >= 2);
+  const found = useResourceSearch(term, scoped, [view, session.project?.id, exts?.map((e) => e.id), scope?.kinds], finds && (scope ? true : term.length >= 2));
 
   const done = (f: () => void) => () => {
     onClose();
@@ -169,7 +174,7 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
   const commands = useMemo<Cmd[]>(() => {
     const items: NavItem[] = nav.data?.items ?? [];
     const pages: Cmd[] = [
-      { id: "page:/", group: tr("Go to"), label: tr("Overview"), hint: tr("Project"), icon: "layout-dashboard", run: done(() => go("/")) },
+      { id: "page:/", group: tr("Go to"), label: tr("Overview"), hint: openstack ? tr("Project") : tr("User"), icon: "layout-dashboard", run: done(() => go("/")) },
       ...(session.is_admin ? [{ id: "page:/admin", group: tr("Go to"), label: tr("Overview"), hint: tr("Admin"), icon: "layout-dashboard", run: done(() => go("/admin")) }] : []),
       // Pages of the current view (project / admin) first.
       ...[...items].sort((a, b) => Number(b.section === (admin ? "admin" : "project")) - Number(a.section === (admin ? "admin" : "project"))).map((i) => ({
@@ -186,26 +191,28 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
       when ? [{ id, group: tr("Actions"), label, icon, keywords: `new create ${keywords}`, run: done(() => go(path)) }] : [];
     const vol = has("block-storage") || has("volumev3") || has("volume");
     const actions: Cmd[] = [
-      ...create("launch", tr("Launch instance"), "rocket", "/compute/instances/launch", has("compute"), "server vm"),
-      ...create("new-volume", tr("Create volume"), "hard-drive", "/storage/volumes?new=1", vol, "disk"),
-      ...create("new-network", tr("Create network"), "network", "/network/networks?new=1", has("network")),
-      ...create("new-router", tr("Create router"), "router", "/network/routers?new=1", has("network")),
-      ...create("new-sg", tr("Create security group"), "shield", "/network/security-groups?new=1", has("network"), "firewall"),
-      ...create("new-fip", tr("Allocate floating IP"), "globe", "/network/floating-ips?new=1", has("network"), "public address"),
-      ...create("new-keypair", tr("Create key pair"), "key-round", "/compute/keypairs?new=1", has("compute"), "ssh"),
-      ...create("new-container", tr("Create container"), "archive", "/object-store/containers?new=1", has("object-store"), "bucket swift s3"),
+      // vCenter, ESXi, VCF.
+      ...create("new-vm", tr("Create virtual machine"), "rocket", "/vsphere/vms/new", !openstack, "vm new create vsphere server"),
+      ...create("launch", tr("Launch instance"), "rocket", "/compute/instances/launch", openstack && has("compute"), "server vm"),
+      ...create("new-volume", tr("Create volume"), "hard-drive", "/storage/volumes?new=1", openstack && vol, "disk"),
+      ...create("new-network", tr("Create network"), "network", "/network/networks?new=1", openstack && has("network")),
+      ...create("new-router", tr("Create router"), "router", "/network/routers?new=1", openstack && has("network")),
+      ...create("new-sg", tr("Create security group"), "shield", "/network/security-groups?new=1", openstack && has("network"), "firewall"),
+      ...create("new-fip", tr("Allocate floating IP"), "globe", "/network/floating-ips?new=1", openstack && has("network"), "public address"),
+      ...create("new-keypair", tr("Create key pair"), "key-round", "/compute/keypairs?new=1", openstack && has("compute"), "ssh"),
+      ...create("new-container", tr("Create container"), "archive", "/object-store/containers?new=1", openstack && has("object-store"), "bucket swift s3"),
       ...(exts ?? []).flatMap((e) =>
         (e.ui.palette?.actions ?? []).flatMap((x) => create(`${e.id}:${x.id}`, x.label, x.icon, `${extBase(e.id, view)}/${x.path}`, true, x.keywords)),
       ),
-      ...create("terraform", tr("Export to Terraform"), "file-code", "/operations/terraform", true, "hcl iac opentofu"),
+      ...create("terraform", tr("Export to Terraform"), "file-code", "/operations/terraform", openstack, "hcl iac opentofu"),
       ...(session.is_admin
-        ? [{ id: "view", group: tr("Actions"), label: admin ? tr("Switch to project view") : tr("Switch to admin view"), icon: "arrow-right-left", keywords: "mode", run: done(() => go(admin ? "/" : "/admin")) }]
+        ? [{ id: "view", group: tr("Actions"), label: admin ? (openstack ? tr("Switch to project view") : tr("Switch to user view")) : tr("Switch to admin view"), icon: "arrow-right-left", keywords: "mode", run: done(() => go(admin ? "/" : "/admin")) }]
         : []),
       { id: "sidebar", group: tr("Actions"), label: tr("Collapse or expand the menu"), icon: "panel-left-close", keywords: "sidebar navigation hide show icons full width", run: done(toggleSidebar) },
       { id: "theme-light", group: tr("Actions"), label: tr("Light theme"), icon: "sun", keywords: "appearance", run: done(() => setTheme("light")) },
       { id: "theme-dark", group: tr("Actions"), label: tr("Dark theme"), icon: "moon", keywords: "appearance", run: done(() => setTheme("dark")) },
       ...LANGS.filter((l) => l.id !== lang).map((l) => ({ id: `lang-${l.id}`, group: tr("Actions"), label: tr("Language: {name}", { name: l.label }), icon: "globe", keywords: "language ngôn ngữ", run: done(() => setLang(l.id)) })),
-      { id: "profile", group: tr("Actions"), label: tr("My profile"), icon: "users", run: done(() => go("/account/profile")) },
+      ...(openstack ? [{ id: "profile", group: tr("Actions"), label: tr("My profile"), icon: "users", run: done(() => go("/account/profile")) }] : []),
       { id: "logout", group: tr("Actions"), label: tr("Sign out"), icon: "log-out", keywords: "logout", run: done(() => logout.mutate(undefined)) },
     ];
     const projects: Cmd[] = session.can_switch_project
@@ -235,7 +242,7 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
     // Without a query: actions first, then pages; clouds/projects/regions only when searched.
     const shown = query ? ranked.slice(0, 40) : [...ranked.filter((c) => c.group === tr("Actions")).slice(0, 6), ...ranked.filter((c) => c.group === tr("Go to")).slice(0, 8)];
     const res: Cmd[] =
-      (typedScope || query.length >= 2) && debounced === query
+      finds && (typedScope || query.length >= 2) && debounced === query
         ? (found.data ?? []).map((f) => ({
             id: `res:${f.kind}:${f.id}`,
             group: typedScope ? `${tr("Resources")} · ${scopeLabel}` : tr("Resources"),
@@ -258,7 +265,7 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
     listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  const searching = (!!typedScope || query.length >= 2) && (debounced !== query || found.isFetching);
+  const searching = finds && (!!typedScope || query.length >= 2) && (debounced !== query || found.isFetching);
   let lastGroup = "";
   const rows: ReactNode[] = [];
   results.forEach((c, i) => {
@@ -308,7 +315,7 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
               results[active]?.run();
             }
           }}
-          placeholder={tr("Search pages, actions, or resources by name or ID")}
+          placeholder={finds ? tr("Search pages, actions, or resources by name or ID") : tr("Search pages and actions")}
           aria-label={tr("Search")}
           role="combobox"
           aria-expanded
@@ -325,7 +332,7 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
         <span>↑ ↓ {tr("to move")}</span>
         <span>↵ {tr("to open")}</span>
         <span className="ml-auto truncate">
-          {typedScope ? tr("Only {kind}", { kind: scopeLabel }) : tr("Names or a pasted UUID find resources; vol:name searches one kind")}
+          {typedScope ? tr("Only {kind}", { kind: scopeLabel }) : finds ? tr("Names or a pasted UUID find resources; vol:name searches one kind") : ""}
         </span>
       </div>
     </div>
