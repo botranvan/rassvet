@@ -7,7 +7,7 @@ Project name: **Rassvet** (рассвет, "dawn"); renamed from "osdash" in pat
 User runs Rassvet against a real cloud ("Lab cloud", region HN, ~38 projects / 59 users), so behaviour must hold on real OpenStack, not only the mock. User references Horizon screens as UX examples. "MOM" is another app of the user's (it has a "mom-agent"); its list rows end with a ⋮ button opening a rounded, shadowed menu (Edit, …, separator, red Delete). That is the model for Rassvet's row menus.
 
 ## UI layout: follow `layout.md` (mandatory)
-Every UI change, on every platform and in every extension, follows [`layout.md`](layout.md): the OpenStack pages are the reference layout, existing components and page skeletons are reused, and the rules there apply without the user repeating them. Read it before writing or changing a page; when a case is missing, copy the closest OpenStack page and add the rule to `layout.md`.
+Every UI change, on every platform and in every extension, follows [`layout.md`](layout.md): the OpenStack pages are the reference layout, existing components and page skeletons are reused, every page and main create action is reachable from the command palette (layout.md §4), and the rules there apply without the user repeating them. Read it before writing or changing a page; when a case is missing, copy the closest OpenStack page and add the rule to `layout.md`.
 
 ## Working conventions (from user)
 - The repository is in git. Work on the session's `claude/*` branch, commit and push there; no pull request unless asked. Patches 0001–0059 (the earlier no-git workflow) are history: their numbers in this file say when a decision came in.

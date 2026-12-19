@@ -32,6 +32,7 @@ Before writing markup, use what exists:
 | Icons | `Icon name="…"` from the named registry | `components/icons.ts` (add a name there; never lucide dynamic icons) |
 | Links that keep the admin view | `Link`, `useNavigate` | `components/Link.tsx` |
 | Text | `tr()` / `trx()`, Vietnamese in `lib/i18n/vi.ts` | `lib/i18n` |
+| Command palette hooks | `useNewParam` (`?new=1`), `findPath` (`?find=`), `ResourceKind`, `ExtensionUi.palette` | `lib/useTab.ts`, `lib/palette.ts`, `sdk/index.ts` |
 
 Forbidden: native `<select>` / `<datalist>`, hand-built tables for lists, hand-built dialogs,
 hard-coded colours outside the design tokens, prettier on existing files.
@@ -48,6 +49,7 @@ ErrorNotice className="mb-4"
 (notes / usage stats, if any)
 DataTable   tableId · noun · rowLabel · onRefresh/refreshing · rowActions · bulkActions? · toolbar = filters only
 dialogs
+useNewParam(setCreating)   the header's create dialog also opens from `?new=1` (command palette)
 ```
 Reference: `pages/network/QosPolicies.tsx`, `pages/storage/VolumeGroups.tsx`,
 `pages/objectstore/Containers.tsx`; VMware: `platforms/vsphere/VirtualMachines.tsx`.
@@ -59,7 +61,7 @@ Tabs        className="mb-5"
 per tab:    ErrorNotice + DataTable (toolbar = filters only)
 ```
 State for the header button and its dialog lives in the page, not in the tab's component; export
-the dialog from the tab's file if needed. Reference: `platforms/vsphere/Inventory.tsx` (`Clusters`),
+the dialog from the tab's file if needed. `?tab=<id>&new=1` opens that tab's create dialog. Reference: `platforms/vsphere/Inventory.tsx` (`Clusters`),
 `platforms/vsphere/Tags.tsx`, `platforms/vcf/Nsx.tsx` (`NsxGateways`).
 
 ### Detail page
@@ -101,7 +103,31 @@ Create at the bottom. Reference: `pages/compute/Launch.tsx`, `platforms/vsphere/
 One primary button per page header at most. A table toolbar never holds a primary button or a
 page's main create action.
 
-## 4. Lists (`DataTable`)
+## 4. Command palette (Ctrl/⌘ K)
+
+Every page is reachable, and every main create action can be run, from the command palette on
+every platform. A page or action that the palette cannot reach is not finished.
+
+| Page element | What makes it reachable | Where |
+|---|---|---|
+| Page in the menu | Its nav item (server `nav.rs`, or the extension's routes): "Go to" lists it with its group; add search words for jargon (`ExtensionUi.palette.keywords`) | automatic |
+| Main create action of a list page (the primary header button) | `useNewParam(open)` in the page, so `<list path>?new=1` (with `&tab=<id>` for a tab) opens the same dialog; plus a "Create …" entry: core in `components/CommandPalette.tsx` `actions` (gated by `session.platform` and the service / permission the button needs), extensions in `ExtensionUi.palette.actions` | `lib/useTab.ts`, `components/CommandPalette.tsx`, `sdk/index.ts` |
+| Create that is its own page (wizard) | the "Create …" entry points to the wizard's path | `components/CommandPalette.tsx` |
+| Resource with a detail page or a list row | a `ResourceKind` (`kind`, `icon`, `aliases`, `get` by ID and/or `search` / `list` by name, `path`, `view` / `services` gates): core in `lib/palette.ts` `CORE_RESOURCES`, extensions in `ExtensionUi.palette.resources`. `path` is the detail page, or `findPath(list, id)` when there is only a list | `lib/palette.ts` |
+| List row found by ID | `DataTable` reads `?find=` and filters to the row (built in; server-paged lists use `findFilter`) | `components/DataTable.tsx`, `lib/useTab.ts` |
+
+Rules:
+- Palette labels are the button's own words ("Create tag", "New tier-1 gateway"), sentence case,
+  through `tr()`, with English `keywords` for synonyms ("vm", "bucket", "firewall").
+- An entry is shown only where its button would be enabled: same platform, service and admin
+  checks. Platform-specific entries are switched on `session.platform`; OpenStack entries stay as
+  they are.
+- Admin-only pages and actions are found in the admin view; `path` is a project path and the
+  palette maps it to its admin twin (`components/Link`), or `view: "admin"` limits the kind.
+- A new resource kind is cheap to search: prefer the API's name filter (`search`), else a `list`
+  cached for a minute; never fetch details per row.
+
+## 5. Lists (`DataTable`)
 
 Every list passes `tableId`, `noun`, `rowLabel`, `onRefresh`/`refreshing`, and `bulkActions` where
 actions exist. Tables never scroll sideways: give columns `width` and `hideBelow`; long text is cut
@@ -110,7 +136,7 @@ page; IDs are `mono`. Every resource row has a ⋮ menu (hidden on rows without 
 text says what is missing and, when useful, how to add one ("No containers yet. Create one to
 start uploading files.").
 
-## 5. Dialogs and forms
+## 6. Dialogs and forms
 
 `ActionDialog` / `PlatformAction` for one operation: title as a question or a verb phrase,
 `submitLabel` repeats the verb ("Delete volume"), `done` toast after success, cached lists
@@ -120,7 +146,7 @@ Hints under a field explain consequences, not the label. Destructive operations 
 name the object. Disabled actions give the reason (`disabled: "Power off the virtual machine
 first"` in menus, `title` on buttons).
 
-## 6. Text and spacing
+## 7. Text and spacing
 
 - Sentence case everywhere, no all-caps. All UI text through `tr()`; add the Vietnamese line to
   `lib/i18n/vi.ts`.
@@ -134,7 +160,7 @@ first"` in menus, `title` on buttons).
 - Colours come from the design tokens (see "Design system" in `PROJECT_CONTEXT.md`); admin mode is
   amber, status LEDs green / amber / red only for real state.
 
-## 7. Platforms and extensions
+## 8. Platforms and extensions
 
 VMware pages (`ui/src/platforms/vcf`, `ui/src/platforms/vsphere`) and extension UIs follow this
 file exactly like OpenStack pages; only the data hooks differ (`vs` / `vim` / `useAcross` /
@@ -142,8 +168,11 @@ file exactly like OpenStack pages; only the data hooks differ (`vs` / `vim` / `u
 never by hiding OpenStack code paths: changing a shared component must leave OpenStack pages as
 they were (check them on `ui/mock/openstack`).
 
-## 8. Checking a page
+## 9. Checking a page
 
 Run the page on the mock of its platform (`ui/mock/openstack`, `ui/mock/vcf`; see their
 READMEs), at 390 px and at 1440 px: no sideways scroll, header actions wrap under the title,
 the primary button opens the right dialog, every tab with a create action shows it in the header.
+Then press Ctrl K: the page is under "Go to", its "Create …" entry opens the same dialog (also
+`<path>?new=1` typed in the address bar), and a resource's name or pasted ID finds it and lands on
+its detail page or row.
