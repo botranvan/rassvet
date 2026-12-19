@@ -9,7 +9,7 @@ import { Card, ErrorNotice, Icon, Mono, type Status, StatusDot } from "@/compone
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import type { SessionInfo } from "@/lib/session";
-import { type Cluster as VcfCluster, type Domain, type Host as VcfHost, type NsxCluster, type Task, type Vcenter as VcfVcenter, useVcfList } from "./vcf/api";
+import { type Cluster as VcfCluster, type Domain, type Host as VcfHost, type NsxCluster, type Task, type Vcenter as VcfVcenter, inProgress, useVcfList } from "./vcf/api";
 import { Usage, VcfStatus } from "./vcf/common";
 import { AlarmsCard } from "./vsphere/Monitoring";
 import { type Datastore, type Host, type PowerState, type VmSummary, bytes, useAcross } from "./vsphere/api";
@@ -163,7 +163,7 @@ function HealthCard({ vcf }: { vcf: boolean }) {
 }
 
 function TasksCard() {
-  const tasks = useVcfList<Task>("tasks", { refetchInterval: 30_000 });
+  const tasks = useVcfList<Task>("tasks", { poll: (ts) => ts.some((t) => inProgress(t.status)) });
   const recent = useMemo(
     () => [...(tasks.data ?? [])].sort((a, b) => (b.creationTimestamp ?? "").localeCompare(a.creationTimestamp ?? "")).slice(0, 8),
     [tasks.data],

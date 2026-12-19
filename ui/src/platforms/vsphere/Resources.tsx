@@ -122,6 +122,7 @@ function CreateLibrary({ onClose }: { onClose: () => void }) {
         vs.post<string>(vc, "content/local-library", { name: name.trim(), description, type: "LOCAL", storage_backings: [{ type: "DATASTORE", datastore_id: ds }] })
       }
     >
+      <ErrorNotice error={datastores.error} />
       <div className="space-y-4">
         {connected.length > 1 && (
           <Field label={tr("Workload domain")}>

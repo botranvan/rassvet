@@ -6,6 +6,7 @@
 import { useState } from "react";
 import {
   ActionDialog,
+  ActionMenu,
   Badge,
   Button,
   type Column,
@@ -130,6 +131,7 @@ function Alerts({ ready }: { ready: boolean }) {
         rowKey={(a) => a.alertId}
         loading={ready && q.isPending}
         tableId="ops-alerts"
+        empty={tr("No alerts.")}
         noun={tr("alerts")}
         rowLabel={name}
         onRefresh={() => q.refetch()}
@@ -279,11 +281,7 @@ function AlertPanel({ a }: { a: Alert }) {
                   <span className="min-w-0 truncate">
                     {n.userName ?? "—"} · {when(n.creationTimeUTC)}
                   </span>
-                  {n.type !== "SYSTEM" && (
-                    <Button variant="ghost" onClick={() => setDel(n)}>
-                      {tr("Delete")}
-                    </Button>
-                  )}
+                  {n.type !== "SYSTEM" && <ActionMenu items={[{ label: tr("Delete note"), icon: "trash", danger: true, onSelect: () => setDel(n) }]} />}
                 </div>
                 <p className="break-words whitespace-pre-wrap">{n.note}</p>
               </li>
@@ -344,6 +342,7 @@ function Health({ ready }: { ready: boolean }) {
         rowKey={(r) => r.identifier}
         loading={ready && q.isPending}
         tableId="ops-resources"
+        empty={tr("No resources.")}
         noun={tr("resources")}
         rowLabel={(r) => r.resourceKey?.name ?? r.identifier}
         onRefresh={() => q.refetch()}

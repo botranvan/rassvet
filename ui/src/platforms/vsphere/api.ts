@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import type { Status } from "@/components/ui";
+import { POLL_MS } from "../vcf/api";
 
 type Json = Parameters<typeof api.post>[1];
 
@@ -130,14 +131,15 @@ export type At<T> = T & { vc: string };
  * The same list from every connected vCenter, merged. `errors` names the vCenters that
  * failed, so one unreachable domain doesn't hide the others.
  */
-export function useAcross<T>(path: string, opts?: { refetchInterval?: number; enabled?: boolean; vim?: boolean }) {
+export function useAcross<T>(path: string, opts?: { poll?: (rows: T[]) => boolean; enabled?: boolean; vim?: boolean }) {
   const vcs = useVcenters();
   const connected = (vcs.data ?? []).filter((v) => v.connected);
   const results = useQueries({
     queries: connected.map((v) => ({
       queryKey: ["vsphere", v.id, opts?.vim ? `vim:${path}` : path],
       queryFn: () => (opts?.vim ? vim.get<T[]>(v.id, path) : vs.get<T[]>(v.id, path)),
-      refetchInterval: opts?.refetchInterval,
+      // Each vCenter's list is refreshed while something in it is in progress.
+      refetchInterval: (q: { state: { data?: T[] } }) => (opts?.poll && q.state.data && opts.poll(q.state.data) ? POLL_MS : false),
       enabled: opts?.enabled ?? true,
     })),
   });
@@ -168,12 +170,12 @@ export function useAcross<T>(path: string, opts?: { refetchInterval?: number; en
 }
 
 /** One resource of one vCenter. */
-export function useVs<T>(vc: string | undefined, path: string | null, opts?: { refetchInterval?: number; retry?: boolean }) {
+export function useVs<T>(vc: string | undefined, path: string | null, opts?: { poll?: (data: T | undefined) => boolean; retry?: boolean }) {
   return useQuery({
     queryKey: ["vsphere", vc, path],
     queryFn: () => vs.get<T>(vc!, path!),
     enabled: !!vc && !!path,
-    refetchInterval: opts?.refetchInterval,
+    refetchInterval: (q) => (opts?.poll && opts.poll(q.state.data) ? POLL_MS : false),
     retry: opts?.retry,
   });
 }

@@ -107,7 +107,10 @@ export function DevicesPanel({ vc, vm, name, powered }: { vc: string; vm: string
           tableId="vs-vm-serial"
           noun={tr("serial ports")}
           rowLabel={(s) => s.label}
-          empty={list.isPending ? tr("Loading…") : tr("No serial ports.")}
+          loading={list.isPending}
+          empty={tr("No serial ports.")}
+          onRefresh={() => list.refetch()}
+          refreshing={list.isFetching}
           toolbar={
             <Button disabled={powered} title={powered ? tr("Power off the virtual machine first") : undefined} onClick={() => setOp("serial")}>
               <Icon name="plus" />
@@ -131,7 +134,10 @@ export function DevicesPanel({ vc, vm, name, powered }: { vc: string; vm: string
           tableId="vs-vm-usb-gpu"
           noun={tr("devices")}
           rowLabel={(x) => x.label}
-          empty={dev.isPending ? tr("Loading…") : tr("No USB controllers or vGPUs.")}
+          loading={dev.isPending}
+          empty={tr("No USB controllers or vGPUs.")}
+          onRefresh={() => dev.refetch()}
+          refreshing={dev.isFetching}
           toolbar={
             <>
               <Button disabled={!d || d.usb.some((u) => u.kind === "usb3")} onClick={() => setOp("usb")}>
@@ -327,6 +333,7 @@ export function ExportOvfDialog({ vc, vm, name, onClose }: { vc: string; vm: str
         return r;
       }}
     >
+      <ErrorNotice error={libs.error} />
       <Field label={tr("Content library")} hint={tr("Local libraries of this vCenter.")}>{(id) => <Picker id={id} value={lib} onChange={setLib} options={local.map((l) => ({ value: l.id, label: l.name }))} loading={libs.isPending} emptyText={tr("No local content libraries.")} />}</Field>
       <Field label={tr("Item name")}>{(id) => <Input id={id} value={item} maxLength={80} onChange={(e) => setItem(e.target.value)} />}</Field>
       <Field label={tr("Description (optional)")}>{(id) => <Textarea id={id} rows={2} value={desc} maxLength={500} onChange={(e) => setDesc(e.target.value)} />}</Field>

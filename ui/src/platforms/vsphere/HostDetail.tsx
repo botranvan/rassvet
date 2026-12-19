@@ -76,7 +76,7 @@ const TABS = ["overview", "services", "networking", "storage", "pci", "performan
 
 export function HostDetail() {
   const { vc = "", host = "" } = useParams();
-  const q = useQuery({ queryKey: ["vsphere", vc, "vim:host", host], queryFn: () => vim.get<Details>(vc, `hosts/${enc(host)}/details`), retry: false, refetchInterval: 30_000 });
+  const q = useQuery({ queryKey: ["vsphere", vc, "vim:host", host], queryFn: () => vim.get<Details>(vc, `hosts/${enc(host)}/details`), retry: false });
   const vcs = useVcenters();
   const where = vcs.data?.find((v) => v.id === vc);
   const [tab, setTab] = useTab(TABS, "overview");

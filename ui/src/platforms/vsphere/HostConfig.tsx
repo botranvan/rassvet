@@ -84,7 +84,7 @@ export function NetworkingPanel({ vc, host }: { vc: string; host: string }) {
               rows={n?.vswitches}
               columns={swCols}
               rowKey={(s) => s.name}
-              loading={q.isPending}
+              loading={q.isPending} onRefresh={() => q.refetch()} refreshing={q.isFetching}
               tableId="vs-host-vswitches"
               noun={tr("switches")}
               rowLabel={(s) => s.name}
@@ -100,7 +100,7 @@ export function NetworkingPanel({ vc, host }: { vc: string; host: string }) {
               rows={n?.portgroups}
               columns={pgCols}
               rowKey={(p) => p.name}
-              loading={q.isPending}
+              loading={q.isPending} onRefresh={() => q.refetch()} refreshing={q.isFetching}
               tableId="vs-host-portgroups"
               noun={tr("port groups")}
               rowLabel={(p) => p.name}
@@ -115,7 +115,7 @@ export function NetworkingPanel({ vc, host }: { vc: string; host: string }) {
               rows={n?.vmknics}
               columns={vmkCols}
               rowKey={(v) => v.device}
-              loading={q.isPending}
+              loading={q.isPending} onRefresh={() => q.refetch()} refreshing={q.isFetching}
               tableId="vs-host-vmknics"
               noun={tr("adapters")}
               rowLabel={(v) => v.device}
@@ -342,7 +342,7 @@ export function StoragePanel({ vc, host }: { vc: string; host: string }) {
               rows={q.data?.datastores}
               columns={cols}
               rowKey={(d) => d.id}
-              loading={q.isPending}
+              loading={q.isPending} onRefresh={() => q.refetch()} refreshing={q.isFetching}
               tableId="vs-host-datastores"
               noun={tr("datastores")}
               rowLabel={(d) => d.name}
@@ -359,7 +359,7 @@ export function StoragePanel({ vc, host }: { vc: string; host: string }) {
           </section>
           <section>
             <h2 className="mb-2 text-sm font-semibold">{tr("Storage adapters")}</h2>
-            <DataTable rows={q.data?.adapters} columns={acols} rowKey={(a) => a.device} loading={q.isPending} tableId="vs-host-adapters" noun={tr("adapters")} rowLabel={(a) => a.device} empty={tr("No storage adapters.")} />
+            <DataTable rows={q.data?.adapters} columns={acols} rowKey={(a) => a.device} loading={q.isPending} onRefresh={() => q.refetch()} refreshing={q.isFetching} tableId="vs-host-adapters" noun={tr("adapters")} rowLabel={(a) => a.device} empty={tr("No storage adapters.")} />
           </section>
         </>
       )}

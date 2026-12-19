@@ -23,7 +23,7 @@ import { api } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { useTab } from "@/lib/useTab";
-import { type Domain, useVcfList, vcf, words } from "./api";
+import { type Domain, POLL_MS, inProgress, useVcfList, vcf, words } from "./api";
 import { type CheckColumn, CheckTable } from "./CheckTable";
 import { VcfAction, VcfStatus } from "./common";
 
@@ -575,7 +575,7 @@ export function Passwords() {
   const [tab, setTab] = useTab(PW_TABS, "accounts");
   const [type, setType] = useState("");
   const list = useQuery({ queryKey: ["vcf", "ops:credentials", type], queryFn: async () => (await ops.get<{ elements?: Credential[] }>(`credentials${type ? `?resourceType=${enc(type)}` : ""}`)).elements ?? [] });
-  const tasks = useQuery({ queryKey: ["vcf", "ops:credentials/tasks"], queryFn: async () => (await ops.get<{ elements?: CredTask[] }>("credentials/tasks")).elements ?? [], refetchInterval: 15_000, enabled: tab === "tasks" });
+  const tasks = useQuery({ queryKey: ["vcf", "ops:credentials/tasks"], queryFn: async () => (await ops.get<{ elements?: CredTask[] }>("credentials/tasks")).elements ?? [], refetchInterval: (q) => (q.state.data?.some((t) => inProgress(t.status)) ? POLL_MS : false), enabled: tab === "tasks" });
   const [cancelling, setCancelling] = useState<CredTask | null>(null);
   const [single, setSingle] = useState<{ action: BulkAction<Credential>; row: Credential } | null>(null);
   const types = ["", "SDDC_MANAGER", "VCENTER", "PSC", "NSXT_MANAGER", "NSXT_EDGE", "ESXI", "BACKUP", "VRSLCM"];

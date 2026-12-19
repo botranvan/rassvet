@@ -335,7 +335,7 @@ const TOOLS: Record<string, { label: string; status: "ok" | "warn" | "error" | "
 
 /** VMware Tools status, with an upgrade action when the host has a newer version. */
 export function ToolsCard({ vm, on }: { vm: VmRef; on: boolean }) {
-  const tools = useVs<ToolsInfo>(vm.vc, `vcenter/vm/${enc(vm.vm)}/tools`, { refetchInterval: 30_000, retry: false });
+  const tools = useVs<ToolsInfo>(vm.vc, `vcenter/vm/${enc(vm.vm)}/tools`, { poll: (t) => t?.run_state === "EXECUTING_SCRIPTS", retry: false });
   const [upgrading, setUpgrading] = useState(false);
   const t = tools.data;
   const s = TOOLS[t?.version_status ?? ""];

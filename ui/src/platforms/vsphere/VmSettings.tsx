@@ -112,6 +112,7 @@ function ResourcesDialog({ vm, current, onClose }: { vm: VmRef; current: Resourc
       done={done(tr("{name} updated", { name: vm.name }))}
       run={async () => waitTask(vm.vc, await vim.post<{ task: string }>(vm.vc, `vms/${enc(vm.vm)}/resources`, v))}
     >
+      <ErrorNotice error={info.error} />
       <div className="space-y-4">
         <AllocationFields label={tr("CPU")} unit="MHz" a={v.cpu} set={(cpu) => setV({ ...v, cpu })} />
         <AllocationFields label={tr("Memory")} unit="MB" a={v.memory} set={(memory) => setV({ ...v, memory })} max={memMax} />

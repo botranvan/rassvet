@@ -299,7 +299,6 @@ export function EventsPanel({ vm, type = "VirtualMachine" }: { vm: Pick<VmRef, "
     queryKey: ["vsphere", vm.vc, "vim:events", type, vm.vm],
     queryFn: () => vim.get<VcEvent[]>(vm.vc, `events/${type}/${enc(vm.vm)}`),
     retry: false,
-    refetchInterval: 30_000,
   });
   const message = (e: VcEvent) => e.message || e.kind;
   const columns: Column<VcEvent>[] = [

@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import { Picker } from "@/components/Picker";
-import { Badge, Field, Input, Switch } from "@/components/ui";
+import { Badge, ErrorNotice, Field, Input, Switch } from "@/components/ui";
 import { api } from "@/lib/api";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -69,7 +69,7 @@ function HostChooser({ hosts, chosen, onChange, min, loading, empty }: { hosts: 
 /** Free (commissioned, usable) hosts. */
 function useFreeHosts() {
   const hosts = useVcfList<Host>("hosts");
-  return { free: (hosts.data ?? []).filter((h) => h.status === "UNASSIGNED_USEABLE"), loading: hosts.isPending };
+  return { free: (hosts.data ?? []).filter((h) => h.status === "UNASSIGNED_USEABLE"), loading: hosts.isPending, error: hosts.error };
 }
 
 /** The physical NICs of every host, given to one VDS (VCF needs at least two). */
@@ -133,9 +133,10 @@ export function clusterSpec(f: ClusterForm) {
 }
 
 export function ClusterFields({ f, set }: { f: ClusterForm; set: (p: Partial<ClusterForm>) => void }) {
-  const { free, loading } = useFreeHosts();
+  const { free, loading, error } = useFreeHosts();
   return (
     <div className="space-y-3">
+      <ErrorNotice error={error} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={tr("Cluster name")} hint={f.name && !NAME_RE.test(f.name) ? tr("3 to 20 letters, digits or -") : undefined}>
           {(id) => <Input id={id} value={f.name} onChange={(e) => set({ name: e.target.value })} maxLength={20} placeholder="sfo-w02-cl01" />}
@@ -214,6 +215,7 @@ export function CreateClusterDialog({ onClose }: { onClose: () => void }) {
         }
       }}
     >
+      <ErrorNotice error={domains.error} />
       <Field label={tr("Workload domain")}>
         {(id) => <Picker id={id} value={domain} onChange={setDomain} loading={domains.isPending} placeholder={tr("Choose a workload domain")} options={vi.map((d) => ({ value: d.id, label: d.name, description: d.type === "MANAGEMENT" ? tr("management") : undefined }))} />}
       </Field>
@@ -239,7 +241,7 @@ async function updateCluster(cluster: Cluster, spec: object, p: ReturnType<typeo
 }
 
 export function AddHostsDialog({ cluster, onClose }: { cluster: Cluster; onClose: () => void }) {
-  const { free, loading } = useFreeHosts();
+  const { free, loading, error } = useFreeHosts();
   const [hosts, setHosts] = useState<string[]>([]);
   const [vds, setVds] = useState(`${cluster.name}-vds01`);
   const [nics, setNics] = useState("vmnic0, vmnic1");
@@ -255,6 +257,7 @@ export function AddHostsDialog({ cluster, onClose }: { cluster: Cluster; onClose
       done={tr("Adding hosts to {name}: follow it in Tasks", { name: cluster.name })}
       run={() => updateCluster(cluster, { clusterExpansionSpec: { hostSpecs: hosts.map((id) => ({ id, hostNetworkSpec: { vmNics: nicList(nics).map((n) => ({ id: n, vdsName: vds.trim() })) } })) } }, p)}
     >
+      <ErrorNotice error={error} />
       <Field label={tr("Hosts")}>{() => <HostChooser hosts={free} loading={loading} chosen={hosts} onChange={setHosts} min={1} />}</Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={tr("Distributed switch of the cluster")}>{(id) => <Input id={id} value={vds} onChange={(e) => setVds(e.target.value)} maxLength={80} />}</Field>
@@ -283,6 +286,7 @@ export function RemoveHostsDialog({ cluster, onClose }: { cluster: Cluster; onCl
       done={tr("Removing hosts from {name}: follow it in Tasks", { name: cluster.name })}
       run={() => updateCluster(cluster, { clusterCompactionSpec: { hosts: mine.filter((h) => hosts.includes(h.id)).map((h) => ({ id: h.id, fqdn: h.fqdn })), ...(force ? { force: true } : {}) } }, p)}
     >
+      <ErrorNotice error={all.error} />
       <p className="text-sm">{tr("Their virtual machines are moved to the other hosts first (vSAN data too). Removed hosts go back to the free pool.")}</p>
       <Field label={tr("Hosts")}>{() => <HostChooser hosts={mine} loading={all.isPending} empty={tr("No hosts.")} chosen={hosts} onChange={setHosts} />}</Field>
       {left < 1 && hosts.length > 0 && <p className="text-sm text-led-red">{tr("A cluster keeps at least one host: delete the cluster instead.")}</p>}
@@ -605,6 +609,7 @@ export function CreateEdgeClusterDialog({ onClose }: { onClose: () => void }) {
         }
       }}
     >
+      <ErrorNotice error={clusters.error} />
       <div className="grid gap-3 sm:grid-cols-4">
         <Field label={tr("Name")}>{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="sfo-w02-ec01" />}</Field>
         <Field label={tr("Edge size")}>{(id) => <Picker id={id} value={size} onChange={setSize} options={["SMALL", "MEDIUM", "LARGE", "XLARGE"].map((v) => ({ value: v, label: v.toLowerCase() }))} />}</Field>

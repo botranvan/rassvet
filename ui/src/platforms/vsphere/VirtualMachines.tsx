@@ -44,7 +44,7 @@ async function scheduleUpgrade(v: At<VmSummary>) {
 }
 
 export default function VirtualMachines() {
-  const list = useAcross<VmSummary>("vcenter/vm", { refetchInterval: 20_000 });
+  const list = useAcross<VmSummary>("vcenter/vm");
   const invalidate = useVsInvalidate();
   const navigate = useNavigate();
   const actions = useVmActions();

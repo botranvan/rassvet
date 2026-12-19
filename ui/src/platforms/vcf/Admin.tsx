@@ -16,7 +16,7 @@ import { Badge, Button, Card, Checkbox, Detail, ErrorNotice, Field, Icon, Input,
 import { ApiError, api, withCloud } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
-import { type Cluster, type Domain, type Task, type Vcenter, useVcfList, vcf, words } from "./api";
+import { type Cluster, type Domain, type Task, type Vcenter, inProgress, useVcfList, vcf, words } from "./api";
 import { VcfAction, VcfStatus } from "./common";
 import { domainPath } from "./Inventory";
 import { bundlePath, taskPath } from "./Resources";
@@ -69,7 +69,7 @@ export function Upgrades() {
   const names = useNames();
   const bundles = useVcfList<{ id: string; description?: string; version?: string }>("bundles");
   const ups = useVcfList<Upgradable>("system/upgradables");
-  const history = useVcfList<Upgrade>("upgrades", { refetchInterval: 30_000 });
+  const history = useVcfList<Upgrade>("upgrades", { poll: (us) => us.some((u) => inProgress(u.status)) });
   const [prechecking, setPrechecking] = useState<Upgradable | null>(null);
   const [upgrading, setUpgrading] = useState<Upgradable | null>(null);
   const [rescheduling, setRescheduling] = useState<Upgrade | null>(null);
@@ -155,6 +155,8 @@ export function Upgrades() {
         noun={tr("upgrades")}
         rowLabel={(u) => u.id}
         empty={tr("No upgrades yet.")}
+        onRefresh={() => history.refetch()}
+        refreshing={history.isFetching}
         rowActions={(u) => [(u.status === "SCHEDULED" || u.status === "PENDING") && { label: tr("Reschedule…"), icon: "clock", onSelect: () => setRescheduling(u) }]}
       />
       {prechecking && <PrecheckDialog u={prechecking} name={names.name(prechecking.resource?.resourceId)} onClose={() => setPrechecking(null)} />}
@@ -440,7 +442,7 @@ const CHECK_LABELS: Record<(typeof CHECKS)[number], string> = {
 };
 
 export function HealthChecks() {
-  const list = useVcfList<Health>("system/health-summary", { refetchInterval: 10_000 });
+  const list = useVcfList<Health>("system/health-summary", { poll: (hs) => hs.some((h) => inProgress(h.status)) });
   const [starting, setStarting] = useState(false);
   const columns: Column<Health>[] = [
     { key: "started", header: tr("Started"), width: "12rem", cell: (h) => fmtDate(h.creationTimestamp), value: (h) => h.creationTimestamp },
@@ -787,7 +789,7 @@ export function Users() {
           </Button>
         }
       />
-      <ErrorNotice error={users.error} className="mb-4" />
+      <ErrorNotice error={users.error ?? roles.error} className="mb-4" />
       <DataTable
         rows={users.data}
         columns={columns}
@@ -831,6 +833,7 @@ function AddUser({ roles, onClose }: { roles: Role[]; onClose: () => void }) {
       done={tr("Added")}
       run={() => vcf.post("users", [{ name: name.trim(), type, role: { id: rid }, ...(type === "SERVICE" ? {} : { domain: dom }) }] as unknown as Json)}
     >
+      <ErrorNotice error={sso.error} />
       <Field label={tr("Type")}>{(id) => <Picker id={id} value={type} onChange={setType} options={[{ value: "USER", label: tr("User") }, { value: "GROUP", label: tr("Group") }, { value: "SERVICE", label: tr("Service account"), description: tr("For automation with an API key") }]} />}</Field>
       <Field label={type === "GROUP" ? tr("Group name") : tr("User name")}>{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder={type === "GROUP" ? "vcf-admins" : "jdoe"} />}</Field>
       {type !== "SERVICE" && <Field label={tr("SSO domain")}>{(id) => (domains.length ? <Picker id={id} value={dom} onChange={setDomain} options={domains.map((d) => ({ value: d, label: d }))} /> : <Input id={id} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="vsphere.local" />)}</Field>}
@@ -919,6 +922,7 @@ function ImportImage({ onClose }: { onClose: () => void }) {
       done={tr("Importing the image: follow it in Tasks")}
       run={() => vcf.post("personalities", { uploadMode: "REFERRED", name: name.trim(), uploadSpecReferredMode: { vCenterId: vc, clusterId: c?.managedObjectReferenceId, clusterMorId: c?.managedObjectReferenceId } })}
     >
+      <ErrorNotice error={clusters.error} />
       <Field label={tr("Cluster")} hint={c && !c.managedObjectReferenceId ? tr("SDDC Manager doesn't report this cluster's vCenter id.") : undefined}>
         {(fid) => <Picker id={fid} value={id} onChange={setId} loading={clusters.isPending} options={(clusters.data ?? []).map((x) => ({ value: x.id, label: x.name, description: x.managedObjectReferenceId }))} />}
       </Field>

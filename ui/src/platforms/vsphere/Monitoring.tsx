@@ -106,10 +106,7 @@ const bySeverity = (a: AlarmState, b: AlarmState) =>
   (RANK[a.status] ?? 2) - (RANK[b.status] ?? 2) || b.time.localeCompare(a.time);
 
 export function useAlarms() {
-  return useAcross<AlarmState>("alarms", {
-    vim: true,
-    refetchInterval: 60_000,
-  });
+  return useAcross<AlarmState>("alarms", { vim: true });
 }
 
 const SHOW = [
@@ -509,7 +506,7 @@ const TASK_SHOW = [
 ];
 
 export function RecentTasks() {
-  const list = useAcross<RecentTask>("recent-tasks", { vim: true, refetchInterval: 10_000 });
+  const list = useAcross<RecentTask>("recent-tasks", { vim: true, poll: (ts) => ts.some((t) => t.state === "running" || t.state === "queued") });
   const [show, setShow] = useState("");
   const label = (vc: string) => list.vcenters?.find((v) => v.id === vc)?.label ?? vc;
   const rows = list.rows

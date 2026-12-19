@@ -45,8 +45,13 @@ function useMerged<T>(what: "supervisors" | "namespaces") {
   return useQuery({
     queryKey: ["ext", "vks", what],
     queryFn: () => api.get<Merged<T>>(`/ext/vks/${what}`),
-    refetchInterval: 60_000,
+    // Refreshed while a supervisor or namespace is being configured or removed.
+    refetchInterval: (q) => (q.state.data?.items.some((x) => busy((x as { config_status?: string }).config_status)) ? 4000 : false),
   });
+}
+
+function busy(s?: string) {
+  return ["CONFIGURING", "REMOVING"].includes((s ?? "").toUpperCase());
 }
 
 function tone(s?: string): Status {

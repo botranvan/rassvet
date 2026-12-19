@@ -232,7 +232,7 @@ export function NsxSegments() {
         columns={cols}
         rowKey={(x) => x.id}
         loading={!!m.id && segs.isPending}
-        tableId="nsx-segments"
+        tableId="nsx-segments" empty={tr("No segments.")}
         noun={tr("segments")}
         rowLabel={(x) => x.display_name ?? x.id}
         onRefresh={() => segs.refetch()}
@@ -394,7 +394,7 @@ export function NsxGateways() {
             columns={t1cols}
             rowKey={(x) => x.id}
             loading={!!m.id && t1.isPending}
-            tableId="nsx-tier1"
+            tableId="nsx-tier1" empty={tr("No tier-1 gateways.")}
             noun={tr("tier-1 gateways")}
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => t1.refetch()}
@@ -409,7 +409,7 @@ export function NsxGateways() {
       {tab === "t0" && (
         <>
           <ErrorNotice error={t0.error} className="mb-4" />
-          <DataTable rows={m.id ? t0.data : []} rowKey={(x) => x.id} loading={!!m.id && t0.isPending} tableId="nsx-tier0" noun={tr("tier-0 gateways")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => t0.refetch()} refreshing={t0.isFetching} columns={simple<Tier0>([
+          <DataTable rows={m.id ? t0.data : []} rowKey={(x) => x.id} loading={!!m.id && t0.isPending} tableId="nsx-tier0" empty={tr("No tier-0 gateways.")} noun={tr("tier-0 gateways")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => t0.refetch()} refreshing={t0.isFetching} columns={simple<Tier0>([
             { key: "ha", header: tr("HA mode"), width: "10rem", cell: (x) => labelOf(x.ha_mode) ?? "—", value: (x) => labelOf(x.ha_mode) },
             { key: "fo", header: tr("Failover"), width: "10rem", cell: (x) => labelOf(x.failover_mode) ?? "—", value: (x) => labelOf(x.failover_mode) },
           ])} />
@@ -418,7 +418,7 @@ export function NsxGateways() {
       {tab === "edges" && (
         <>
           <ErrorNotice error={edges.error} className="mb-4" />
-          <DataTable rows={m.id ? edges.data : []} rowKey={(x) => x.id} loading={!!m.id && edges.isPending} tableId="nsx-edge-clusters" noun={tr("edge clusters")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => edges.refetch()} refreshing={edges.isFetching} columns={simple<EdgeCluster>([
+          <DataTable rows={m.id ? edges.data : []} rowKey={(x) => x.id} loading={!!m.id && edges.isPending} tableId="nsx-edge-clusters" empty={tr("No edge clusters.")} noun={tr("edge clusters")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => edges.refetch()} refreshing={edges.isFetching} columns={simple<EdgeCluster>([
             { key: "type", header: tr("Member type"), width: "12rem", cell: (x) => labelOf(x.member_node_type) ?? "—", value: (x) => labelOf(x.member_node_type) },
             { key: "nsx", header: tr("NSX ID"), mono: true, cell: (x) => x.nsx_id ?? "—", value: (x) => x.nsx_id },
           ])} />
@@ -427,7 +427,7 @@ export function NsxGateways() {
       {tab === "tz" && (
         <>
           <ErrorNotice error={tzs.error} className="mb-4" />
-          <DataTable rows={m.id ? tzs.data : []} rowKey={(x) => x.id} loading={!!m.id && tzs.isPending} tableId="nsx-tz" noun={tr("transport zones")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => tzs.refetch()} refreshing={tzs.isFetching} columns={simple<TransportZone>([{ key: "type", header: tr("Type"), width: "12rem", cell: (x) => labelOf(x.tz_type) ?? "—", value: (x) => labelOf(x.tz_type) }])} />
+          <DataTable rows={m.id ? tzs.data : []} rowKey={(x) => x.id} loading={!!m.id && tzs.isPending} tableId="nsx-tz" empty={tr("No transport zones.")} noun={tr("transport zones")} rowLabel={(x) => x.display_name ?? x.id} onRefresh={() => tzs.refetch()} refreshing={tzs.isFetching} columns={simple<TransportZone>([{ key: "type", header: tr("Type"), width: "12rem", cell: (x) => labelOf(x.tz_type) ?? "—", value: (x) => labelOf(x.tz_type) }])} />
         </>
       )}
       {(op === "new" || (op && "edit" in op)) && <Tier1Dialog m={m.id} cur={op === "new" ? undefined : op.edit} taken={(t1.data ?? []).map((g) => g.id)} t0s={t0.data ?? []} edges={edges.data ?? []} onClose={() => setOp(null)} />}
@@ -469,6 +469,7 @@ function Tier1Dialog({ m, cur, taken, t0s, edges, onClose }: { m: string; cur?: 
         return null;
       }}
     >
+      <ErrorNotice error={ls.error} />
       <div className="space-y-4">
         <Field label={tr("Name")} hint={cur ? undefined : tr("ID: {id}", { id })}>{(fid) => <Input id={fid} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />}</Field>
         <Field label={tr("Tier-0 gateway")}>{(fid) => <Picker id={fid} value={t0} onChange={setT0} clearable placeholder={tr("None")} options={t0s.map((g) => ({ value: g.path ?? g.id, label: g.display_name ?? g.id }))} />}</Field>
@@ -576,7 +577,7 @@ export function NsxFirewall() {
             columns={polCols}
             rowKey={(x) => x.id}
             loading={!!m.id && pols.isPending}
-            tableId="nsx-dfw-policies"
+            tableId="nsx-dfw-policies" empty={tr("No policies.")}
             noun={tr("policies")}
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => pols.refetch()}
@@ -598,7 +599,7 @@ export function NsxFirewall() {
             columns={groupCols}
             rowKey={(x) => x.id}
             loading={!!m.id && groups.isPending}
-            tableId="nsx-groups"
+            tableId="nsx-groups" empty={tr("No groups.")}
             noun={tr("groups")}
             rowLabel={(x) => x.display_name ?? x.id}
             onRefresh={() => groups.refetch()}

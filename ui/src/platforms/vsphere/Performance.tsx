@@ -170,6 +170,7 @@ export function PerformancePanel({ vc, type, entity }: { vc: string; type: "Virt
   const q = useQuery({
     queryKey: ["vsphere", vc, "vim:perf", type, entity],
     queryFn: () => vim.get<Perf>(vc, `perf/${type}/${encodeURIComponent(entity)}`),
+    // Live metric chart: refreshed at the sample interval while shown (layout.md §6).
     refetchInterval: 20_000,
     retry: false,
   });

@@ -33,7 +33,6 @@ export function QuestionNotice({ vm }: { vm: VmRef }) {
     queryKey: ["vsphere", vm.vc, "vim:question", vm.vm],
     queryFn: () => vim.get<Question | null>(vm.vc, `vms/${enc(vm.vm)}/question`),
     retry: false,
-    refetchInterval: 15_000,
   });
   const [open, setOpen] = useState(false);
   if (!q.data) return null;

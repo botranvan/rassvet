@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Field, Input, Switch } from "@/components/ui";
+import { ErrorNotice, Field, Input, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { type At, mib, useAcross, vim, waitTask } from "./api";
@@ -35,6 +35,7 @@ export function VmTemplatesTable() {
   ];
   return (
     <>
+      <ErrorNotice error={list.error} className="mb-4" />
       <DataTable
         rows={list.rows}
         columns={columns}

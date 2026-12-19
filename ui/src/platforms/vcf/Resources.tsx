@@ -16,6 +16,7 @@ import {
   type PoolNetwork,
   type Task,
   type Vcenter,
+  inProgress,
   statusTone,
   useVcfList,
   vcf,
@@ -218,7 +219,7 @@ export function EdgeClusters() {
         }
       />
       <ErrorNotice error={list.error} className="mb-4" />
-      <DataTable rows={list.data} columns={columns} rowKey={(e) => e.id} loading={list.isPending} tableId="vcf-edge-clusters" noun={tr("edge clusters")} empty={tr("No edge clusters.")} onRefresh={() => list.refetch()} refreshing={list.isFetching} />
+      <DataTable rows={list.data} columns={columns} rowKey={(e) => e.id} loading={list.isPending} tableId="vcf-edge-clusters" noun={tr("edge clusters")} rowLabel={(e) => e.name ?? e.id} empty={tr("No edge clusters.")} onRefresh={() => list.refetch()} refreshing={list.isFetching} />
       {creating && <CreateEdgeClusterDialog onClose={() => setCreating(false)} />}
     </>
   );
@@ -239,7 +240,7 @@ export function Vcenters() {
     <>
       <PageHeader title={tr("vCenter Servers")} description={tr("One vCenter Server per workload domain.")} />
       <ErrorNotice error={list.error} className="mb-4" />
-      <DataTable rows={list.data} columns={columns} rowKey={(v) => v.id} loading={list.isPending} tableId="vcf-vcenters" noun={tr("vCenter Servers")} empty={tr("No vCenter Servers.")} onRefresh={() => list.refetch()} refreshing={list.isFetching} />
+      <DataTable rows={list.data} columns={columns} rowKey={(v) => v.id} loading={list.isPending} tableId="vcf-vcenters" noun={tr("vCenter Servers")} rowLabel={(v) => v.fqdn ?? v.id} empty={tr("No vCenter Servers.")} onRefresh={() => list.refetch()} refreshing={list.isFetching} />
     </>
   );
 }
@@ -270,7 +271,7 @@ export function NsxManagers() {
     <>
       <PageHeader title={tr("NSX Managers")} description={tr("NSX Manager clusters; one can serve several workload domains.")} />
       <ErrorNotice error={list.error} className="mb-4" />
-      <DataTable rows={list.data} columns={columns} rowKey={(n) => n.id} loading={list.isPending} tableId="vcf-nsx" noun={tr("NSX Managers")} empty={tr("No NSX Managers.")} onRefresh={() => list.refetch()} refreshing={list.isFetching} />
+      <DataTable rows={list.data} columns={columns} rowKey={(n) => n.id} loading={list.isPending} tableId="vcf-nsx" noun={tr("NSX Managers")} rowLabel={(n) => n.vipFqdn ?? n.id} empty={tr("No NSX Managers.")} onRefresh={() => list.refetch()} refreshing={list.isFetching} />
     </>
   );
 }
@@ -467,7 +468,7 @@ const TASK_FILTERS = [
 
 export function Tasks() {
   const navigate = useNavigate();
-  const tasks = useVcfList<Task>("tasks", { refetchInterval: 15000 });
+  const tasks = useVcfList<Task>("tasks", { poll: (ts) => ts.some((t) => inProgress(t.status)) });
   const [filter, setFilter] = useState("");
   const [op, setOp] = useState<{ op: "retry" | "cancel"; task: Task } | null>(null);
   const rows = (filter ? tasks.data?.filter((t) => t.status === filter) : tasks.data)?.slice().sort((a, b) => (b.creationTimestamp ?? "").localeCompare(a.creationTimestamp ?? ""));

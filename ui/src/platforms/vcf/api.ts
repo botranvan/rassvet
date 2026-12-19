@@ -20,12 +20,12 @@ interface Page<T> {
   elements?: T[];
 }
 
-/** A list resource (`{"elements": [...]}`), cached under `["vcf", path]`. */
-export function useVcfList<T>(path: string, opts?: { refetchInterval?: number; enabled?: boolean }) {
+/** A list resource (`{"elements": [...]}`), cached under `["vcf", path]`. `poll`: refreshed every 4 s while it is true (something in progress). */
+export function useVcfList<T>(path: string, opts?: { poll?: (rows: T[]) => boolean; enabled?: boolean }) {
   return useQuery({
     queryKey: ["vcf", path],
     queryFn: async () => (await vcf.get<Page<T>>(path)).elements ?? [],
-    refetchInterval: opts?.refetchInterval,
+    refetchInterval: (q) => (opts?.poll && q.state.data && opts.poll(q.state.data) ? POLL_MS : false),
     enabled: opts?.enabled ?? true,
   });
 }
@@ -154,6 +154,14 @@ export interface Task {
   errors?: { message?: string; errorCode?: string }[];
   subTasks?: { name?: string; description?: string; status?: string }[];
   resources?: { resourceId?: string; type?: string; name?: string }[];
+}
+
+/** How often a list is refreshed while something in it is in progress (as OpenStack lists). */
+export const POLL_MS = 4000;
+
+/** An SDDC Manager / vCenter status word of work still running (tasks, upgrades, checks). */
+export function inProgress(s: string | undefined) {
+  return ["IN_PROGRESS", "RUNNING", "PROCESSING", "CANCELLING", "QUEUED"].includes((s ?? "").toUpperCase());
 }
 
 /** LED of an SDDC Manager status word. */

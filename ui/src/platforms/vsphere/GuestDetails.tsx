@@ -9,8 +9,8 @@ const heading = "px-5 pt-4 pb-1 text-xs font-medium tracking-wide text-muted upp
 
 export function GuestDetailsCard({ vc, vm, nicLabels }: { vc: string; vm: string; nicLabels: Record<string, string | undefined> }) {
   const base = `vcenter/vm/${encodeURIComponent(vm)}/guest`;
-  const nics = useVs<GuestInterface[]>(vc, `${base}/networking/interfaces`, { retry: false, refetchInterval: 60_000 });
-  const fs = useVs<GuestFilesystems>(vc, `${base}/local-filesystem`, { retry: false, refetchInterval: 60_000 });
+  const nics = useVs<GuestInterface[]>(vc, `${base}/networking/interfaces`, { retry: false });
+  const fs = useVs<GuestFilesystems>(vc, `${base}/local-filesystem`, { retry: false });
   const adapters = (nics.data ?? []).map((n, i) => ({
     key: n.mac_address ?? `#${i}`,
     label: (n.nic && nicLabels[n.nic]) || tr("Adapter {n}", { n: i + 1 }),

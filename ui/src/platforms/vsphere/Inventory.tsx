@@ -185,7 +185,7 @@ const STATES = [
 ];
 
 export function Hosts() {
-  const list = useAcross<Host>("vcenter/host", { refetchInterval: 30_000 });
+  const list = useAcross<Host>("vcenter/host");
   const label = useLabel(list.vcenters);
   const [state, setState] = useState("");
   const [op, setOp] = useState<{ host: At<Host>; action: "connect" | "disconnect" } | null>(null);
@@ -193,7 +193,7 @@ export function Hosts() {
   const [evacuate, setEvacuate] = useState(false);
   const navigate = useNavigate();
   const [power, setPower] = useState<{ host: At<Host>; reboot: boolean } | null>(null);
-  const maint = useAcross<HostMaintenance>("hosts/maintenance", { vim: true, refetchInterval: 30_000 });
+  const maint = useAcross<HostMaintenance>("hosts/maintenance", { vim: true });
   // undefined: not known (no vim25 session, or not read yet).
   const inMaintenance = (h: At<Host>) => maint.rows?.find((m) => m.vc === h.vc && m.host === h.host)?.maintenance;
   const rows = list.rows?.filter((h) => !state || h.connection_state === state);
@@ -492,6 +492,7 @@ function CreatePool({ under, onClose }: { under?: At<ResourcePool>; onClose: () 
       canSubmit={valid}
       run={() => vs.post<string>(vc, "vcenter/resource-pool", { name: name.trim(), parent })}
     >
+      <ErrorNotice error={pools.error} />
       <div className="space-y-4">
         {connected.length > 1 && (
           <Field label={tr("Workload domain")}>

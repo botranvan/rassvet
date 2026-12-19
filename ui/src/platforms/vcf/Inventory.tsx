@@ -468,6 +468,7 @@ function CommissionHosts({ onClose }: { onClose: () => void }) {
         )
       }
     >
+      <ErrorNotice error={pools.error} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={tr("Network pool")}>
           {(id) => <Picker id={id} value={poolId} onChange={setPoolId} loading={pools.isPending} placeholder={tr("Choose a network pool")} options={(pools.data ?? []).map((p) => ({ value: p.id, label: p.name, description: p.networks?.map((n) => n.type).join(", ") }))} />}

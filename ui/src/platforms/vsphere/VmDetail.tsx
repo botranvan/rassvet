@@ -68,15 +68,13 @@ const TABS = ["overview", "performance", "disks", "nics", "cdroms", "snapshots",
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
   const navigate = useNavigate();
-  const info = useVs<VmInfo>(vc, `vcenter/vm/${encodeURIComponent(vm)}`, {
-    refetchInterval: 15_000,
-  });
+  const info = useVs<VmInfo>(vc, `vcenter/vm/${encodeURIComponent(vm)}`);
   const on = info.data?.power_state === "POWERED_ON";
   // Needs VMware Tools in the guest; vCenter answers an error otherwise (not worth a retry).
   const guest = useVs<GuestIdentity>(
     on ? vc : undefined,
     `vcenter/vm/${encodeURIComponent(vm)}/guest/identity`,
-    { retry: false, refetchInterval: 30_000 },
+    { retry: false },
   );
   const vcs = useVcenters();
   const invalidate = useVsInvalidate();

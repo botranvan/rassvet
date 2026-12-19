@@ -184,7 +184,7 @@ export function VmPciSection({ vc, vm, name, powered }: { vc: string; vm: string
         rows={q.data}
         columns={cols}
         rowKey={(x) => String(x.key)}
-        loading={q.isPending}
+        loading={q.isPending} onRefresh={() => q.refetch()} refreshing={q.isFetching}
         tableId="vs-vm-pci"
         noun={tr("PCI devices")}
         rowLabel={(x) => x.label}
@@ -296,7 +296,7 @@ export function VmSriovSection({ vc, vm, name, powered }: { vc: string; vm: stri
         rows={q.data}
         columns={cols}
         rowKey={(x) => String(x.key)}
-        loading={q.isPending}
+        loading={q.isPending} onRefresh={() => q.refetch()} refreshing={q.isFetching}
         tableId="vs-vm-sriov"
         noun={tr("SR-IOV network adapters")}
         rowLabel={(x) => x.label}

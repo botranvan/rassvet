@@ -164,6 +164,10 @@ VMware `useVs` / `useAcross`, extension hooks); pages never fetch in effects or 
   (`ActionDialog refresh`, `PlatformAction scope`) instead of reloading.
 - Polling only while something is in progress (`poll`: building, attaching, migrating, a task
   running): every 4 s, stopped when the state settles; two-step lists poll the busy rows only.
+  The hooks take the predicate: OpenStack `useOsList(…, { poll })`, VMware `useVcfList` /
+  `useAcross` / `useVs` `{ poll }` (`inProgress(status)` for SDDC Manager / vCenter tasks). No
+  fixed `refetchInterval` on lists or details; the one exception is a live metric chart
+  (performance), refreshed at its sample interval while it is shown.
 
 **Pagination.**
 - Default: client-side paging built into `DataTable` (10 / 20 / 50 / 100, default 20, remembered
@@ -181,7 +185,10 @@ VMware `useVs` / `useAcross`, extension hooks); pages never fetch in effects or 
   of the tab / card that failed (`className="mb-4"`), next to whatever still loaded. One failing
   source does not hide the others (`useAcross` lists the vCenters that failed, the rest show).
 - Optional or probing calls (a feature the server may not have) use `retry: false` and show the
-  missing part as "Not available" / a muted line, not a red error.
+  missing part as "Not available" / a muted line, not a red error. Lookups that only name things
+  (domain, vCenter, datacenter names) fall back to the ID and need no error of their own.
+- Dialogs whose pickers are filled by a query show that query's error at the top of the dialog
+  (an empty picker alone does not say why).
 - Operations: the dialog keeps the error inside it (`ActionDialog` / `PlatformAction`, submit stays
   enabled to retry); success closes it with a `done` toast. Bulk actions show per-row results and
   keep failed rows selected.

@@ -105,7 +105,6 @@ export function ScheduledTasksPanel({ vm }: { vm: VmRef }) {
     queryKey: ["vsphere", vm.vc, "vim:scheduled-tasks", vm.vm],
     queryFn: () => vim.get<ScheduledTask[]>(vm.vc, base),
     retry: false,
-    refetchInterval: 30_000,
   });
   const [op, setOp] = useState<Op | null>(null);
   const close = () => setOp(null);
