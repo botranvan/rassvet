@@ -11,6 +11,7 @@ import { useNavigate } from "@/components/Link";
 import { Icon } from "@/components/ui";
 import { LANGS, lang, setLang, tr } from "@/lib/i18n";
 import { extBase, useExtensionUis } from "@/extensions";
+import { PLATFORM_CREATES, createPath, platformResources } from "@/platforms/palette";
 import { CORE_RESOURCES, type Found, type PaletteContext, type ResourceKind, parseScope } from "@/lib/palette";
 import { type NavItem, type SessionInfo, useLogout, useNav, useSwitchCloud, useSwitchProject, useSwitchRegion } from "@/lib/session";
 import { toggleSidebar } from "@/lib/sidebar";
@@ -154,11 +155,11 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
     const c = { admin: view, project: session.project?.id, base: "" };
     const ok = (k: ResourceKind) => (!k.view || (k.view === "admin") === view) && (!k.services || k.services.some((s) => services.includes(s)));
     return [
-      ...(openstack ? CORE_RESOURCES : []).filter(ok).map((k) => ({ k, c })),
+      ...(openstack ? CORE_RESOURCES : platformResources(session.platform, view)).filter(ok).map((k) => ({ k, c })),
       ...(exts ?? []).flatMap((e) => (e.ui.palette?.resources ?? []).filter(ok).map((k) => ({ k, c: { ...c, base: extBase(e.id, view) } }))),
     ];
-  }, [exts, view, session.project?.id, services, openstack]);
-  // Resources can be searched: always on OpenStack; elsewhere only through an extension's kinds.
+  }, [exts, view, session.project?.id, services, openstack, session.platform]);
+  // Resources can be searched on every platform that has kinds (ESXi: only an extension's).
   const finds = openstack || kinds.length > 0;
   // `<kind>:<name>` (e.g. `vol:db`, `instances:web`) searches only that kind, by name or ID.
   const scope = useMemo(() => parseScope(debounced, kinds.map((x) => x.k)), [debounced, kinds]);
@@ -187,12 +188,14 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
         run: done(() => go(i.path)),
       })),
     ];
-    const create = (id: string, label: string, icon: string, path: string, when: boolean, keywords = ""): Cmd[] =>
-      when ? [{ id, group: tr("Actions"), label, icon, keywords: `new create ${keywords}`, run: done(() => go(path)) }] : [];
+    const create = (id: string, label: string, icon: string, path: string, when: boolean, keywords = "", hint?: string): Cmd[] =>
+      when ? [{ id, group: tr("Actions"), label, icon, ...(hint ? { hint } : {}), keywords: `new create ${keywords}${hint ? ` ${hint}` : ""}`, run: done(() => go(path)) }] : [];
     const vol = has("block-storage") || has("volumev3") || has("volume");
     const actions: Cmd[] = [
-      // vCenter, ESXi, VCF.
-      ...create("new-vm", tr("Create virtual machine"), "rocket", "/vsphere/vms/new", !openstack, "vm new create vsphere server"),
+      // vCenter, ESXi, VCF: each page's own create button, when the page is in the menu.
+      ...(openstack ? [] : PLATFORM_CREATES)
+        .filter((c) => items.some((i) => i.path === c.page))
+        .flatMap((c) => create(c.id, tr(c.label), c.icon, createPath(c), true, c.keywords, tr(items.find((i) => i.path === c.page)!.label))),
       ...create("launch", tr("Launch instance"), "rocket", "/compute/instances/launch", openstack && has("compute"), "server vm"),
       ...create("new-volume", tr("Create volume"), "hard-drive", "/storage/volumes?new=1", openstack && vol, "disk"),
       ...create("new-network", tr("Create network"), "network", "/network/networks?new=1", openstack && has("network")),

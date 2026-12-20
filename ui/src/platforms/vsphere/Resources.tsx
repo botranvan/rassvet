@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { Picker } from "@/components/Picker";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Tabs } from "@/components/ui";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { tr } from "@/lib/i18n";
 import { PlatformAction, Usage } from "../vcf/common";
 import { ImportDialog, ImportsCard, useImports } from "./LibraryImport";
@@ -30,6 +30,7 @@ export function Templates() {
   const imports = useImports();
   const items = useItemActions();
   const [tab, setTab] = useTab(TEMPLATE_TABS, "items");
+  useNewParam(() => tab === "libraries" ? setCreating(true) : tab === "items" && setImporting("file"));
   const libName = (i: At<LibraryItem>) => libs.rows?.find((l) => l.vc === i.vc && l.id === i.library_id)?.name;
   return (
     <>
@@ -211,6 +212,7 @@ export function Networks() {
   const label = useLabel(list.vcenters);
   const pgs = usePortGroups();
   const [creating, setCreating] = useState(false);
+  useNewParam(() => setCreating(true));
   const [editing, setEditing] = useState<{ vc: string; pg: PortGroup } | null>(null);
   const [deleting, setDeleting] = useState<{ vc: string; pg: PortGroup } | null>(null);
   const pgOf = (n: At<Network>) => (n.type === "DISTRIBUTED_PORTGROUP" ? pgs.byVc[n.vc]?.port_groups.find((p) => p.id === n.network) : undefined);

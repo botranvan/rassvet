@@ -15,7 +15,7 @@ import { MultiPicker, Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Switch, Tabs, Textarea } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { tr } from "@/lib/i18n";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { words } from "./api";
 import { PlatformAction } from "./common";
 
@@ -201,6 +201,7 @@ export function NsxSegments() {
   const t0 = useList<Obj>(m.id, "infra/tier-0s");
   const tzs = useList<TransportZone>(m.id, `${SITE}/transport-zones`);
   const [op, setOp] = useState<"new" | { edit: Segment } | { del: Segment } | null>(null);
+  useNewParam(() => setOp("new"));
   const gwName = (p?: string) => [...(t1.data ?? []), ...(t0.data ?? [])].find((g) => g.path === p)?.display_name ?? last(p);
   const tzName = (p?: string) => tzs.data?.find((t) => t.path === p)?.display_name ?? last(p);
   const addresses = (x: Segment) => x.subnets?.map((s) => s.gateway_address).filter(Boolean).join(", ");
@@ -356,6 +357,7 @@ export function NsxGateways() {
   const edges = useList<EdgeCluster>(m.id, `${SITE}/edge-clusters`);
   const tzs = useList<TransportZone>(m.id, `${SITE}/transport-zones`);
   const [op, setOp] = useState<"new" | { edit: Tier1 } | { del: Tier1 } | null>(null);
+  useNewParam(() => tab === "t1" && setOp("new"));
   const t0Name = (p?: string) => t0.data?.find((g) => g.path === p)?.display_name ?? last(p);
   const advertised = (x: Tier1) => (x.route_advertisement_types ?? []).map((a) => tr(ADV_LABEL[a] ?? a)).join(", ");
   const t1cols: Column<Tier1>[] = [
@@ -525,6 +527,7 @@ export function NsxFirewall() {
   const pols = useList<Policy>(m.id, `${DOMAIN}/security-policies`, tab === "policies");
   const groups = useList<Group>(m.id, `${DOMAIN}/groups`, tab === "groups");
   const [op, setOp] = useState<"policy" | { policy: Policy } | { delPolicy: Policy } | "group" | { group: Group } | { delGroup: Group } | null>(null);
+  useNewParam(() => setOp(tab === "groups" ? "group" : "policy"));
   const sorted = [...(pols.data ?? [])].sort((a, b) => CATEGORIES.indexOf(a.category ?? "") - CATEGORIES.indexOf(b.category ?? "") || (a.sequence_number ?? 0) - (b.sequence_number ?? 0));
   const polCols: Column<Policy>[] = [
     {

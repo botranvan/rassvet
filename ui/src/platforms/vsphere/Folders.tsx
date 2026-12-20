@@ -12,7 +12,7 @@ import { Picker } from "@/components/Picker";
 import { SimpleTable } from "@/components/SimpleTable";
 import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, StatusDot, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
 import { type At, type FolderInfo, type VmSummary, folderTree, mib, powerLabel, powerTone, useAcross, useVcenters, useVs, useVsInvalidate, vim, waitTask } from "./api";
 import { folderOptions, useFolders } from "./vimActions";
@@ -34,6 +34,7 @@ export default function Folders() {
   const list = useAcross<FolderInfo>("folders", { vim: true });
   const navigate = useNavigate();
   const [creating, setCreating] = useState<{ vc?: string; parent?: string } | null>(null);
+  useNewParam(() => setCreating({}));
   const [renaming, setRenaming] = useState<At<FolderInfo> | null>(null);
   const [deleting, setDeleting] = useState<At<FolderInfo> | null>(null);
   const label = (vc: string) => list.vcenters?.find((v) => v.id === vc)?.label ?? vc;

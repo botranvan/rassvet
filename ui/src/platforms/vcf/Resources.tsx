@@ -25,6 +25,7 @@ import {
 import { VcfAction, VcfStatus } from "./common";
 import { domainPath } from "./Inventory";
 import { CreateEdgeClusterDialog } from "./Lifecycle";
+import { useNewParam } from "@/lib/useTab";
 
 const enc = encodeURIComponent;
 
@@ -47,6 +48,7 @@ function DomainLink({ id, name }: { id: string; name: string }) {
 export function NetworkPools() {
   const pools = useVcfList<NetworkPool>("network-pools");
   const [creating, setCreating] = useState(false);
+  useNewParam(() => setCreating(true));
   const [deleting, setDeleting] = useState<NetworkPool | null>(null);
   const net = (p: NetworkPool, t: string) => p.networks?.find((n) => n.type === t);
   const netCell = (n?: PoolNetwork) =>
@@ -201,6 +203,7 @@ function CreatePool({ onClose }: { onClose: () => void }) {
 export function EdgeClusters() {
   const list = useVcfList<EdgeCluster>("edge-clusters");
   const [creating, setCreating] = useState(false);
+  useNewParam(() => setCreating(true));
   const columns: Column<EdgeCluster>[] = [
     { key: "name", header: tr("Name"), cell: (e) => <span className="truncate font-medium">{e.name}</span>, value: (e) => e.name },
     { key: "nsx", header: tr("NSX Manager"), mono: true, cell: (e) => e.nsxtCluster?.vipFqdn ?? "—", value: (e) => e.nsxtCluster?.vipFqdn },

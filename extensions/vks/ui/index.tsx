@@ -16,6 +16,7 @@ import {
   api,
   tr,
   useQuery,
+  useNewParam,
   useQueryClient,
 } from "@rassvet/sdk";
 
@@ -109,6 +110,7 @@ function Namespaces() {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ["ext", "vks"] });
   const [creating, setCreating] = useState(false);
+  useNewParam(() => setCreating(true));
   const [deleting, setDeleting] = useState<Ns | null>(null);
   const columns: Column<Ns>[] = [
     { key: "name", header: tr("Namespace"), cell: (n) => <span className="truncate font-medium">{n.namespace}</span>, value: (n) => n.namespace },
@@ -205,6 +207,21 @@ const ui: ExtensionUi = {
     { path: "supervisors", component: Supervisors },
     { path: "namespaces", component: Namespaces },
   ],
+  palette: {
+    keywords: "kubernetes tanzu supervisor namespace k8s",
+    actions: [{ id: "new-namespace", label: tr("Create namespace"), icon: "plus", path: "namespaces?new=1", keywords: "kubernetes supervisor vks" }],
+    resources: [
+      {
+        kind: tr("Namespace"),
+        aliases: ["namespace", "ns"],
+        icon: "box",
+        list: async () => (await api.get<Merged<Namespace>>("/ext/vks/namespaces")).items,
+        id: (n: Namespace & { vc: string }) => `${n.vc}/${n.namespace}`,
+        name: (n: Namespace & { vc: string }) => n.namespace,
+        path: (n: Namespace & { vc: string }, c) => `${c.base}/namespaces?find=${encodeURIComponent(n.namespace)}`,
+      },
+    ],
+  },
 };
 
 export default ui;

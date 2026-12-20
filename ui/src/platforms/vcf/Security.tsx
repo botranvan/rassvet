@@ -22,7 +22,7 @@ import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, Pag
 import { api } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { type Domain, POLL_MS, inProgress, useVcfList, vcf, words } from "./api";
 import { type CheckColumn, CheckTable } from "./CheckTable";
 import { VcfAction, VcfStatus } from "./common";
@@ -735,6 +735,7 @@ export function passphraseOk(p: string) {
 export function Backups() {
   const q = useQuery({ queryKey: ["vcf", "system/backup-configuration"], queryFn: () => vcf.get<BackupConfig>("system/backup-configuration") });
   const [op, setOp] = useState<"location" | "schedule" | "now" | null>(null);
+  useNewParam(() => setOp("now"));
   const loc = q.data?.backupLocations?.[0];
   const sch = q.data?.backupSchedules?.[0];
   return (

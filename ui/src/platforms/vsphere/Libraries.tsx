@@ -33,7 +33,7 @@ export interface Library {
   subscription_info?: { subscription_url?: string; automatic_sync_enabled?: boolean; on_demand?: boolean };
 }
 
-async function libraries(vc: string): Promise<Library[]> {
+export async function libraries(vc: string): Promise<Library[]> {
   const ids = await vs.get<string[]>(vc, "content/library");
   return Promise.all(ids.map((id) => vs.get<Library>(vc, `content/library/${enc(id)}`)));
 }

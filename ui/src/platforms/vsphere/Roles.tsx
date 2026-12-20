@@ -15,6 +15,7 @@ import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { PlatformAction } from "../vcf/common";
 import { type At, useAcross, useVcenters, vim } from "./api";
+import { useNewParam } from "@/lib/useTab";
 
 const enc = encodeURIComponent;
 
@@ -40,6 +41,7 @@ export default function Roles() {
   const navigate = useNavigate();
   const list = useAcross<Role>("roles", { vim: true });
   const [editing, setEditing] = useState<{ vc?: string; role?: At<Role>; clone?: boolean } | null>(null);
+  useNewParam(() => setEditing({}));
   const [deleting, setDeleting] = useState<At<Role> | null>(null);
   const label = (vc: string) => list.vcenters?.find((v) => v.id === vc)?.label ?? vc;
   const columns: Column<At<Role>>[] = [

@@ -14,7 +14,7 @@ import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, Pag
 import { ApiError } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { tr } from "@/lib/i18n";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { PlatformAction, Usage } from "../vcf/common";
 import { type At, type Datastore, type StoragePolicy, bytes, useAcross, useVcenters, useVs, vim, waitTask } from "./api";
 import { datastorePath } from "./DatastoreDetail";
@@ -72,6 +72,7 @@ export function AlarmDefinitions() {
   const list = useAcross<AlarmDef>("alarm-definitions", { vim: true });
   const label = labelOf(list.vcenters);
   const [op, setOp] = useState<{ kind: "new" } | { kind: "edit" | "toggle" | "remove"; a: At<AlarmDef> } | null>(null);
+  useNewParam(() => setOp({ kind: "new" }));
   const close = () => setOp(null);
   const columns: Column<At<AlarmDef>>[] = [
     {
@@ -242,6 +243,7 @@ export function DatastoreClusters() {
   const label = labelOf(list.vcenters);
   const dcName = (vc: string, id?: string) => (id ? (dcs.rows?.find((d) => d.vc === vc && d.datacenter === id)?.name ?? id) : "—");
   const [op, setOp] = useState<{ kind: "new" } | { kind: "sdrs" | "add" | "delete"; p: At<Pod> } | null>(null);
+  useNewParam(() => setOp({ kind: "new" }));
   const close = () => setOp(null);
   // Datastores not in any datastore cluster, per vCenter.
   const free = (vc: string) =>

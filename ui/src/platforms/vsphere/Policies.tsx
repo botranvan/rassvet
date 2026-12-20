@@ -14,6 +14,7 @@ import { tr } from "@/lib/i18n";
 import { type At, type CustomizationSpec, type StoragePolicy, useAcross } from "./api";
 import { DeletePolicyDialog, PolicyFormDialog, storagePolicyPath } from "./PolicyAdmin";
 import { CopyRenameSpec, DeleteSpec, ImportSpec, osLabel, specPath } from "./Specs";
+import { useNewParam } from "@/lib/useTab";
 
 function useLabel(vcenters?: { id: string; label: string }[]) {
   return (vc: string) => vcenters?.find((v) => v.id === vc)?.label ?? vc;
@@ -24,6 +25,7 @@ export function StoragePolicies() {
   const list = useAcross<StoragePolicy>("vcenter/storage/policies");
   const label = useLabel(list.vcenters);
   const [op, setOp] = useState<{ kind: "new" } | { kind: "edit" | "delete"; p: At<StoragePolicy> } | null>(null);
+  useNewParam(() => setOp({ kind: "new" }));
   const close = () => setOp(null);
   const columns: Column<At<StoragePolicy>>[] = [
     {
@@ -84,6 +86,7 @@ export function CustomizationSpecs() {
   const list = useAcross<CustomizationSpec>("vcenter/guest/customization-specs");
   const label = useLabel(list.vcenters);
   const [op, setOp] = useState<{ kind: "copy" | "rename" | "delete"; s: At<CustomizationSpec> } | { kind: "import" } | null>(null);
+  useNewParam(() => setOp({ kind: "import" }));
   const close = () => setOp(null);
   const columns: Column<At<CustomizationSpec>>[] = [
     {

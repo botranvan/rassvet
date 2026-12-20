@@ -7,7 +7,7 @@ import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
 import { AddField, CustomAttributesTable } from "./CustomAttributes";
 import { EditDialog } from "./Libraries";
@@ -22,6 +22,7 @@ export default function Tags() {
   const t = useAllTagging();
   const [tab, setTab] = useTab(TABS, "tags");
   const [creating, setCreating] = useState<Creating | null>(null);
+  useNewParam(() => setCreating(tab));
   const [deleting, setDeleting] = useState<{ kind: Tab; vc: string; id: string; name: string } | null>(null);
   const [editing, setEditing] = useState<{ kind: Tab; vc: string; id: string; name: string; description?: string } | null>(null);
   const label = (vc: string) => t.vcenters?.find((v) => v.id === vc)?.label ?? vc;

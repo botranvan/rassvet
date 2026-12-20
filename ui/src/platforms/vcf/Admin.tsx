@@ -21,6 +21,7 @@ import { VcfAction, VcfStatus } from "./common";
 import { domainPath } from "./Inventory";
 import { bundlePath, taskPath } from "./Resources";
 import { validate } from "./validation";
+import { useNewParam } from "@/lib/useTab";
 
 type Json = Parameters<typeof api.post>[1];
 const enc = encodeURIComponent;
@@ -444,6 +445,7 @@ const CHECK_LABELS: Record<(typeof CHECKS)[number], string> = {
 export function HealthChecks() {
   const list = useVcfList<Health>("system/health-summary", { poll: (hs) => hs.some((h) => inProgress(h.status)) });
   const [starting, setStarting] = useState(false);
+  useNewParam(() => setStarting(true));
   const columns: Column<Health>[] = [
     { key: "started", header: tr("Started"), width: "12rem", cell: (h) => fmtDate(h.creationTimestamp), value: (h) => h.creationTimestamp },
     { key: "desc", header: tr("Description"), cell: (h) => <span className="truncate">{h.description ?? h.bundleName ?? h.id}</span>, value: (h) => h.description },
@@ -683,6 +685,7 @@ const PRODUCTS = ["VCENTER", "ESXI", "VSAN", "NSXT", "WCP", "HCX"];
 export function Licenses() {
   const list = useVcfList<License>("license-keys");
   const [adding, setAdding] = useState(false);
+  useNewParam(() => setAdding(true));
   const [removing, setRemoving] = useState<License | null>(null);
   const columns: Column<License>[] = [
     { key: "key", header: tr("License key"), cell: (l) => <span className="font-mono text-xs">{l.key}</span>, value: (l) => l.key },
@@ -768,6 +771,7 @@ export function Users() {
   const users = useVcfList<User>("users");
   const roles = useVcfList<Role>("roles");
   const [adding, setAdding] = useState(false);
+  useNewParam(() => setAdding(true));
   const [removing, setRemoving] = useState<User | null>(null);
   const role = (u: User) => u.role?.name ?? (roles.data ?? []).find((r) => r.id === u.role?.id)?.name;
   const columns: Column<User>[] = [
@@ -861,6 +865,7 @@ type VcfCluster = Cluster & { managedObjectReferenceId?: string; vcenter?: { id?
 export function ClusterImages() {
   const list = useVcfList<Personality>("personalities");
   const [importing, setImporting] = useState(false);
+  useNewParam(() => setImporting(true));
   const [removing, setRemoving] = useState<Personality | null>(null);
   const columns: Column<Personality>[] = [
     { key: "name", header: tr("Name"), cell: (p) => <span className="font-medium">{p.displayName ?? p.personalityName}</span>, value: (p) => p.displayName ?? p.personalityName },

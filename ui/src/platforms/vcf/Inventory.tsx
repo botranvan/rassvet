@@ -7,7 +7,7 @@ import { Picker } from "@/components/Picker";
 import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, Tabs } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { tr } from "@/lib/i18n";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { cn } from "@/lib/utils";
 import { type Cluster, type Domain, type Host, type NetworkPool, pct, useVcfList, vcf, words } from "./api";
 import { Usage, VcfAction, VcfStatus, mbOf, mbText } from "./common";
@@ -36,6 +36,7 @@ export function Domains() {
   const domains = useVcfList<Domain>("domains");
   const [deleting, setDeleting] = useState<Domain | null>(null);
   const [creating, setCreating] = useState(false);
+  useNewParam(() => setCreating(true));
 
   const columns: Column<Domain>[] = [
     {
@@ -289,6 +290,7 @@ export function Clusters() {
   const names = useNames();
   const actions = useClusterActions();
   const [creating, setCreating] = useState(false);
+  useNewParam(() => setCreating(true));
   const columns = clusterColumns({
     key: "domain",
     header: tr("Workload domain"),
@@ -348,6 +350,7 @@ export function Hosts() {
   const names = useNames();
   const [filter, setFilter] = useState("");
   const [commissioning, setCommissioning] = useState(false);
+  useNewParam(() => setCommissioning(true));
   const [decommissioning, setDecommissioning] = useState<Host[] | null>(null);
   const rows = filter ? hosts.data?.filter((h) => h.status === filter) : hosts.data;
   const where = (h: Host) => (h.domain ? `${names.domain(h.domain.id)} / ${names.cluster(h.cluster?.id)}` : undefined);

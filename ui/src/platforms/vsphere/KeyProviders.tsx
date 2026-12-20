@@ -15,7 +15,7 @@ import { Picker } from "@/components/Picker";
 import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, PageHeader, StatusDot, Switch, Tabs } from "@/components/ui";
 import { cloudHeaders } from "@/lib/api";
 import { tr } from "@/lib/i18n";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
 import { useVcenters, useVs, vim, vs } from "./api";
 import { DeleteStandardDialog, KmipServersPanel, KmipTrustCard, RestoreDialog, ServerDialog, useKmipStatus } from "./KmipServers";
@@ -69,6 +69,7 @@ export function KeyProviders() {
   const providers = useProviders(vc);
   const health = useVs<Health[]>(vc || undefined, KMS, { retry: false });
   const [op, setOp] = useState<"add" | "standard" | "restore" | { backup: KeyProvider } | { dflt: KeyProvider } | { remove: KeyProvider } | { addServer: KeyProvider } | null>(null);
+  useNewParam(() => setOp("add"));
   const h = (id: string) => (health.data ?? []).find((x) => x.provider === id)?.health;
   const columns: Column<KeyProvider>[] = [
     {

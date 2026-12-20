@@ -7255,6 +7255,8 @@ const vi: Record<string, string> = {
   "Drop a zone file here, or choose one; or paste it below.": "Thả zone file vào đây hoặc chọn tệp; hoặc dán nội dung bên dưới.",
   "Others": "Khác",
   "Others: {tab}": "Khác: {tab}",
+  "VCF host": "Host VCF",
+  "VCF cluster": "Cluster VCF",
 };
 
 export default vi;

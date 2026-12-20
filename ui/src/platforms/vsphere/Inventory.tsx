@@ -11,7 +11,7 @@ import { type Column, DataTable } from "@/components/DataTable";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, type Status, StatusDot, Switch, Tabs } from "@/components/ui";
 import { tr } from "@/lib/i18n";
-import { useTab } from "@/lib/useTab";
+import { useTab, useNewParam } from "@/lib/useTab";
 import { PlatformAction } from "../vcf/common";
 import { DeleteEntityDialog, NewClusterDialog, NewDatacenterDialog } from "./HostConfig";
 import { clusterPath } from "./ClusterDetail";
@@ -46,6 +46,7 @@ export function Clusters() {
   const [tab, setTab] = useTab(CLUSTER_TABS, "clusters");
   const [creating, setCreating] = useState(false);
   const [addingDc, setAddingDc] = useState(false);
+  useNewParam(() => (tab === "datacenters" ? setAddingDc : setCreating)(true));
   const vcs = useVcenters();
   const connected = (vcs.data ?? []).filter((v) => v.connected);
   return (
@@ -379,6 +380,7 @@ export function ResourcePools() {
   const list = useAcross<ResourcePool>("vcenter/resource-pool");
   const label = useLabel(list.vcenters);
   const [creating, setCreating] = useState<{ under?: At<ResourcePool> } | null>(null);
+  useNewParam(() => setCreating({}));
   const [renaming, setRenaming] = useState<At<ResourcePool> | null>(null);
   const [deleting, setDeleting] = useState<At<ResourcePool> | null>(null);
   const [allocating, setAllocating] = useState<At<ResourcePool> | null>(null);
