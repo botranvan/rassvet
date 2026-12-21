@@ -188,20 +188,21 @@ function RackPanel() {
   );
 
   return (
-    <aside className="relative hidden overflow-hidden bg-rack text-rack-ink lg:flex lg:flex-col">
-      <div className="relative z-10 p-10">
+    <aside className="relative hidden overflow-hidden bg-rack text-rack-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+      <div className="relative z-10 p-10 [@media(max-height:800px)]:pb-4">
         <Wordmark className="text-white" />
       </div>
 
-      <div className="flex flex-1 items-center justify-center px-10">
-        <div className="w-full max-w-[520px] rounded-xl border border-rack-line bg-rack-2 p-3 shadow-2xl shadow-black/40">
-          <div className="space-y-1.5">
+      {/* The rack shrinks with the screen's height, so the page never scrolls. */}
+      <div className="flex min-h-0 flex-1 items-center justify-center px-10">
+        <div className="flex h-full max-h-[514px] w-full max-w-[520px] flex-col rounded-xl border border-rack-line bg-rack-2 p-3 shadow-2xl shadow-black/40">
+          <div className="flex min-h-0 flex-1 flex-col gap-[min(0.375rem,0.6vh)]">
             {units.map((unit, u) => (
               <div
                 key={u}
                 className={cn(
                   "flex items-center gap-3 rounded-[5px] border border-rack-line bg-rack px-3",
-                  unit.tall ? "h-12" : "h-7",
+                  "min-h-0", unit.tall ? "flex-[1.7]" : "flex-1",
                 )}
               >
                 <span className="w-5 text-right font-mono text-[10px] text-rack-dim/70 tabular-nums">
@@ -209,7 +210,7 @@ function RackPanel() {
                 </span>
                 <div className="flex flex-1 gap-1">
                   {Array.from({ length: unit.bays }, (_, b) => (
-                    <span key={b} className="h-2.5 flex-1 rounded-[2px] bg-rack-line/70" />
+                    <span key={b} className="h-[min(0.625rem,1.3vh)] flex-1 rounded-[2px] bg-rack-line/70" />
                   ))}
                 </div>
                 <div className="flex gap-1.5">
@@ -234,7 +235,7 @@ function RackPanel() {
         </div>
       </div>
 
-      <div className="relative z-10 max-w-md p-10">
+      <div className="relative z-10 max-w-md p-10 [@media(max-height:800px)]:pt-6">
         <p className="text-2xl leading-snug font-medium text-white">
           {tr("Run your OpenStack and VMware clouds from one place.")}
         </p>
