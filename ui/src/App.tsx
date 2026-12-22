@@ -71,6 +71,7 @@ import Ports from "@/pages/network/Ports";
 import Profile from "@/pages/account/Profile";
 import Groups, { GroupDetail } from "@/pages/admin/identity/Groups";
 import AvailabilityZones from "@/pages/admin/compute/AvailabilityZones";
+import AggregateDetail from "@/pages/admin/compute/AggregateDetail";
 import Metadefs, { MetadefDetail } from "@/pages/admin/compute/Metadefs";
 import NotBuilt from "@/pages/NotBuilt";
 import Overview from "@/pages/Overview";
@@ -315,6 +316,7 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
             <Route path="compute/maintenance/:host" element={<MovedHost />} />
             <Route path="operations/cleanup" element={<Cleanup admin />} />
             <Route path="compute/aggregates" element={<Aggregates />} />
+            <Route path="compute/aggregates/:id" element={<AggregateDetail />} />
             <Route path="compute/availability-zones" element={<AvailabilityZones />} />
             <Route path="compute/server-groups" element={<ServerGroups admin />} />
             <Route path="compute/usage" element={<Usage admin />} />

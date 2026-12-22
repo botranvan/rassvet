@@ -65,6 +65,13 @@ The row's **⋮** menu has **Open host** and the maintenance actions below.
 On the host page, tick instances in **Instances on <host>** and use **Live migrate**, **Cold migrate** or
 **Confirm resize** in the bulk bar. Progress shows in the same card.
 
+From an instance (**⋮ → Live migrate** or **Migrate**, admin view) you can pick the **Destination host**. Only
+hosts that fit the instance are listed: up and enabled, in the instance's zone when it runs in a zone
+aggregate (or is pinned to one), in an aggregate whose metadata matches the flavor's
+`aggregate_instance_extra_specs:*`, and not in an aggregate reserved for other projects (`filter_tenant_id`).
+The dialog names the aggregates in use, and **Why are N host(s) hidden?** gives the reason for each other host.
+Capacity, affinity and traits are still checked by the scheduler.
+
 ## Unplanned: evacuate a failed host
 
 When a host is down (or you have fenced it and marked it **forced down** on **Compute → Compute services**),

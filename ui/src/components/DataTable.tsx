@@ -836,39 +836,49 @@ function pageList(page: number, pages: number): (number | "…")[] {
   return out;
 }
 
-function Pagination({
+/**
+ * The pager under a table; also used on its own for paged blocks that are not tables
+ * (cards of a grid, the hosts inside a card), so every pager looks and works the same.
+ */
+export function Pagination({
   total,
-  allRows,
+  allRows = total,
   page,
   pages,
   pageSize,
   onPage,
   onPageSize,
+  sizes = PAGE_SIZES,
+  sizeLabel = tr("Rows per page"),
+  className,
 }: {
   total: number;
-  allRows: number;
+  allRows?: number;
   page: number;
   pages: number;
   pageSize: number;
   onPage: (p: number) => void;
   onPageSize: (n: number) => void;
+  sizes?: number[];
+  sizeLabel?: string;
+  className?: string;
 }) {
   const from = page * pageSize + 1;
   const to = Math.min(total, from + pageSize - 1);
   const nav =
     "grid size-8 place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink disabled:pointer-events-none disabled:opacity-35";
   return (
-    <nav aria-label={tr("Pagination")} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-3 py-2 text-sm">
+    <nav aria-label={tr("Pagination")} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-3 py-2 text-sm", className)}>
       <div className="flex items-center gap-2 text-muted">
-        <span className="hidden sm:inline">{tr("Rows per page")}</span>
+        <span className="hidden sm:inline">{sizeLabel}</span>
         <Picker
-          aria-label={tr("Rows per page")}
+          aria-label={sizeLabel}
           size="sm"
           className="w-[4.75rem]"
           panelWidth={96}
           value={String(pageSize)}
           onChange={(v) => onPageSize(Number(v))}
-          options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))}
+          options={sizes.map((n) => ({ value: String(n), label: String(n) }))}
         />
       </div>
       <span className="text-muted tabular-nums">

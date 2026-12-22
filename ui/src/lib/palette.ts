@@ -120,6 +120,17 @@ export const CORE_RESOURCES: ResourceKind[] = [
     list: (c) => os.list<Row>("compute", "os-server-groups", "server_groups", c.admin ? { all_projects: true } : undefined),
     path: (r: Row) => findPath("/compute/server-groups", r.id),
   },
+  {
+    kind: tr("Host aggregate"),
+    aliases: ["aggregate", "agg", "host-aggregate"],
+    icon: "boxes",
+    services: ["compute"],
+    view: "admin",
+    // Nova aggregate IDs are small integers, not UUIDs: found by name only.
+    list: () => os.get<{ aggregates: { id: number; name: string }[] }>("compute", "os-aggregates").then((r) => r.aggregates),
+    id: (a: { id: number }) => String(a.id),
+    path: (a: { id: number }) => `/admin/compute/aggregates/${a.id}`,
+  },
   // ------------------------------------------------------------------ block storage
   {
     kind: tr("Volume"),

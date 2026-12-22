@@ -204,6 +204,7 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
       ...create("new-fip", tr("Allocate floating IP"), "globe", "/network/floating-ips?new=1", openstack && has("network"), "public address"),
       ...create("new-keypair", tr("Create key pair"), "key-round", "/compute/keypairs?new=1", openstack && has("compute"), "ssh"),
       ...create("new-container", tr("Create container"), "archive", "/object-store/containers?new=1", openstack && has("object-store"), "bucket swift s3"),
+      ...create("new-aggregate", tr("Create aggregate"), "boxes", "/admin/compute/aggregates?new=1", openstack && view && has("compute"), "host aggregate zone"),
       ...(exts ?? []).flatMap((e) =>
         (e.ui.palette?.actions ?? []).flatMap((x) => create(`${e.id}:${x.id}`, x.label, x.icon, `${extBase(e.id, view)}/${x.path}`, true, x.keywords)),
       ),

@@ -4,10 +4,12 @@ import { useState } from "react";
 import { ActionDialog } from "@/components/ActionDialog";
 import { type Column, DataTable } from "@/components/DataTable";
 import { KeyValueEditor, type KvRow, fromRows, kvError, toRows } from "@/components/KeyValueEditor";
-import { MultiPicker } from "@/components/Picker";
+import { Link, useNavigate } from "@/components/Link";
+import type { MenuEntry } from "@/components/Menu";
 import { Badge, Button, ErrorNotice, Field, Icon, Input, PageHeader, StatusDot } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { os, useInvalidate, useOsList } from "@/lib/os";
+import { useNewParam } from "@/lib/useTab";
 import { tr, trx } from "@/lib/i18n";
 
 // =========================================================================== services
@@ -26,7 +28,7 @@ export interface ComputeService {
 
 export const useComputeServices = (q?: Record<string, string>) => useOsList<ComputeService>("compute", "os-services", "services", q);
 
-const svcState = (s: ComputeService) => (s.forced_down ? tr("forced down") : s.state === "down" ? tr("down") : s.status === "disabled" ? tr("disabled") : tr("up"));
+export const svcState = (s: ComputeService) => (s.forced_down ? tr("forced down") : s.state === "down" ? tr("down") : s.status === "disabled" ? tr("disabled") : tr("up"));
 
 export function ComputeServices() {
   const services = useComputeServices();
@@ -188,21 +190,88 @@ const AGG_KEYS = [
   { key: "max_instances_per_host", hint: tr("AggregateNumInstancesFilter") },
 ];
 
-export function Aggregates() {
-  const aggs = useQuery({ queryKey: ["os", "compute", "os-aggregates"], queryFn: () => os.get<{ aggregates: Aggregate[] }>("compute", "os-aggregates").then((r) => r.aggregates) });
-  const invalidate = useInvalidate();
-  const [open, setOpen] = useState<{ kind: "create" } | { kind: "edit" | "hosts" | "meta" | "delete"; a: Aggregate } | null>(null);
+export const useAggregates = () =>
+  useQuery({ queryKey: ["os", "compute", "os-aggregates"], queryFn: () => os.get<{ aggregates: Aggregate[] }>("compute", "os-aggregates").then((r) => r.aggregates) });
+
+export const aggMeta = (a: Aggregate) => Object.fromEntries(Object.entries(a.metadata ?? {}).filter(([k]) => k !== "availability_zone"));
+const metaText = (a: Aggregate) =>
+  Object.entries(aggMeta(a))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(", ");
+
+export const AGG_LIST = "/admin/compute/aggregates";
+export const aggPath = (a: Pick<Aggregate, "id">) => `${AGG_LIST}/${a.id}`;
+
+/** Menu of one aggregate, shared by the list's row ⋮ and the detail page's header menu. */
+export function useAggregateActions({ onDeleted }: { onDeleted?: () => void } = {}) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState<{ kind: "edit" | "meta" | "delete"; a: Aggregate } | null>(null);
   const close = () => setOpen(null);
-  const meta = (a: Aggregate) =>
-    Object.entries(a.metadata ?? {})
-      .filter(([k]) => k !== "availability_zone")
-      .map(([k, v]) => `${k}=${v}`)
-      .join(", ");
+  const items = (a: Aggregate, where: "list" | "detail"): MenuEntry[] => [
+    where === "list" && { label: tr("View details"), icon: "eye", onSelect: () => navigate(aggPath(a)) },
+    where === "list" && { label: tr("Manage hosts"), icon: "server", onSelect: () => navigate(`${aggPath(a)}?tab=hosts`) },
+    { label: tr("Edit metadata"), icon: "tags", onSelect: () => setOpen({ kind: "meta", a }) },
+    { label: tr("Edit aggregate"), icon: "edit", onSelect: () => setOpen({ kind: "edit", a }) },
+    "-",
+    { label: tr("Delete aggregate"), icon: "trash", danger: true, disabled: a.hosts.length ? tr("Remove its hosts first") : false, onSelect: () => setOpen({ kind: "delete", a }) },
+  ];
+  const dialogs = (
+    <>
+      {open?.kind === "edit" && <AggregateDialog a={open.a} onClose={close} />}
+      {open?.kind === "meta" && <MetadataDialog a={open.a} onClose={close} />}
+      {open?.kind === "delete" && (
+        <ActionDialog
+          onClose={close}
+          danger
+          title={tr("Delete aggregate {name}?", { name: open.a.name })}
+          submitLabel={tr("Delete")}
+          done={tr("Aggregate deleted")}
+          refresh={["compute"]}
+          run={() => os.del("compute", `os-aggregates/${open.a.id}`).then(() => onDeleted?.())}
+        >
+          <p className="text-sm">{trx("Hosts and instances are not affected{v}.", { v: open.a.availability_zone ? tr("; the zone {availability_zone} disappears if no other aggregate has it", { availability_zone: open.a.availability_zone }) : "" })}</p>
+        </ActionDialog>
+      )}
+    </>
+  );
+  return { items, dialogs, openMetadata: (a: Aggregate) => setOpen({ kind: "meta", a }), openEdit: (a: Aggregate) => setOpen({ kind: "edit", a }) };
+}
+
+export function Aggregates() {
+  const aggs = useAggregates();
+  const invalidate = useInvalidate();
+  const actions = useAggregateActions();
+  const [creating, setCreating] = useState(false);
+  useNewParam(setCreating);
   const columns: Column<Aggregate>[] = [
-    { key: "name", header: tr("Name"), cell: (a) => <span className="font-medium">{a.name}</span>, value: (a) => a.name },
+    {
+      key: "name",
+      header: tr("Name"),
+      cell: (a) => (
+        <Link to={aggPath(a)} className="font-medium text-cable hover:underline">
+          {a.name}
+        </Link>
+      ),
+      value: (a) => a.name,
+    },
     { key: "az", header: tr("Availability zone"), width: "10rem", cell: (a) => (a.availability_zone ? <Badge tone="accent">{a.availability_zone}</Badge> : <span className="text-muted">—</span>), value: (a) => a.availability_zone ?? "", wrap: true },
-    { key: "hosts", header: tr("Hosts"), hideBelow: "md", cell: (a) => (a.hosts.length ? a.hosts.join(", ") : <span className="text-muted">{tr("None")}</span>), value: (a) => a.hosts.join(", ") },
-    { key: "meta", header: tr("Metadata"), hideBelow: "lg", mono: true, cell: meta, value: meta },
+    {
+      key: "hosts",
+      header: tr("Hosts"),
+      hideBelow: "md",
+      cell: (a) =>
+        a.hosts.length ? (
+          <span title={a.hosts.join(", ")}>
+            <span className="tabular-nums">{a.hosts.length}</span>
+            <span className="text-muted"> · {a.hosts.slice(0, 3).join(", ")}{a.hosts.length > 3 ? ", …" : ""}</span>
+          </span>
+        ) : (
+          <span className="text-muted">{tr("None")}</span>
+        ),
+      value: (a) => a.hosts.join(", "),
+      csv: (a) => a.hosts.join(" "),
+    },
+    { key: "meta", header: tr("Metadata"), hideBelow: "lg", mono: true, cell: metaText, value: metaText },
   ];
   return (
     <>
@@ -210,7 +279,7 @@ export function Aggregates() {
         title={tr("Host aggregates")}
         description={tr("Groups of compute hosts. Give an aggregate an availability zone to offer it to users, or metadata that flavors match (aggregate_instance_extra_specs) to steer instances onto special hardware.")}
         actions={
-          <Button variant="primary" onClick={() => setOpen({ kind: "create" })}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
             <Icon name="plus" />
             {tr("Create aggregate")}
           </Button>
@@ -225,39 +294,19 @@ export function Aggregates() {
         tableId="admin-aggregates"
         noun={tr("aggregates")}
         rowLabel={(a) => a.name}
+        empty={tr("No host aggregates yet. Create one to group hosts or offer a new availability zone.")}
         onRefresh={() => aggs.refetch()}
         refreshing={aggs.isFetching}
         onBulkDone={() => invalidate("compute")}
-        rowActions={(a) => [
-          { label: tr("Manage hosts"), icon: "server", onSelect: () => setOpen({ kind: "hosts", a }) },
-          { label: tr("Edit metadata"), icon: "tags", onSelect: () => setOpen({ kind: "meta", a }) },
-          { label: tr("Edit aggregate"), icon: "edit", onSelect: () => setOpen({ kind: "edit", a }) },
-          "-",
-          { label: tr("Delete aggregate"), icon: "trash", danger: true, disabled: a.hosts.length ? tr("Remove its hosts first") : false, onSelect: () => setOpen({ kind: "delete", a }) },
-        ]}
+        rowActions={(a) => actions.items(a, "list")}
       />
-      {open?.kind === "create" && <AggregateDialog onClose={close} />}
-      {open?.kind === "edit" && <AggregateDialog a={open.a} onClose={close} />}
-      {open?.kind === "hosts" && <HostsDialog a={open.a} onClose={close} />}
-      {open?.kind === "meta" && <MetadataDialog a={open.a} onClose={close} />}
-      {open?.kind === "delete" && (
-        <ActionDialog
-          onClose={close}
-          danger
-          title={tr("Delete aggregate {name}?", { name: open.a.name })}
-          submitLabel={tr("Delete")}
-          done={tr("Aggregate deleted")}
-          refresh={["compute"]}
-          run={() => os.del("compute", `os-aggregates/${open.a.id}`)}
-        >
-          <p className="text-sm">{trx("Hosts and instances are not affected{v}.", { v: open.a.availability_zone ? tr("; the zone {availability_zone} disappears if no other aggregate has it", { availability_zone: open.a.availability_zone }) : "" })}</p>
-        </ActionDialog>
-      )}
+      {creating && <AggregateDialog onClose={() => setCreating(false)} />}
+      {actions.dialogs}
     </>
   );
 }
 
-function AggregateDialog({ a, onClose }: { a?: Aggregate; onClose: () => void }) {
+export function AggregateDialog({ a, onClose }: { a?: Aggregate; onClose: () => void }) {
   const [name, setName] = useState(a?.name ?? "");
   const [az, setAz] = useState(a?.availability_zone ?? "");
   return (
@@ -281,50 +330,8 @@ function AggregateDialog({ a, onClose }: { a?: Aggregate; onClose: () => void })
   );
 }
 
-function HostsDialog({ a, onClose }: { a: Aggregate; onClose: () => void }) {
-  const computes = useComputeServices({ binary: "nova-compute" });
-  const [hosts, setHosts] = useState(a.hosts);
-  const add = hosts.filter((h) => !a.hosts.includes(h));
-  const remove = a.hosts.filter((h) => !hosts.includes(h));
-  return (
-    <ActionDialog
-      onClose={onClose}
-      size="md"
-      title={tr("Hosts in {name}", { name: a.name })}
-      description={a.availability_zone ? tr("Hosts added here move to zone {availability_zone}. Nova refuses a host already in another zone.", { availability_zone: a.availability_zone }) : undefined}
-      submitLabel={tr("Save{v}", { v: add.length || remove.length ? ` (+${add.length} −${remove.length})` : "" })}
-      canSubmit={add.length + remove.length > 0}
-      done={tr("Hosts updated")}
-      refresh={["compute"]}
-      run={async () => {
-        for (const host of add) await os.action("compute", `os-aggregates/${a.id}`, { add_host: { host } });
-        for (const host of remove) await os.action("compute", `os-aggregates/${a.id}`, { remove_host: { host } });
-      }}
-    >
-      <Field label={tr("Compute hosts")}>
-        {(id) => (
-          <MultiPicker
-            id={id}
-            values={hosts}
-            onChange={setHosts}
-            searchable
-            loading={computes.isPending}
-            placeholder={tr("No hosts")}
-            options={(computes.data ?? []).map((s) => ({
-              value: s.host,
-              label: s.host,
-              icon: "server",
-              description: `${s.zone} · ${svcState(s)}`,
-            }))}
-          />
-        )}
-      </Field>
-    </ActionDialog>
-  );
-}
-
-function MetadataDialog({ a, onClose }: { a: Aggregate; onClose: () => void }) {
-  const before = Object.fromEntries(Object.entries(a.metadata ?? {}).filter(([k]) => k !== "availability_zone"));
+export function MetadataDialog({ a, onClose }: { a: Aggregate; onClose: () => void }) {
+  const before = aggMeta(a);
   const [rows, setRows] = useState<KvRow[]>(() => toRows(before));
   const err = kvError(rows);
   return (

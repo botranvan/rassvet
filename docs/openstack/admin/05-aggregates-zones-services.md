@@ -13,13 +13,20 @@ In Nova, an availability zone is a host aggregate with a zone name.
 1. In the admin view go to **Compute → Host aggregates** and click **Create aggregate**.
 2. Enter a **Name** (e.g. `dc1-room-b`) and an **Availability zone** (e.g. `az2`). Users see the zone when
    launching.
-3. Click **Create**, then choose **⋮ → Manage hosts**, pick the compute hosts and **Save**. A host can be in
-   only one zone; Nova refuses a host already in another zone.
+3. Click **Create**, then open the aggregate (click its name, or **⋮ → Manage hosts**). Its **Hosts** tab lists
+   the members and, below, the other compute hosts: **Add** or **Remove** acts on that host at once, no dialog.
+   A host can be in only one zone: hosts already in another zone show **Add** disabled, with the aggregate
+   that holds them on hover.
+
+The aggregate's page (**Compute → Host aggregates → <name>**, also found with Ctrl K) shows its details and
+metadata; **Actions** edits the name and zone, the metadata, or deletes it.
 
 ![Host aggregates](../images/admin/admin-aggregates.png)
 
 **Compute → Availability zones** shows the compute, block storage and network zones with their hosts and
-state.
+state. On the **Compute** tab each zone is a card whose hosts are paged (5 per page by default), the cards
+themselves are paged (6 zones per page), and the filter narrows both: a zone name shows the whole zone, a
+host name only the matching hosts. **Only problems** keeps the hosts that are down or disabled.
 
 ## Steer flavors to special hardware
 

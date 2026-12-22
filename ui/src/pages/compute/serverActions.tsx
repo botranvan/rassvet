@@ -10,7 +10,7 @@ import { ActionDialog } from "@/components/ActionDialog";
 import type { MenuEntry } from "@/components/Menu";
 import { Picker } from "@/components/Picker";
 import { useToast } from "@/components/Toast";
-import { Field, Input, Switch, Textarea } from "@/components/ui";
+import { ErrorNotice, Field, Input, Switch, Textarea } from "@/components/ui";
 import { MetadataEditor, useMetadataErrors } from "@/components/MetadataEditor";
 import { useBootImages } from "@/lib/image";
 import { SERVER_METADATA } from "@/lib/metadefs";
@@ -36,6 +36,7 @@ import { useSession } from "@/lib/session";
 import { AssociateFipDialog, SgPicker, useNetName } from "../network/networkActions";
 import { tr, trx } from "@/lib/i18n";
 import { TagInput } from "@/components/TagInput";
+import { type AggregateLite, type HostLite, fitHosts } from "./migrateHosts";
 
 type Kind =
   | "confirm"
@@ -745,11 +746,35 @@ function MigrateDialog({ server, live, onClose }: { server: Server; live?: boole
     queryKey: ["os", "compute", "os-hypervisors", "detail"],
     queryFn: () => os.list<Hyp>("compute", "os-hypervisors/detail", "hypervisors"),
   });
+  // Zones and aggregates decide which hosts fit (migrate is admin-only, so both are readable).
+  const svcs = useQuery({
+    queryKey: ["os", "compute", "os-services", { binary: "nova-compute" }],
+    queryFn: () => os.get<{ services: { host: string; zone: string }[] }>("compute", "os-services", { binary: "nova-compute" }).then((r) => r.services),
+  });
+  const aggs = useQuery({
+    queryKey: ["os", "compute", "os-aggregates"],
+    queryFn: () => os.get<{ aggregates: AggregateLite[] }>("compute", "os-aggregates").then((r) => r.aggregates),
+  });
+  // Older microversions don't embed the flavor's extra specs in the server.
+  const fid = server.flavor.id;
+  const specs = useQuery({
+    queryKey: ["os", "compute", `flavors/${fid}/os-extra_specs`],
+    queryFn: () => os.get<{ extra_specs: Record<string, string> }>("compute", `flavors/${fid}/os-extra_specs`).then((r) => r.extra_specs),
+    enabled: !server.flavor.extra_specs && !!fid,
+    retry: false,
+  });
   const [host, setHost] = useState("");
   const here = server["OS-EXT-SRV-ATTR:host"];
+  const loading = hv.isPending || svcs.isPending || aggs.isPending;
+  const hosts: HostLite[] = (hv.data ?? [])
+    .filter((h) => h.service?.host)
+    .map((h) => ({ host: h.service!.host, label: h.hypervisor_hostname, up: h.state === "up", enabled: h.status === "enabled", zone: svcs.data?.find((s) => s.host === h.service!.host)?.zone }));
+  const plan = loading ? null : fitHosts(server, hosts, aggs.data ?? [], server.flavor.extra_specs ?? specs.data ?? {});
+  const hidden = plan?.unfit.length ?? 0;
   return (
     <ActionDialog
       onClose={onClose}
+      size="md"
       title={`${live ? tr("Live migrate") : tr("Migrate")} ${server.name}`}
       description={tr("Currently on {v}.{v2}", { v: here ?? tr("unknown host"), v2: live ? tr(" The instance keeps running while it moves.") : tr(" The instance is moved while powered off; confirm afterwards.") })}
       submitLabel={live ? tr("Live migrate") : tr("Migrate")}
@@ -759,28 +784,57 @@ function MigrateDialog({ server, live, onClose }: { server: Server; live?: boole
         serverAction(server.id, live ? { "os-migrateLive": { host: host || null, block_migration: "auto" } } : { migrate: host ? { host } : null })
       }
     >
-      <Field label={tr("Destination host")} hint={tr("Automatic lets the scheduler pick a host with room.")}>
+      <ErrorNotice error={hv.error ?? svcs.error ?? aggs.error} />
+      {plan && (plan.zone || plan.using.length > 0) && (
+        <p className="text-sm text-muted">
+          {plan.zone && tr("Stays in zone {zone}.", { zone: plan.zone })}
+          {plan.zone && plan.using.length > 0 && " "}
+          {plan.using.length > 0 && tr("Uses aggregate(s) {names}: only hosts that match them are listed.", { names: plan.using.map((a) => a.name).join(", ") })}
+        </p>
+      )}
+      <Field
+        label={tr("Destination host")}
+        hint={
+          hidden
+            ? tr("Automatic lets the scheduler pick a host with room. {n} other host(s) hidden: they don't fit this instance.", { n: hidden })
+            : tr("Automatic lets the scheduler pick a host with room.")
+        }
+      >
         {(id) => (
           <Picker
             id={id}
             value={host}
             onChange={setHost}
             searchable
-            loading={hv.isPending}
+            loading={loading}
             options={[
               { value: "", label: tr("Automatic"), icon: "gauge" },
-              ...(hv.data ?? [])
-                .filter((h) => h.service?.host && h.service.host !== here)
-                .map((h) => ({
-                  value: h.service!.host,
-                  label: h.service!.host,
-                  description: h.hypervisor_hostname,
-                  disabled: h.state !== "up" ? tr("Down") : h.status !== "enabled" ? tr("Disabled") : false,
-                })),
+              ...(plan?.fit ?? []).map((f) => ({
+                value: f.host.host,
+                label: f.host.host,
+                icon: "server",
+                description: [f.zone, f.aggregates.map((a) => a.name).join(", ") || null].filter(Boolean).join(" · ") || f.host.label,
+              })),
             ]}
           />
         )}
       </Field>
+      {plan && hidden > 0 && (
+        <details className="text-xs text-muted">
+          <summary className="cursor-pointer select-none hover:text-ink">{tr("Why are {n} host(s) hidden?", { n: hidden })}</summary>
+          <ul className="mt-2 space-y-1">
+            {plan.unfit.map((f) => (
+              <li key={f.host.host} className="flex gap-2">
+                <span className="w-36 shrink-0 truncate font-medium text-ink" title={f.host.host}>
+                  {f.host.host}
+                </span>
+                <span className="min-w-0">{f.reasons.join("; ")}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {plan && plan.fit.length === 0 && <p className="text-sm text-led-amber">{tr("No other host fits this instance. Check the aggregates of its zone and flavor.")}</p>}
     </ActionDialog>
   );
 }
