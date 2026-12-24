@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import type { MenuEntry } from "@/components/Menu";
 import { useToast } from "@/components/Toast";
 import { Picker } from "@/components/Picker";
@@ -8,7 +9,6 @@ import { PlatformAction } from "../vcf/common";
 import { type PowerState, type VmInfo, mib, useVs, vim, vs } from "./api";
 import { VmrcMissingDialog, openVmrc } from "./RemoteConsole";
 import { ApplySpecDialog } from "./Specs";
-import { ScreenshotDialog } from "./VmDevices";
 import { MakeTemplateDialog } from "./VmTemplates";
 import { CloneDialog, MigrateDialog, TemplateDialog } from "./vmManage";
 
@@ -26,7 +26,7 @@ export interface VmRef {
 type PowerAction = "start" | "shutdown" | "reboot" | "suspend";
 
 type Dialog =
-  | { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister" | "make-template" | "vmrc-missing" | "screenshot"; vm: VmRef }
+  | { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister" | "make-template" | "vmrc-missing"; vm: VmRef }
   | { kind: "power"; vm: VmRef; action: PowerAction; refresh: () => void }
   | null;
 
@@ -40,10 +40,12 @@ export function useVmActions(onDeleted?: () => void) {
   const toast = useToast();
   const [dialog, setDialog] = useState<Dialog>(null);
   const busy = false;
+  const navigate = useNavigate();
+  const webConsole = (vm: VmRef) => navigate(`/vsphere/vms/${enc(vm.vc)}/${enc(vm.vm)}?tab=console`);
   const power = (vm: VmRef, action: string) => vs.post(vm.vc, `vcenter/vm/${enc(vm.vm)}/power?action=${action}`);
   const guest = (vm: VmRef, action: string) => vs.post(vm.vc, `vcenter/vm/${enc(vm.vm)}/guest/power?action=${action}`);
 
-  async function console(vm: VmRef) {
+  async function vmrc(vm: VmRef) {
     try {
       const t = await vs.post<{ ticket: string }>(vm.vc, `vcenter/vm/${enc(vm.vm)}/console/tickets`, { type: "VMRC" });
       // Only a VMware Remote Console link: never navigate to whatever else an answer holds.
@@ -66,7 +68,8 @@ export function useVmActions(onDeleted?: () => void) {
       on && { label: tr("Power off"), icon: "ban", danger: true, onSelect: () => setDialog({ kind: "stop", vm }) },
       on && { label: tr("Reset"), icon: "refresh", danger: true, onSelect: () => setDialog({ kind: "reset", vm }) },
       "-",
-      { label: tr("Open remote console"), icon: "monitor", onSelect: () => console(vm) },
+      { label: tr("Open web console"), icon: "monitor", disabled: !on && tr("Power on the virtual machine first"), onSelect: () => webConsole(vm) },
+      { label: tr("Open in VMware Remote Console"), icon: "external-link", disabled: !on && tr("Power on the virtual machine first"), onSelect: () => vmrc(vm) },
       { label: tr("Change CPU and memory"), icon: "scaling", onSelect: () => setDialog({ kind: "resize", vm }) },
       { label: tr("Clone"), icon: "copy-plus", onSelect: () => setDialog({ kind: "clone", vm }) },
       { label: tr("Migrate"), icon: "arrow-right-left", onSelect: () => setDialog({ kind: "migrate", vm }) },
@@ -108,14 +111,16 @@ export function useVmActions(onDeleted?: () => void) {
         <VmrcMissingDialog
           vm={dialog.vm}
           onClose={close}
-          onScreenshot={() => setDialog({ kind: "screenshot", vm: dialog.vm })}
+          onWebConsole={() => {
+            close();
+            webConsole(dialog.vm);
+          }}
           onRetry={() => {
             close();
-            void console(dialog.vm);
+            void vmrc(dialog.vm);
           }}
         />
       )}
-      {dialog.kind === "screenshot" && <ScreenshotDialog vc={dialog.vm.vc} vm={dialog.vm.vm} name={dialog.vm.name} onClose={close} />}
       {dialog.kind === "unregister" && (
         <PlatformAction
           scope="vsphere"
@@ -159,7 +164,7 @@ export function useVmActions(onDeleted?: () => void) {
       )}
     </>
   );
-  return { menu, dialogs, busy, console };
+  return { menu, dialogs, busy };
 }
 
 const POWER_TEXT: Record<PowerAction, { title: string; submit: string; done: string; body: string }> = {

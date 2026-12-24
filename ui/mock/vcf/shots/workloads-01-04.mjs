@@ -163,6 +163,9 @@ export default async ({ open, settle, shot, BASE }) => {
     await p.locator(`${dialog} input`).first().fill("db-01").catch(() => {});
     await shot(p, "workloads/03-delete", { locator: dialog });
     await closeDialog(p);
+    await p.getByRole("button", { name: "Console", exact: true }).first().click();
+    await settle(p, 4000);
+    await shot(p, "workloads/03-web-console");
 
     await tab(p, /^Snapshots/);
     await shot(p, "workloads/03-snapshots");

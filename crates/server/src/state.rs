@@ -12,6 +12,8 @@ use crate::{
 pub struct Cloud {
     pub cfg: CloudConfig,
     pub http: reqwest::Client,
+    /// `ca_file`, for connections made without `http` (VM consoles).
+    pub ca_pem: Option<Vec<u8>>,
     /// The platform's client (one crate per platform under `crates/clients/`).
     pub client: Client,
 }
@@ -83,6 +85,7 @@ pub fn build(config: Config, extensions: Vec<Arc<dyn Extension>>) -> anyhow::Res
         clouds.push(Arc::new(Cloud {
             client,
             http,
+            ca_pem: ca,
             cfg: c.clone(),
         }));
     }

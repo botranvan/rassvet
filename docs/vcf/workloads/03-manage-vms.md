@@ -23,7 +23,7 @@ every 20 seconds.
 ## The VM page
 
 The header shows power state, guest OS, vCPUs, memory and (on VCF) the workload domain, with a
-**Remote console** button and an **Actions** menu. Up to six tabs are shown (fewer in a narrow window);
+**Console** button and an **Actions** menu. Up to six tabs are shown (fewer in a narrow window);
 **Others ▾** at the end of the row lists the rest (it reads *Others: Events* while one of them is open):
 
 | Tab | What you see |
@@ -62,14 +62,34 @@ When a VM is blocked waiting for an answer (for example *was it moved or copied?
 machine waits for an answer:** with the question. Click **Answer**, pick a choice (the default one is marked)
 and confirm. Operators can answer.
 
-## Remote console and screenshot
+## Console and screenshot
 
-- **Remote console** (or **Open remote console** in the menu) opens the VM in **VMware Remote Console** (VMRC),
-  which must be installed on your computer. The button works while the VM is powered on. Operators can use it.
-  If nothing on the computer opens `vmrc://` links, a message offers the VMRC download page, the vSphere Client
-  (its web console needs no installation) and a console screenshot.
+- **Console** (the button, the tab, or **Open web console** in the row menu) shows the VM's screen in the page,
+  with nothing to install. Click inside the screen to type. The bar above it has **Send Ctrl+Alt+Del**,
+  **Reconnect** and **Full screen**. The VM must be powered on, and your account needs the
+  *Virtual machine → Interaction → Console interaction* privilege. The console closes when you sign out.
+- **Actions → Open in VMware Remote Console** opens the VM in **VMware Remote Console** (VMRC), which must be
+  installed on your computer (needed for example to connect USB devices). If nothing on the computer opens
+  `vmrc://` links, a message offers the web console and the VMRC download page.
 - **Actions → Console screenshot** shows the current screen in the page, without VMRC. Click **Take again**
   to refresh it or **Download PNG** to save it. The VM must be powered on.
+
+![Web console](../images/workloads/03-web-console.png)
+
+**For administrators.** Rassvet's server connects to the ESXi host the VM runs on, so it must resolve the hosts'
+names as vCenter shows them and reach them on **TCP 443**. The browser only talks to Rassvet. A host's certificate
+is accepted when it is the one vCenter reports, or when `ca_file` (or a public CA) signed it. A reverse proxy in
+front of Rassvet must pass WebSockets on; for nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;  # map $http_upgrade $connection_upgrade { default upgrade; "" close; }
+}
+```
 
 ![Console screenshot](../images/workloads/03-console-screenshot.png)
 

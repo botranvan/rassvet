@@ -60,9 +60,14 @@ mock SDDC Manager and vCenter. Not tested against a real vCenter or SDDC Manager
 
 ## Accepted risks and recommendations
 
-- **Console tickets.** `POST vcenter/vm/{id}/console/tickets` returns a short-lived WebMKS
-  ticket URL to the browser. That's needed for the remote console, and the ticket only
-  opens that VM's console.
+- **Console tickets.** `POST vcenter/vm/{id}/console/tickets` returns a short-lived `vmrc://`
+  link to the browser. That's needed for VMware Remote Console.
+- **Web console.** `GET /api/platform/vim/{vc}/vms/{vm}/console` is a WebSocket: the server gets a
+  one-time WebMKS ticket with the user's own session (audited), connects to the ESXi host vCenter
+  names and relays; the ticket never reaches the browser. The WebSocket is refused unless Rassvet's own
+  page opened it (`Sec-Fetch-Site`, else `Origin`). The host's certificate must match the thumbprint in
+  the ticket or verify against `ca_file` / public CAs. The console ends within 20 s of the sign-out; only
+  the user's own input keeps the session from idling out.
 - **Gateway responses are passed through.** The UI needs vCenter's JSON. No credential APIs
   are allowlisted, so no secrets are in these answers.
 - **Long transfers.** One authenticated user can hold several 6 h upload/download streams.

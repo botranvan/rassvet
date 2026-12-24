@@ -9,6 +9,7 @@ taken against it.
 ```
 mock/vcf/
   server.mjs      HTTP server: ui/dist + /api routes from fixtures/*.mjs, unknown calls listed at /__misses
+  rfb.mjs         the web console WebSocket: a small RFB server showing a login prompt
   data.mjs        shared lab inventory (domains, vCenters, hosts, clusters, datastores, networks, VMs)
   fixtures/       routes per area (00 session and menu, 01 overview and SDDC lists, 02 vCenter lists, 10+ pages)
   shots/          one Playwright script per group of doc pages

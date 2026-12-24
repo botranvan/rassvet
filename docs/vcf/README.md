@@ -28,7 +28,7 @@ are built in and enabled.
 |---|-------|-------------------|
 | 1 | [Getting started](workloads/01-getting-started.md) | sign in to a VCF, vCenter or ESXi cloud, read the overview dashboard and its component states, find pages in the menu groups, switch clouds, see whether you have the user or the admin screens |
 | 2 | [Create a virtual machine](workloads/02-create-vm.md) | create a VM with the wizard: empty with an ISO, or from a content library VM / OVF template with guest customization; choose workload domain, size, placement, disks and networks |
-| 3 | [Manage virtual machines](workloads/03-manage-vms.md) | power, answer VM questions, open the remote console, snapshot, clone, migrate, save as template, rename and move, resize, upgrade VMware Tools and compatibility, unregister / register, delete, bulk actions, events and performance |
+| 3 | [Manage virtual machines](workloads/03-manage-vms.md) | power, answer VM questions, open the console in the page or in VMRC, snapshot, clone, migrate, save as template, rename and move, resize, upgrade VMware Tools and compatibility, unregister / register, delete, bulk actions, events and performance |
 | 4 | [VM hardware and settings](workloads/04-vm-hardware-and-settings.md) | change disks, network adapters, CD/DVD, CPU / memory hot add, reservations and shares, boot options, storage policy, encryption and vTPM, Fault Tolerance, serial ports, USB, vGPU, DirectPath I/O and SR-IOV |
 | 5 | [Templates and content libraries](workloads/05-templates-and-content-libraries.md) | create and sync content libraries, import `.ova` / `.iso` from a URL or upload them, deploy, convert and delete VM templates, export a VM to a library |
 | 6 | [Customization specs](workloads/06-customization-specs.md) | view, duplicate, rename, delete and import guest customization specs and apply them to VMs |
@@ -69,7 +69,7 @@ gateways, distributed firewall).
   domain's vCenter with the same account (only those in `vcenter_domains` / `vcenter_urls`) and to NSX.
 - Overview dashboard: product and version, capacity, health, components and their state, recent tasks, alarms,
   topology.
-- Virtual machines: create (empty with an ISO, from a content library template), power, remote console and
+- Virtual machines: create (empty with an ISO, from a content library template), power, web console, VMRC and
   screenshot, snapshots, clone, migrate, save as / convert to template, rename, move to a folder, resize, VMware
   Tools and compatibility upgrades, VM questions, register / unregister, delete, bulk actions, events and real-time
   performance charts, guest networking and file systems.
