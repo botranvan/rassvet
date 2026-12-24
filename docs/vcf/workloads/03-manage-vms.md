@@ -66,6 +66,8 @@ and confirm. Operators can answer.
 
 - **Remote console** (or **Open remote console** in the menu) opens the VM in **VMware Remote Console** (VMRC),
   which must be installed on your computer. The button works while the VM is powered on. Operators can use it.
+  If nothing on the computer opens `vmrc://` links, a message offers the VMRC download page, the vSphere Client
+  (its web console needs no installation) and a console screenshot.
 - **Actions → Console screenshot** shows the current screen in the page, without VMRC. Click **Take again**
   to refresh it or **Download PNG** to save it. The VM must be powered on.
 

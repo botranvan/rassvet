@@ -6,7 +6,9 @@ import { Field, Input, Switch } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { PlatformAction } from "../vcf/common";
 import { type PowerState, type VmInfo, mib, useVs, vim, vs } from "./api";
+import { VmrcMissingDialog, openVmrc } from "./RemoteConsole";
 import { ApplySpecDialog } from "./Specs";
+import { ScreenshotDialog } from "./VmDevices";
 import { MakeTemplateDialog } from "./VmTemplates";
 import { CloneDialog, MigrateDialog, TemplateDialog } from "./vmManage";
 
@@ -24,7 +26,7 @@ export interface VmRef {
 type PowerAction = "start" | "shutdown" | "reboot" | "suspend";
 
 type Dialog =
-  | { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister" | "make-template"; vm: VmRef }
+  | { kind: "resize" | "delete" | "stop" | "reset" | "clone" | "migrate" | "template" | "customize" | "unregister" | "make-template" | "vmrc-missing" | "screenshot"; vm: VmRef }
   | { kind: "power"; vm: VmRef; action: PowerAction; refresh: () => void }
   | null;
 
@@ -46,7 +48,7 @@ export function useVmActions(onDeleted?: () => void) {
       const t = await vs.post<{ ticket: string }>(vm.vc, `vcenter/vm/${enc(vm.vm)}/console/tickets`, { type: "VMRC" });
       // Only a VMware Remote Console link: never navigate to whatever else an answer holds.
       if (!/^vmrc:\/\//i.test(t.ticket)) throw new Error(tr("vCenter answered an unexpected console link"));
-      window.location.href = t.ticket;
+      if (!(await openVmrc(t.ticket))) setDialog((d) => d ?? { kind: "vmrc-missing", vm });
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
     }
@@ -102,6 +104,18 @@ export function useVmActions(onDeleted?: () => void) {
       {dialog.kind === "template" && <TemplateDialog vm={dialog.vm} onClose={close} />}
       {dialog.kind === "customize" && <ApplySpecDialog vm={dialog.vm} onClose={close} />}
       {dialog.kind === "make-template" && <MakeTemplateDialog vm={dialog.vm} onClose={close} onDone={() => onDeleted?.()} />}
+      {dialog.kind === "vmrc-missing" && (
+        <VmrcMissingDialog
+          vm={dialog.vm}
+          onClose={close}
+          onScreenshot={() => setDialog({ kind: "screenshot", vm: dialog.vm })}
+          onRetry={() => {
+            close();
+            void console(dialog.vm);
+          }}
+        />
+      )}
+      {dialog.kind === "screenshot" && <ScreenshotDialog vc={dialog.vm.vc} vm={dialog.vm.vm} name={dialog.vm.name} onClose={close} />}
       {dialog.kind === "unregister" && (
         <PlatformAction
           scope="vsphere"
