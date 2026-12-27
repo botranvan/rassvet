@@ -11,6 +11,7 @@
 //! what the Automation REST API lacks: snapshots, rename, disk extend ([`vim`]).
 
 pub mod alarm_defs;
+pub mod console;
 pub mod crypto;
 pub mod custom_fields;
 pub mod customization;

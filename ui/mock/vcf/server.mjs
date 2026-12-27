@@ -14,6 +14,8 @@ import { createServer } from "node:http";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { findVm } from "./data.mjs";
+import { serveConsole } from "./rfb.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "../../dist");
@@ -56,7 +58,7 @@ function serveStatic(res, path) {
 
 const signedIn = (req) => /(?:^|;\s*)mock_session=1/.test(req.headers.cookie ?? "");
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/__misses") {
     res.writeHead(200, { "content-type": "application/json" });
@@ -104,4 +106,14 @@ createServer(async (req, res) => {
   const headers = { "content-type": "application/json", ...(out?.__headers ?? {}) };
   res.writeHead(status, headers);
   res.end(payload === undefined ? "" : JSON.stringify(payload));
-}).listen(port, "127.0.0.1", () => console.log(`mock VCF API on http://127.0.0.1:${port}`));
+});
+
+// The web console of a VM (a WebSocket): a login prompt that echoes what is typed.
+server.on("upgrade", (req, socket) => {
+  const m = new URL(req.url, "http://x").pathname.match(/^\/api\/platform\/vim\/([^/]+)\/vms\/([^/]+)\/console$/);
+  const v = m && signedIn(req) && findVm(decodeURIComponent(m[1]), decodeURIComponent(m[2]));
+  if (!v) return socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
+  serveConsole(req, socket, [`Ubuntu 24.04.1 LTS ${v.name} tty1`, "", `${v.name} login: `]);
+});
+
+server.listen(port, "127.0.0.1", () => console.log(`mock VCF API on http://127.0.0.1:${port}`));

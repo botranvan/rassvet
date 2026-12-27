@@ -410,6 +410,28 @@ impl SessionStore {
         Some(s.clone())
     }
 
+    /// A live session without bumping its idle timer (long-lived connections checking that
+    /// their user is still signed in).
+    pub async fn peek(&self, id: &str) -> Option<Session> {
+        let mut found = None;
+        if let Some(r) = &self.remote {
+            match r.get(id).await {
+                Ok(Some(s)) => found = Some(s),
+                Ok(None) if r.logged_out(id).await => return None,
+                _ => {} // lost by memcached, or memcached down: our copy below
+            }
+        }
+        let mut s = match found {
+            Some(s) => s,
+            None => self.inner.read().await.get(id).cloned()?,
+        };
+        if self.is_dead(&s) {
+            return None;
+        }
+        s.prune();
+        Some(s)
+    }
+
     fn lock(&self, id: &str) -> &tokio::sync::Mutex<()> {
         let h = Sha256::digest(id.as_bytes());
         &self.locks[h[0] as usize % self.locks.len()]

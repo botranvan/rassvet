@@ -31,6 +31,7 @@ import {
   useVsInvalidate,
 } from "./api";
 import { useVmActions } from "./vmActions";
+import { VmConsolePanel } from "./RemoteConsole";
 import { GuestDetailsCard } from "./GuestDetails";
 import { BootCard, NotesCard, ResourcesCard } from "./VmSettings";
 import { ConsolidationNotice, CustomAttributesCard } from "./CustomAttributes";
@@ -63,7 +64,7 @@ type Hw =
   | { kind: "network"; nic: string; current?: string }
   | { kind: "device"; op: DeviceOp };
 
-const TABS = ["overview", "performance", "disks", "nics", "cdroms", "snapshots", "devices", "scheduled", "events", "permissions"] as const;
+const TABS = ["overview", "console", "performance", "disks", "nics", "cdroms", "snapshots", "devices", "scheduled", "events", "permissions"] as const;
 
 export default function VmDetail() {
   const { vc = "", vm = "" } = useParams();
@@ -125,9 +126,9 @@ export default function VmDetail() {
         actions={
           ref && (
             <>
-              <Button onClick={() => actions.console(ref)} disabled={!on}>
+              <Button onClick={() => setTab("console")} disabled={!on}>
                 <Icon name="monitor" />
-                {tr("Remote console")}
+                {tr("Console")}
               </Button>
               <ActionMenu
                 variant="button"
@@ -163,6 +164,7 @@ export default function VmDetail() {
             className="mb-5"
             tabs={[
               { id: "overview", label: tr("Overview") },
+              { id: "console", label: tr("Console") },
               { id: "performance", label: tr("Performance") },
               { id: "disks", label: tr("Disks ({n})", { n: disks.length }) },
               {
@@ -288,6 +290,7 @@ export default function VmDetail() {
               </div>
             </section>
           )}
+          {tab === "console" && <VmConsolePanel vc={vc} vm={vm} name={v.name} on={on} />}
           {tab === "devices" && ref && <DevicesPanel vc={vc} vm={vm} name={ref.name} powered={v.power_state !== "POWERED_OFF"} />}
           {tab === "snapshots" && ref && <SnapshotsPanel vm={ref} />}
           {tab === "scheduled" && ref && <ScheduledTasksPanel vm={ref} />}

@@ -14,7 +14,7 @@ Single-binary dashboard for OpenStack (and VMware vCenter / ESXi / Cloud Foundat
   application credential for OpenStack; user name and password for VMware). Each platform has its own client
   crate under `crates/clients/`. VMware clouds show an overview (product, VMs, hosts, clusters, datastores…)
   and OpenStack-like Compute pages from vCenter: virtual machines (create from scratch, an ISO or a
-  content library template; power, resize, remote console, delete), templates, datastores and VM
+  content library template; power, resize, web console, delete), templates, datastores and VM
   networks (`/api/platform/vsphere/<vc>/…`). A VCF cloud signs in to every workload domain's vCenter
   with the same account and shows them together; it also has the SDDC Manager's pages (workload
   domains, clusters, hosts, network pools, edge clusters, vCenter Servers, NSX Managers, bundles,
