@@ -7342,6 +7342,7 @@ const vi: Record<string, string> = {
   "Choose a router": "Chọn router",
   "Apply to network, port or router": "Áp dụng cho network, port hoặc router",
   "Share a network, security group, subnet pool or address scope with chosen projects, without making it public.": "Chia sẻ network, security group, subnet pool hoặc address scope với các project được chọn mà không công khai.",
+  "Search by name, ID or rule": "Tìm theo tên, ID hoặc rule",
 };
 
 export default vi;

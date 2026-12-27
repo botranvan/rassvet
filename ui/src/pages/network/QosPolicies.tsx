@@ -437,6 +437,8 @@ export function QosPolicyPicker({ id, value, onChange, inheritLabel }: { id?: st
       id={id}
       value={value}
       onChange={onChange}
+      searchable
+      searchPlaceholder={tr("Search by name, ID or rule")}
       loading={policies.isPending}
       options={[
         { value: "", label: inheritLabel ?? tr("No QoS policy") },
