@@ -7,7 +7,8 @@ import { useNavigate } from "@/components/Link";
 import { ActionDialog } from "@/components/ActionDialog";
 import type { MenuEntry } from "@/components/Menu";
 import { MultiPicker, type PickOption, Picker } from "@/components/Picker";
-import { Field, Input, Switch, Textarea } from "@/components/ui";
+import { Button, Field, Icon, Input, Switch, Textarea } from "@/components/ui";
+import { cidrText, parseCidr } from "@/lib/ipmath";
 import {
   type FloatingIp,
   type Network,
@@ -460,6 +461,85 @@ export function PortSecurityGroupsDialog({ port, onClose, context }: { port: Por
   );
 }
 
+type PairRow = { key: number; ip: string; mac: string };
+const MAC = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
+let pairSeq = 0;
+
+/** Error of one pair row, or null. An address alone is a host (/32, /128). */
+function pairError(r: PairRow): string | null {
+  const ip = r.ip.trim();
+  if (!ip) return tr("Enter an IP address or CIDR");
+  const c = parseCidr(ip.includes("/") ? ip : `${ip}/${ip.includes(":") ? 128 : 32}`);
+  if (!c) return tr("Not an IP address or CIDR");
+  if (!c.aligned) return tr("Host bits are set; use {cidr}", { cidr: cidrText(c) });
+  if (r.mac.trim() && !MAC.test(r.mac.trim())) return tr("Not a MAC address (aa:bb:cc:dd:ee:ff)");
+  return null;
+}
+
+/**
+ * Allowed address pairs: extra IPs (or CIDRs), optionally with another MAC, that port
+ * security lets through this port besides its fixed IPs, e.g. a VRRP / keepalived VIP
+ * shared by two instances, or the networks behind a router or firewall instance.
+ */
+export function AddressPairsDialog({ port, onClose, context }: { port: Port; onClose: () => void; context?: string }) {
+  const [rows, setRows] = useState<PairRow[]>(() => (port.allowed_address_pairs ?? []).map((p) => ({ key: ++pairSeq, ip: p.ip_address, mac: p.mac_address && p.mac_address !== port.mac_address ? p.mac_address : "" })));
+  const set = (key: number, patch: Partial<PairRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const errors = rows.map(pairError);
+  const id = (r: PairRow) => `${r.ip.trim().toLowerCase()}|${(r.mac.trim() || port.mac_address).toLowerCase().replace(/-/g, ":")}`;
+  const dup = rows.findIndex((r, i) => rows.findIndex((x) => id(x) === id(r)) !== i);
+  const ok = errors.every((e) => !e) && dup < 0;
+  return (
+    <ActionDialog
+      onClose={onClose}
+      size="lg"
+      title={tr("Allowed address pairs")}
+      description={tr("Port {portLabel} ({map}){v}. Port security lets traffic from these addresses through, besides the port's own. Use it for a VIP shared by several instances (VRRP, keepalived) or the networks behind a router or firewall instance.", {
+        portLabel: portLabel(port),
+        map: port.fixed_ips.map((f) => f.ip_address).join(", ") || tr("no fixed IP"),
+        v: context ? tr(" of {context}", { context }) : "",
+      })}
+      submitLabel={tr("Save")}
+      canSubmit={ok}
+      done={tr("Allowed address pairs updated")}
+      refresh={["network", "compute"]}
+      run={() =>
+        os.put("network", `ports/${port.id}`, {
+          port: { allowed_address_pairs: rows.map((r) => ({ ip_address: r.ip.trim(), ...(r.mac.trim() ? { mac_address: r.mac.trim().toLowerCase().replace(/-/g, ":") } : {}) })) },
+        })
+      }
+    >
+      {rows.length > 0 && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2 text-xs font-medium text-muted">
+            <span>{tr("IP address or CIDR")}</span>
+            <span>{tr("MAC address (optional)")}</span>
+            <span />
+          </div>
+          {rows.map((r, i) => (
+            <div key={r.key}>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem] items-center gap-2">
+                <Input aria-label={tr("IP address or CIDR")} autoFocus={!r.ip} value={r.ip} onChange={(e) => set(r.key, { ip: e.target.value })} placeholder="10.0.0.100 / 10.0.0.0/24" className="font-mono" />
+                <Input aria-label={tr("MAC address")} value={r.mac} onChange={(e) => set(r.key, { mac: e.target.value })} placeholder={port.mac_address} className="font-mono" />
+                <Button variant="ghost" className="size-9 p-0" aria-label={tr("Remove")} title={tr("Remove")} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                  <Icon name="trash" />
+                </Button>
+              </div>
+              {r.ip.trim() && errors[i] && <p className="mt-1 text-xs text-led-red">{errors[i]}</p>}
+              {i === dup && <p className="mt-1 text-xs text-led-red">{tr("Listed twice")}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+      {rows.length === 0 && <p className="text-sm text-muted">{tr("No address pairs: only the port's fixed IPs and MAC are allowed.")}</p>}
+      <Button onClick={() => setRows((rs) => [...rs, { key: ++pairSeq, ip: "", mac: "" }])}>
+        <Icon name="plus" />
+        {tr("Add address pair")}
+      </Button>
+      <p className="text-xs text-muted">{tr("Without a MAC the port's own ({mac}) is used. A CIDR allows every address in it; 0.0.0.0/0 turns off IP spoofing protection for the port.", { mac: port.mac_address })}</p>
+    </ActionDialog>
+  );
+}
+
 /** Pick a free floating IP (or allocate one) and point it at one of `ports`. */
 export function AssociateFipDialog({ ports, serverName, onClose }: { ports: Port[]; serverName?: string; onClose: () => void }) {
   const netName = useNetName();
@@ -523,7 +603,7 @@ export function AssociateFipDialog({ ports, serverName, onClose }: { ports: Port
   );
 }
 
-type PortDlg = "edit" | "sgs" | "fip" | "unfip" | "delete" | "detach";
+type PortDlg = "edit" | "sgs" | "pairs" | "fip" | "unfip" | "delete" | "detach";
 
 /** Actions for a port row. `serverName` names the instance a port belongs to, when known. */
 export function usePortActions(opts: { serverName?: (id: string) => string } = {}) {
@@ -544,6 +624,13 @@ export function usePortActions(opts: { serverName?: (id: string) => string } = {
         icon: "shield",
         disabled: p.port_security_enabled === false ? tr("Port security is off for this port") : isInfra(p) ? tr("Not used on router or DHCP ports") : false,
         onSelect: () => setOpen({ kind: "sgs", port: p }),
+      },
+      {
+        label: tr("Allowed address pairs"),
+        icon: "split",
+        hint: p.allowed_address_pairs?.length ? String(p.allowed_address_pairs.length) : undefined,
+        disabled: p.port_security_enabled === false ? tr("Port security is off: the port already accepts any address") : isInfra(p) ? tr("Not used on router or DHCP ports") : false,
+        onSelect: () => setOpen({ kind: "pairs", port: p }),
       },
       isCompute(p) && !fip && { label: tr("Associate floating IP"), icon: "globe", onSelect: () => setOpen({ kind: "fip", port: p }) },
       fip && { label: tr("Disassociate floating IP"), icon: "unlink", hint: fip.floating_ip_address, onSelect: () => setOpen({ kind: "unfip", port: p }) },
@@ -567,6 +654,7 @@ export function usePortActions(opts: { serverName?: (id: string) => string } = {
     <>
       {o.kind === "edit" && <PortDialog port={o.port} onClose={close} />}
       {o.kind === "sgs" && <PortSecurityGroupsDialog port={o.port} context={owner} onClose={close} />}
+      {o.kind === "pairs" && <AddressPairsDialog port={o.port} context={owner} onClose={close} />}
       {o.kind === "fip" && <AssociateFipDialog ports={[o.port]} serverName={owner} onClose={close} />}
       {o.kind === "unfip" && (
         <ActionDialog

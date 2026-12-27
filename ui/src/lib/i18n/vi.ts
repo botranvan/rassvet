@@ -7299,6 +7299,22 @@ const vi: Record<string, string> = {
   "{n} of {total} host(s)": "{n}/{total} host",
   "{zone} · {n} host(s) · {m} metadata key(s)": "{zone} · {n} host · {m} khoá metadata",
   "{z} zone(s) · {h} host(s)": "{z} zone · {h} host",
+  // Ports: allowed address pairs
+  "Enter an IP address or CIDR": "Nhập địa chỉ IP hoặc CIDR",
+  "Not an IP address or CIDR": "Không phải địa chỉ IP hoặc CIDR",
+  "Host bits are set; use {cidr}": "Có bit host được đặt; hãy dùng {cidr}",
+  "Not a MAC address (aa:bb:cc:dd:ee:ff)": "Không phải địa chỉ MAC (aa:bb:cc:dd:ee:ff)",
+  "Allowed address pairs": "Allowed address pairs",
+  "Port {portLabel} ({map}){v}. Port security lets traffic from these addresses through, besides the port's own. Use it for a VIP shared by several instances (VRRP, keepalived) or the networks behind a router or firewall instance.": "Port {portLabel} ({map}){v}. Port security cho phép lưu lượng từ các địa chỉ này đi qua, ngoài địa chỉ của chính port. Dùng cho VIP chia sẻ giữa nhiều máy ảo (VRRP, keepalived) hoặc các mạng phía sau một máy ảo làm router hay firewall.",
+  "no fixed IP": "không có IP cố định",
+  "Allowed address pairs updated": "Đã cập nhật allowed address pairs",
+  "IP address or CIDR": "Địa chỉ IP hoặc CIDR",
+  "MAC address (optional)": "Địa chỉ MAC (tuỳ chọn)",
+  "Listed twice": "Bị liệt kê hai lần",
+  "No address pairs: only the port's fixed IPs and MAC are allowed.": "Chưa có address pair: chỉ IP cố định và MAC của port được phép.",
+  "Add address pair": "Thêm address pair",
+  "Without a MAC the port's own ({mac}) is used. A CIDR allows every address in it; 0.0.0.0/0 turns off IP spoofing protection for the port.": "Nếu bỏ trống MAC thì dùng MAC của port ({mac}). Một CIDR cho phép mọi địa chỉ trong dải; 0.0.0.0/0 tắt chống giả mạo IP cho port.",
+  "Port security is off: the port already accepts any address": "Port security đang tắt: port đã nhận mọi địa chỉ",
 };
 
 export default vi;

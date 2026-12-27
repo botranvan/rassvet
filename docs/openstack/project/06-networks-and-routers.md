@@ -69,3 +69,17 @@ Zoom with Ctrl/⌘ + scroll or pinch, pan by dragging the background, and use **
 **Network → Ports** lists every port of the project. Filter by **Attached to** (instance, router, DHCP,
 unattached…) and, for instances, by an instance name pattern. Ports can be created in advance (fixed IP, MAC,
 security groups) and attached when launching an instance with **Add an existing port**.
+
+### Allowed address pairs
+
+By default port security only lets a port send from its own fixed IPs and MAC. To let it use more
+addresses, choose **⋮ → Allowed address pairs** on the port (on **Network → Ports**, a network's **Ports**
+tab, or an instance's **Interfaces** tab) and add one row per address:
+
+- an IP address (`10.0.0.100`), e.g. a VRRP / keepalived VIP that moves between two instances — add the
+  same address on the ports of both;
+- a CIDR (`192.168.50.0/24`) for the networks behind an instance that routes or filters traffic;
+- optionally a MAC address; left empty, the port's own MAC is used.
+
+**Save** replaces the port's list. The menu entry shows how many pairs a port has; it is off on ports
+whose port security is disabled (they already accept any address) and on router and DHCP ports.

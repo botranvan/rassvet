@@ -215,7 +215,8 @@ export function DataTable<T>({
   const prefKey = tableId && !remote ? `table.${tableId}${pathname.replace(/[^A-Za-z0-9._-]+/g, ":")}`.slice(0, 120) : undefined;
   const [saved, save] = usePref<{ q?: string; sort?: { key: string; dir: 1 | -1 } | null }>(prefKey);
   const remoteText = remote?.filters?.find((f) => f.key === remote.filter?.key && !f.options) ? remote.filter!.value : "";
-  const find = useFindParam();
+  // A second palette search on this page: show that row (remote lists switch their filter too).
+  const find = useFindParam((v) => setQ(v));
   const [q, setQ] = useState(() => (remote ? remoteText : find || (saved?.q ?? "")));
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(() => (remote ? (remote.sort ?? null) : (saved?.sort ?? null)));
   useEffect(() => {

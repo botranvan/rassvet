@@ -209,7 +209,12 @@ export function useOsPaged<T extends { id: string }>(
   // The last filter and sort of this table come back when the user returns to the page.
   const [saved, save] = usePref<{ filter?: { key: string; value: string }; sort?: { key: string; dir: 1 | -1 } | null }>(opts.tableId && `paged.${opts.tableId}`);
   const known = (k?: string) => !!k && !!opts.filters?.some((f) => f.key === k);
-  const find = useFindParam();
+  const find = useFindParam((v) => {
+    const f = findFilter(v, opts.filters);
+    if (!f) return;
+    setFilterState(f);
+    reset();
+  });
   const [filter, setFilterState] = useState<{ key: string; value: string }>(
     () => findFilter(find, opts.filters) ?? (known(saved?.filter?.key) ? saved!.filter! : { key: opts.filters?.[0]?.key ?? "", value: "" }),
   );

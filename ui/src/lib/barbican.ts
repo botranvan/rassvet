@@ -156,7 +156,12 @@ export function useOffsetPaged<T extends object>(
 ) {
   const [pageSize, setPageSize] = useState(20);
   const [page, setPage] = useState(0);
-  const find = useFindParam();
+  const find = useFindParam((v) => {
+    const f = findFilter(v, opts.filters);
+    if (!f) return;
+    setFilter(f);
+    setPage(0);
+  });
   const [filter, setFilter] = useState<{ key: string; value: string }>(() => findFilter(find, opts.filters) ?? { key: opts.filters?.[0]?.key ?? "", value: "" });
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(opts.defaultSort ?? null);
   const def = opts.filters?.find((f) => f.key === filter.key);

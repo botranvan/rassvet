@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 /** Current tab kept in the URL (`?tab=ports`) so it survives reloads and can be linked to. */
@@ -44,13 +44,19 @@ const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$
 
 /**
  * `?find=<id or name>` (command palette results of list pages without a detail page): the
- * starting search of a list, read once, then dropped from the URL so it doesn't stick.
+ * starting search of a list, then dropped from the URL so it doesn't stick. A later
+ * `?find=` on the page already open (a second palette search for another row) doesn't
+ * remount it: `onFind` gets that value so the list can switch to it.
  */
-export function useFindParam(): string {
+export function useFindParam(onFind?: (value: string) => void): string {
   const [params, setParams] = useSearchParams();
   const [find] = useState(() => params.get("find") ?? "");
+  const current = params.get("find");
+  const first = useRef(true);
   useEffect(() => {
-    if (!params.has("find")) return;
+    if (current === null) return;
+    if (!first.current) onFind?.(current);
+    first.current = false;
     setParams(
       (p) => {
         const next = new URLSearchParams(p);
@@ -59,7 +65,10 @@ export function useFindParam(): string {
       },
       { replace: true },
     );
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    first.current = false;
+  }, []);
   return find;
 }
 
