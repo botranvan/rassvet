@@ -25,6 +25,7 @@ import {
 } from "@/lib/os";
 import { useSession } from "@/lib/session";
 import { QosPolicyPicker } from "./QosPolicies";
+import { useQosAllowed } from "@/lib/neutron";
 import { SubnetSourceFields, useSubnetSource } from "./subnetSource";
 import { DnsDomainField, dnsDomain, dnsNameOk, useNeutronDns } from "./dns";
 import { tr, trx } from "@/lib/i18n";
@@ -91,6 +92,7 @@ export function EditNetworkDialog({ network, onClose }: { network: Network; onCl
   const [portSecurity, setPortSecurity] = useState(network.port_security_enabled ?? true);
   const [mtu, setMtu] = useState(network.mtu ? String(network.mtu) : "");
   const [qos, setQos] = useState(network.qos_policy_id ?? "");
+  const qosAllowed = useQosAllowed();
   const dns = useNeutronDns();
   const [domain, setDomain] = useState(network.dns_domain ?? "");
   return (
@@ -122,7 +124,11 @@ export function EditNetworkDialog({ network, onClose }: { network: Network; onCl
       <Field label="MTU" hint={tr("Leave as is unless you know the underlay supports it.")}>
         {(id) => <Input id={id} type="number" min={68} value={mtu} onChange={(e) => setMtu(e.target.value)} className="w-32" />}
       </Field>
-      <Field label={tr("QoS policy")} hint={tr("Applies to every port on the network that has no policy of its own.")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}</Field>
+      {qosAllowed && (
+        <Field label={tr("QoS policy")} hint={tr("Applies to every port on the network that has no policy of its own.")}>
+          {(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}
+        </Field>
+      )}
       {dns.on && (
         <DnsDomainField
           value={domain}
@@ -323,6 +329,7 @@ export function PortDialog({ port, network, onClose }: { port?: Port; network?: 
   const [ip, setIp] = useState("");
   const [mac, setMac] = useState("");
   const [qos, setQos] = useState(port?.qos_policy_id ?? "");
+  const qosAllowed = useQosAllowed();
   const dns = useNeutronDns();
   const [dnsName, setDnsName] = useState(port?.dns_name ?? "");
   const [portDomain, setPortDomain] = useState(port?.dns_domain ?? "");
@@ -407,7 +414,7 @@ export function PortDialog({ port, network, onClose }: { port?: Port; network?: 
         hint={tr("Security groups and anti-spoofing rules apply. Turn off for routers, VPN gateways or VIPs.")}
       />
       <Field label={tr("Security groups")}>{(id) => <SgPicker id={id} value={chosenSgs} onChange={setSgs} projectId={port?.project_id} disabled={!portSecurity} />}</Field>
-      <Field label={tr("QoS policy")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} inheritLabel={tr("Network's policy (none of its own)")} />}</Field>
+      {qosAllowed && <Field label={tr("QoS policy")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} inheritLabel={tr("Network's policy (none of its own)")} />}</Field>}
       {dns.on && (
         <Field
           label={tr("DNS name")}

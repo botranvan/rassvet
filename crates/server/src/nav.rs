@@ -71,7 +71,7 @@ pub fn core() -> Vec<CoreNav> {
         entry("network", Project, "Network", "ports", "Ports", "/network/ports", "ethernet-port", None),
         entry("network", Project, "Network", "subnet-pools", "Subnet pools", "/network/subnet-pools", "split", None).probe("subnetpools"),
         entry("network", Project, "Network", "trunks", "Trunks", "/network/trunks", "cable", None),
-        entry("network", Project, "Network", "qos-policies", "QoS policies", "/network/qos", "gauge", None),
+        entry("network", Project, "Network", "qos-policies", "QoS policies", "/network/qos", "gauge", admin),
         entry("network", Project, "Network", "rbac", "Sharing (RBAC)", "/network/rbac", "share", None),
         entry("object-store", Project, "Object storage", "object-containers", "Containers", "/object-store/containers", "archive", None),
         entry("key-manager", Project, "Key manager", "secrets", "Secrets", "/key-manager/secrets", "lock-keyhole", None),

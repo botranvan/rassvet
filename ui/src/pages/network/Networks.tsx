@@ -9,7 +9,7 @@ import { useToast } from "@/components/Toast";
 import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, StatusDot, Switch, Tabs } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { useProjects } from "@/lib/identity";
-import { type Agent, useQosPolicies, useSubnetPools } from "@/lib/neutron";
+import { type Agent, useQosAllowed, useQosPolicies, useSubnetPools } from "@/lib/neutron";
 import { Picker } from "@/components/Picker";
 import {
   type Network,
@@ -220,6 +220,7 @@ function CreateNetworkDialog({ open, onClose, provider }: { open: boolean; onClo
   const [external, setExternal] = useState(false);
   const [shared, setShared] = useState(false);
   const [qos, setQos] = useState("");
+  const qosAllowed = useQosAllowed();
   const dns = useNeutronDns();
   const [domain, setDomain] = useState("");
   const invalidate = useInvalidate();
@@ -325,7 +326,7 @@ function CreateNetworkDialog({ open, onClose, provider }: { open: boolean; onClo
           </div>
         </>
       )}
-      <Field label={tr("QoS policy")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}</Field>
+      {qosAllowed && <Field label={tr("QoS policy")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}</Field>}
       {dns.on && <DnsDomainField value={domain} onChange={setDomain} />}
       <Switch checked={withSubnet} onChange={setWithSubnet} label={tr("Create a subnet")} hint={tr("Instances need a subnet to get an IP address.")} />
       {withSubnet && <SubnetFields v={sub} set={(p) => setSub((s) => ({ ...s, ...p }))} src={src} />}
@@ -345,6 +346,7 @@ export function NetworkDetail() {
   const projects = useProjects(session.is_admin);
   const actions = useNetworkActions();
   const qos = useQosPolicies();
+  const qosAllowed = useQosAllowed();
   const dns = useNeutronDns();
   const [tab, setTab] = useTab(TABS, "overview");
   const n = net.data;
@@ -402,15 +404,17 @@ export function NetworkDetail() {
               <Card title={tr("Configuration")}>
                 <dl>
                   <Detail label="MTU">{n.mtu ?? "—"}</Detail>
-                  <Detail label={tr("QoS policy")}>
-                    {n.qos_policy_id ? (
-                      <Link to={`/network/qos/${n.qos_policy_id}`} className="text-cable hover:underline">
-                        {qos.data?.find((q) => q.id === n.qos_policy_id)?.name ?? n.qos_policy_id}
-                      </Link>
-                    ) : (
-                      tr("None")
-                    )}
-                  </Detail>
+                  {qosAllowed && (
+                    <Detail label={tr("QoS policy")}>
+                      {n.qos_policy_id ? (
+                        <Link to={`/network/qos/${n.qos_policy_id}`} className="text-cable hover:underline">
+                          {qos.data?.find((q) => q.id === n.qos_policy_id)?.name ?? n.qos_policy_id}
+                        </Link>
+                      ) : (
+                        tr("None")
+                      )}
+                    </Detail>
+                  )}
                   <Detail label={tr("Port security")}>{n.port_security_enabled === false ? tr("Off by default") : tr("On by default")}</Detail>
                   {dns.on && <Detail label={tr("DNS domain")}>{n.dns_domain ? <Mono>{n.dns_domain}</Mono> : tr("None")}</Detail>}
                   {n["provider:network_type"] && <Detail label={tr("Network type")}>{n["provider:network_type"]}</Detail>}

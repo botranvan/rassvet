@@ -38,3 +38,22 @@ Same steps, but turn on **Shared** (every project can attach ports to it) instea
 - **IP availability** — used and free addresses per network and subnet; watch the external network.
 - **Floating IPs** — allocate an address for any project, optionally a specific one.
 - **RBAC policies** and **QoS policies** — of every project.
+
+## QoS (admins only)
+
+Everything about QoS is shown to admins only: **Network → QoS policies** (in both views), the **QoS policy**
+fields of networks and ports, QoS policies in **Sharing (RBAC)**, and the QoS policy search in Ctrl K.
+Other users see none of it (and Rassvet doesn't read QoS policies for them); volume QoS (**Storage → QoS
+specs**, volume types) was already admin-only.
+
+### QoS on a router's gateway
+
+With Neutron's `qos-gateway-ip` extension, a QoS policy can shape the traffic through a router's external
+gateway IPs (SNAT and the router's own traffic; floating IPs keep their own policy):
+
+- on the router, **⋮ → Gateway QoS policy** (needs an external gateway), or pick a **Gateway QoS policy**
+  when creating the router or setting its gateway;
+- or from the policy, **Apply policy → Router gateway**.
+
+The router's **External gateway** card shows the policy, and the policy's **Applied to** tab lists the
+router gateways using it (remove it there with **Remove policy**).

@@ -153,7 +153,7 @@ function Palette({ session, onClose }: { session: SessionInfo; onClose: () => vo
   const view = admin && session.is_admin;
   const kinds = useMemo<Searched[]>(() => {
     const c = { admin: view, project: session.project?.id, base: "" };
-    const ok = (k: ResourceKind) => (!k.view || (k.view === "admin") === view) && (!k.services || k.services.some((s) => services.includes(s)));
+    const ok = (k: ResourceKind) => (!k.adminOnly || session.is_admin) && (!k.view || (k.view === "admin") === view) && (!k.services || k.services.some((s) => services.includes(s)));
     return [
       ...(openstack ? CORE_RESOURCES : platformResources(session.platform, view)).filter(ok).map((k) => ({ k, c })),
       ...(exts ?? []).flatMap((e) => (e.ui.palette?.resources ?? []).filter(ok).map((k) => ({ k, c: { ...c, base: extBase(e.id, view) } }))),

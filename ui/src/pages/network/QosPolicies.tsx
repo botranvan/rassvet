@@ -13,11 +13,13 @@ import { ActionMenu, type MenuEntry } from "@/components/Menu";
 import { Picker } from "@/components/Picker";
 import { Badge, Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, Switch, Tabs, Textarea } from "@/components/ui";
 import { useProjects } from "@/lib/identity";
-import { DSCP_NAMES, type QosPolicy, type QosRule, type QosRuleType, RULE_INFO, ruleSummary, useQosPolicies, useQosRuleTypes } from "@/lib/neutron";
-import { type Network, type Port, os, portLabel, useInvalidate, useNetworks, useOsGet, usePorts } from "@/lib/os";
+import { DSCP_NAMES, type QosPolicy, type QosRule, type QosRuleType, RULE_INFO, ruleSummary, useQosPolicies, useQosRuleTypes, useRouterQos } from "@/lib/neutron";
+import { type Network, type Port, type Router, os, portLabel, useInvalidate, useNetworks, useOsGet, useOsList, usePorts } from "@/lib/os";
 import { useSession } from "@/lib/session";
 import { useTab } from "@/lib/useTab";
 import { tr, trx } from "@/lib/i18n";
+
+const useRouters = () => useOsList<Router>("network", "routers", "routers");
 
 const rulesText = (q: QosPolicy) => q.rules.map(ruleSummary).join("; ");
 
@@ -32,19 +34,35 @@ export default function QosPolicies({ admin = false }: { admin?: boolean }) {
   const policies = useQosPolicies();
   const networks = useNetworks();
   const ports = usePorts();
+  const routers = useRouters();
   const projectName = useProjectName(session.is_admin);
   const invalidate = useInvalidate();
   const actions = useQosActions();
   const [creating, setCreating] = useState(false);
   const usage = useMemo(() => {
-    const m = new Map<string, { nets: number; ports: number }>();
-    for (const n of networks.data ?? []) if (n.qos_policy_id) m.set(n.qos_policy_id, { ...(m.get(n.qos_policy_id) ?? { nets: 0, ports: 0 }), nets: (m.get(n.qos_policy_id)?.nets ?? 0) + 1 });
-    for (const p of ports.data ?? []) if (p.qos_policy_id) m.set(p.qos_policy_id, { ...(m.get(p.qos_policy_id) ?? { nets: 0, ports: 0 }), ports: (m.get(p.qos_policy_id)?.ports ?? 0) + 1 });
-    return (q: QosPolicy) => m.get(q.id) ?? { nets: 0, ports: 0 };
-  }, [networks.data, ports.data]);
+    type U = { nets: number; ports: number; routers: number };
+    const m = new Map<string, U>();
+    const add = (id: string | null | undefined, k: keyof U) => {
+      if (!id) return;
+      const u = m.get(id) ?? { nets: 0, ports: 0, routers: 0 };
+      m.set(id, { ...u, [k]: u[k] + 1 });
+    };
+    for (const n of networks.data ?? []) add(n.qos_policy_id, "nets");
+    for (const p of ports.data ?? []) add(p.qos_policy_id, "ports");
+    for (const r of routers.data ?? []) add(r.external_gateway_info?.qos_policy_id, "routers");
+    return (q: QosPolicy) => m.get(q.id) ?? { nets: 0, ports: 0, routers: 0 };
+  }, [networks.data, ports.data, routers.data]);
   const usageText = (q: QosPolicy) => {
     const u = usage(q);
-    return [u.nets && `${u.nets} network${u.nets === 1 ? "" : "s"}`, u.ports && `${u.ports} port${u.ports === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "Unused";
+    return (
+      [
+        u.nets && tr("{n} network(s)", { n: u.nets }),
+        u.routers && tr("{n} router gateway(s)", { n: u.routers }),
+        u.ports && tr("{n} port(s)", { n: u.ports }),
+      ]
+        .filter(Boolean)
+        .join(", ") || tr("Unused")
+    );
   };
   const rows = admin ? policies.data : policies.data?.filter((q) => q.project_id === session.project?.id || q.shared || !session.is_admin);
 
@@ -74,7 +92,7 @@ export default function QosPolicies({ admin = false }: { admin?: boolean }) {
     <>
       <PageHeader
         title={admin ? tr("All QoS policies") : tr("QoS policies")}
-        description={tr("Limit or guarantee bandwidth and packet rate, or mark traffic with DSCP. Apply a policy to a network (all its ports) or to a single port; a port's own policy wins over its network's.")}
+        description={tr("Limit or guarantee bandwidth and packet rate, or mark traffic with DSCP. Apply a policy to a network (all its ports), to a single port, or to a router's external gateway; a port's own policy wins over its network's.")}
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             <Icon name="plus" />
@@ -134,7 +152,7 @@ export function useQosActions({ onDeleted }: { onDeleted?: () => void } = {}) {
     where === "list" && "-",
     { label: tr("Edit policy"), icon: "edit", onSelect: () => setOpen({ kind: "edit", q }) },
     { label: tr("Add rule"), icon: "plus", onSelect: () => setOpen({ kind: "rule", q }) },
-    { label: tr("Apply to network or port"), icon: "network", onSelect: () => setOpen({ kind: "apply", q }) },
+    { label: tr("Apply policy"), icon: "network", onSelect: () => setOpen({ kind: "apply", q }) },
     "-",
     { label: tr("Delete policy"), icon: "trash", danger: true, onSelect: () => setOpen({ kind: "delete", q }) },
   ];
@@ -295,7 +313,9 @@ function ApplyPolicyDialog({ policy, onClose }: { policy: QosPolicy; onClose: ()
   const session = useSession().data!;
   const networks = useNetworks();
   const ports = usePorts();
-  const [kind, setKind] = useState<"network" | "port">("network");
+  const routers = useRouters();
+  const routerQos = useRouterQos();
+  const [kind, setKind] = useState<"network" | "port" | "router">("network");
   const [target, setTarget] = useState("");
   const mine = (o: { project_id?: string }) => session.is_admin || o.project_id === session.project?.id;
   const netName = (id: string) => networks.data?.find((n) => n.id === id)?.name ?? id;
@@ -308,7 +328,21 @@ function ApplyPolicyDialog({ policy, onClose }: { policy: QosPolicy; onClose: ()
       canSubmit={!!target}
       done={tr("QoS policy applied")}
       refresh={["network"]}
-      run={() => (kind === "network" ? os.put("network", `networks/${target}`, { network: { qos_policy_id: policy.id } }) : os.put("network", `ports/${target}`, { port: { qos_policy_id: policy.id } }))}
+      run={() => {
+        if (kind === "network") return os.put("network", `networks/${target}`, { network: { qos_policy_id: policy.id } });
+        if (kind === "port") return os.put("network", `ports/${target}`, { port: { qos_policy_id: policy.id } });
+        const gw = routers.data?.find((r) => r.id === target)?.external_gateway_info;
+        return os.put("network", `routers/${target}`, {
+          router: {
+            external_gateway_info: {
+              network_id: gw!.network_id,
+              ...(gw!.enable_snat !== undefined ? { enable_snat: gw!.enable_snat } : {}),
+              ...(gw!.external_fixed_ips?.length ? { external_fixed_ips: gw!.external_fixed_ips } : {}),
+              qos_policy_id: policy.id,
+            },
+          },
+        });
+      }}
     >
       <Tabs
         value={kind}
@@ -319,9 +353,36 @@ function ApplyPolicyDialog({ policy, onClose }: { policy: QosPolicy; onClose: ()
         tabs={[
           { id: "network", label: tr("Network") },
           { id: "port", label: tr("Port") },
+          ...(routerQos ? [{ id: "router" as const, label: tr("Router gateway") }] : []),
         ]}
       />
-      {kind === "network" ? (
+      {kind === "router" ? (
+        <Field label={tr("Router")} hint={tr("The policy applies to the traffic through the router's external gateway IPs.")}>
+          {(id) => (
+            <Picker
+              id={id}
+              value={target}
+              onChange={setTarget}
+              searchable
+              loading={routers.isPending}
+              placeholder={tr("Choose a router")}
+              options={(routers.data ?? []).map((r) => ({
+                value: r.id,
+                label: r.name || r.id,
+                icon: "router",
+                disabled: !r.external_gateway_info
+                  ? tr("No external gateway")
+                  : !mine(r)
+                    ? tr("Owned by another project")
+                    : r.external_gateway_info.qos_policy_id === policy.id
+                      ? tr("Already uses it")
+                      : false,
+                description: r.external_gateway_info?.qos_policy_id && r.external_gateway_info.qos_policy_id !== policy.id ? tr("Has another policy (replaced)") : undefined,
+              }))}
+            />
+          )}
+        </Field>
+      ) : kind === "network" ? (
         <Field label={tr("Network")}>
           {(id) => (
             <Picker
@@ -398,8 +459,10 @@ export function QosPolicyDetail({ admin = false }: { admin?: boolean }) {
   // them all, as the policy list does, and pick the ones using this policy here.
   const networks = useNetworks();
   const ports = usePorts();
+  const routers = useRouters();
   const projectName = useProjectName(session.is_admin);
   const invalidate = useInvalidate();
+  const routerQos = useRouterQos();
   const back = `${admin ? "/admin" : ""}/network/qos`;
   const actions = useQosActions({ onDeleted: () => navigate(back) });
   const [tab, setTab] = useTab(TABS, "overview");
@@ -407,9 +470,16 @@ export function QosPolicyDetail({ admin = false }: { admin?: boolean }) {
   const q = policy.data;
   const netList = (networks.data ?? []).filter((n) => n.qos_policy_id === id);
   const portList = (ports.data ?? []).filter((p) => p.qos_policy_id === id);
-  type Target = { kind: "network"; n: Network } | { kind: "port"; p: Port };
-  const targets: Target[] = [...netList.map((n) => ({ kind: "network" as const, n })), ...portList.map((p) => ({ kind: "port" as const, p }))];
-  const tLabel = (t: Target) => (t.kind === "network" ? t.n.name || t.n.id : portLabel(t.p));
+  const routerList = (routers.data ?? []).filter((r) => r.external_gateway_info?.qos_policy_id === id);
+  type Target = { kind: "network"; n: Network } | { kind: "port"; p: Port } | { kind: "router"; r: Router };
+  const targets: Target[] = [
+    ...netList.map((n) => ({ kind: "network" as const, n })),
+    ...routerList.map((r) => ({ kind: "router" as const, r })),
+    ...portList.map((p) => ({ kind: "port" as const, p })),
+  ];
+  const tLabel = (t: Target) => (t.kind === "network" ? t.n.name || t.n.id : t.kind === "router" ? t.r.name || t.r.id : portLabel(t.p));
+  const tAddr = (t: Target) =>
+    t.kind === "port" ? t.p.fixed_ips.map((f) => f.ip_address).join(", ") : t.kind === "router" ? (t.r.external_gateway_info?.external_fixed_ips ?? []).map((f) => f.ip_address).join(", ") : "";
   const ruleCols: Column<QosRule>[] = [
     { key: "type", header: tr("Type"), width: "11rem", cell: (r) => RULE_INFO[r.type]?.label ?? r.type, value: (r) => r.type },
     { key: "summary", header: tr("Rule"), cell: ruleSummary, value: ruleSummary },
@@ -424,13 +494,17 @@ export function QosPolicyDetail({ admin = false }: { admin?: boolean }) {
           <Link to={`/network/networks/${t.n.id}`} className="font-medium text-cable hover:underline">
             {tLabel(t)}
           </Link>
+        ) : t.kind === "router" ? (
+          <Link to={`/network/routers/${t.r.id}`} className="font-medium text-cable hover:underline">
+            {tLabel(t)}
+          </Link>
         ) : (
           <span className="font-medium">{tLabel(t)}</span>
         ),
       value: tLabel,
     },
-    { key: "kind", header: tr("Kind"), width: "7rem", cell: (t) => (t.kind === "network" ? tr("Network") : tr("Port")), value: (t) => t.kind },
-    { key: "detail", header: tr("Addresses"), hideBelow: "md", mono: true, cell: (t) => (t.kind === "port" ? t.p.fixed_ips.map((f) => f.ip_address).join(", ") : ""), value: (t) => (t.kind === "port" ? t.p.fixed_ips.map((f) => f.ip_address).join(", ") : "") },
+    { key: "kind", header: tr("Kind"), width: "9rem", cell: (t) => (t.kind === "network" ? tr("Network") : t.kind === "router" ? tr("Router gateway") : tr("Port")), value: (t) => t.kind },
+    { key: "detail", header: tr("Addresses"), hideBelow: "md", mono: true, cell: tAddr, value: tAddr },
   ];
   return (
     <>
@@ -510,14 +584,14 @@ export function QosPolicyDetail({ admin = false }: { admin?: boolean }) {
               <div className="mb-3">
                 <Button onClick={() => actions.open(q, "apply")}>
                   <Icon name="network" />
-                  {tr("Apply to network or port")}
+                  {routerQos ? tr("Apply to network, port or router") : tr("Apply to network or port")}
                 </Button>
               </div>
-              <ErrorNotice error={networks.error ?? ports.error} className="mb-4" />
+              <ErrorNotice error={networks.error ?? ports.error ?? routers.error} className="mb-4" />
               <DataTable
                 rows={networks.isPending || ports.isPending ? undefined : targets}
                 columns={tCols}
-                rowKey={(t) => (t.kind === "network" ? t.n.id : t.p.id)}
+                rowKey={(t) => (t.kind === "network" ? t.n.id : t.kind === "router" ? t.r.id : t.p.id)}
                 loading={networks.isPending || ports.isPending}
                 tableId="qos-applied"
                 noun={tr("networks and ports")}
@@ -533,7 +607,21 @@ export function QosPolicyDetail({ admin = false }: { admin?: boolean }) {
                     title: tr("Remove the policy?"),
                     past: tr("updated"),
                     body: tr("Their traffic is no longer shaped by this policy (a port falls back to its network's policy)."),
-                    run: (t) => (t.kind === "network" ? os.put("network", `networks/${t.n.id}`, { network: { qos_policy_id: null } }) : os.put("network", `ports/${t.p.id}`, { port: { qos_policy_id: null } })),
+                    run: (t) => {
+                      if (t.kind === "network") return os.put("network", `networks/${t.n.id}`, { network: { qos_policy_id: null } });
+                      if (t.kind === "port") return os.put("network", `ports/${t.p.id}`, { port: { qos_policy_id: null } });
+                      const gw = t.r.external_gateway_info!;
+                      return os.put("network", `routers/${t.r.id}`, {
+                        router: {
+                          external_gateway_info: {
+                            network_id: gw.network_id,
+                            ...(gw.enable_snat !== undefined ? { enable_snat: gw.enable_snat } : {}),
+                            ...(gw.external_fixed_ips?.length ? { external_fixed_ips: gw.external_fixed_ips } : {}),
+                            qos_policy_id: null,
+                          },
+                        },
+                      });
+                    },
                   },
                 ]}
               />

@@ -810,6 +810,8 @@ export interface Router {
     network_id: string;
     enable_snat?: boolean;
     external_fixed_ips?: { subnet_id: string; ip_address: string }[];
+    /** qos-gateway-ip: QoS policy of the gateway's IPs (admins only in Rassvet). */
+    qos_policy_id?: string | null;
   };
   /** router-extend-ndp-proxy: NDP proxies can be created on this router. */
   enable_ndp_proxy?: boolean;

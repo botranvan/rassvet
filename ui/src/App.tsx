@@ -278,8 +278,9 @@ function Authed({ session }: { session: NonNullable<ReturnType<typeof useSession
         <Route path="network/topology" element={<Topology />} />
         <Route path="network/trunks" element={<Trunks />} />
         <Route path="network/trunks/:id" element={<TrunkDetail />} />
-        <Route path="network/qos" element={<QosPolicies />} />
-        <Route path="network/qos/:id" element={<QosPolicyDetail />} />
+        {/* QoS (networks, ports, routers) is for admins only; others don't see it anywhere. */}
+        {session.is_admin && <Route path="network/qos" element={<QosPolicies />} />}
+        {session.is_admin && <Route path="network/qos/:id" element={<QosPolicyDetail />} />}
         <Route path="network/rbac" element={<Rbac />} />
         <Route path="compute/images" element={<ImageList />} />
         <Route path="compute/images/:id" element={<ImageDetail />} />

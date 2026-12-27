@@ -74,7 +74,8 @@ export default function Rbac({ admin = false }: { admin?: boolean }) {
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<RbacPolicy | null>(null);
   const pid = session.project?.id;
-  const rows = admin ? policies.data : policies.data?.filter((r) => r.project_id === pid || r.target_tenant === pid);
+  // QoS is hidden from users who aren't admins, shared QoS policies included.
+  const rows = admin ? policies.data : policies.data?.filter((r) => (r.project_id === pid || r.target_tenant === pid) && (session.is_admin || r.object_type !== "qos_policy"));
   const direction = (r: RbacPolicy) => (r.project_id === pid ? "outgoing" : "incoming");
 
   const columns: Column<RbacPolicy>[] = [
@@ -108,7 +109,11 @@ export default function Rbac({ admin = false }: { admin?: boolean }) {
     <>
       <PageHeader
         title={admin ? tr("RBAC policies") : tr("Sharing (RBAC)")}
-        description={tr("Role-based access control for Neutron objects: share a network, QoS policy, security group, subnet pool or address scope with chosen projects, without making it public. Admins can also share with every project or offer a network as external (for router gateways and floating IPs).")}
+        description={
+          session.is_admin
+            ? tr("Role-based access control for Neutron objects: share a network, QoS policy, security group, subnet pool or address scope with chosen projects, without making it public. Admins can also share with every project or offer a network as external (for router gateways and floating IPs).")
+            : tr("Share a network, security group, subnet pool or address scope with chosen projects, without making it public.")
+        }
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             <Icon name="plus" />
@@ -225,7 +230,7 @@ export function ShareDialog({ onClose, object }: { onClose: () => void; object?:
                   setObjectId("");
                   setAction("access_as_shared");
                 }}
-                options={SHAREABLE.map((t) => ({ value: t, label: RBAC_OBJECTS[t] }))}
+                options={SHAREABLE.filter((t) => session.is_admin || t !== "qos_policy").map((t) => ({ value: t, label: RBAC_OBJECTS[t] }))}
               />
             )}
           </Field>

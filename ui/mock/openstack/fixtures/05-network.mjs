@@ -217,7 +217,7 @@ export default (r) => {
     const rt = base({ id: newId("router"), name: b.name ?? "", status: "ACTIVE", admin_state_up: b.admin_state_up ?? true, external_gateway_info: null, routes: [], distributed: !!b.distributed, ha: b.ha ?? true, availability_zones: ["nova"], availability_zone_hints: b.availability_zone_hints ?? [], flavor_id: null, enable_ndp_proxy: !!b.enable_ndp_proxy, description: b.description ?? "" });
     if (b.external_gateway_info?.network_id) {
       const ext = subnets.find((s) => s.network_id === b.external_gateway_info.network_id && s.ip_version === 4);
-      rt.external_gateway_info = { network_id: b.external_gateway_info.network_id, enable_snat: b.external_gateway_info.enable_snat ?? true, external_fixed_ips: ext ? [{ subnet_id: ext.id, ip_address: `203.0.113.${100 + routers.length}` }] : [] };
+      rt.external_gateway_info = { network_id: b.external_gateway_info.network_id, enable_snat: b.external_gateway_info.enable_snat ?? true, external_fixed_ips: ext ? [{ subnet_id: ext.id, ip_address: `203.0.113.${100 + routers.length}` }] : [], qos_policy_id: b.external_gateway_info.qos_policy_id ?? null };
     }
     routers.push(rt);
     return { __status: 201, body: { router: rt } };
@@ -232,7 +232,7 @@ export default (r) => {
       if (!g || !g.network_id) rt.external_gateway_info = null;
       else {
         const ext = subnets.find((s) => s.network_id === g.network_id && s.ip_version === 4);
-        rt.external_gateway_info = { network_id: g.network_id, enable_snat: g.enable_snat ?? true, external_fixed_ips: g.external_fixed_ips ?? (ext ? [{ subnet_id: ext.id, ip_address: `203.0.113.${100 + routers.indexOf(rt)}` }] : []) };
+        rt.external_gateway_info = { network_id: g.network_id, enable_snat: g.enable_snat ?? true, external_fixed_ips: g.external_fixed_ips ?? (ext ? [{ subnet_id: ext.id, ip_address: `203.0.113.${100 + routers.indexOf(rt)}` }] : []), qos_policy_id: g.qos_policy_id ?? null };
       }
       delete b.external_gateway_info;
     }

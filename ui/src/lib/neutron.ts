@@ -4,6 +4,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { os, useOsList } from "./os";
+import { useSession } from "./session";
 import { tr } from "@/lib/i18n";
 
 type Query = Record<string, string | number | boolean | undefined>;
@@ -85,7 +86,16 @@ export interface QosPolicy {
   created_at?: string;
 }
 
-export const useQosPolicies = (q?: Query) => useOsList<QosPolicy>("network", "qos/policies", "policies", q);
+/** QoS (policies on networks, ports and router gateways) is shown to admins only. */
+export const useQosAllowed = () => !!useSession().data?.is_admin;
+/** Router gateway QoS: admins only, and only where Neutron has the qos-gateway-ip extension. */
+export function useRouterQos() {
+  const allowed = useQosAllowed();
+  const ext = useNeutronExtensions();
+  return allowed && !!ext.data?.has("qos-gateway-ip");
+}
+/** QoS policies; nothing is fetched for users who aren't admins (QoS is hidden from them). */
+export const useQosPolicies = (q?: Query) => useOsList<QosPolicy>("network", "qos/policies", "policies", q, { enabled: useQosAllowed() });
 export const useQosRuleTypes = () =>
   useQuery({
     queryKey: ["os", "network", "qos/rule-types"],

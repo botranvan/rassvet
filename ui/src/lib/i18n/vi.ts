@@ -7324,6 +7324,24 @@ const vi: Record<string, string> = {
   "Add address pair": "Thêm address pair",
   "Without a MAC the port's own ({mac}) is used. A CIDR allows every address in it; 0.0.0.0/0 turns off IP spoofing protection for the port.": "Nếu bỏ trống MAC thì dùng MAC của port ({mac}). Một CIDR cho phép mọi địa chỉ trong dải; 0.0.0.0/0 tắt chống giả mạo IP cho port.",
   "Port security is off: the port already accepts any address": "Port security đang tắt: port đã nhận mọi địa chỉ",
+  // QoS: admins only, router gateway QoS
+  "Gateway QoS policy": "QoS policy của gateway",
+  "Set an external gateway first": "Hãy đặt external gateway trước",
+  "Limits the traffic through the gateway's IPs (SNAT and the router's own traffic).": "Giới hạn lưu lượng đi qua các IP của gateway (SNAT và lưu lượng của chính router).",
+  "Gateway QoS policy of {v}": "QoS policy của gateway {v}",
+  "Applies the policy's rules (bandwidth limit, packet rate…) to the gateway's IPs: traffic that leaves or enters through SNAT and the router's own traffic. Floating IPs keep their own policy.": "Áp dụng các rule của policy (giới hạn băng thông, tốc độ gói…) lên các IP của gateway: lưu lượng ra vào qua SNAT và lưu lượng của chính router. Floating IP vẫn giữ policy riêng.",
+  "Gateway QoS policy set": "Đã đặt QoS policy cho gateway",
+  "Gateway QoS policy removed": "Đã gỡ QoS policy khỏi gateway",
+  "Optional. Limits the traffic through the gateway's IPs.": "Tuỳ chọn. Giới hạn lưu lượng đi qua các IP của gateway.",
+  "{n} network(s)": "{n} network",
+  "{n} router gateway(s)": "{n} router gateway",
+  "{n} port(s)": "{n} port",
+  "Unused": "Chưa dùng",
+  "Limit or guarantee bandwidth and packet rate, or mark traffic with DSCP. Apply a policy to a network (all its ports), to a single port, or to a router's external gateway; a port's own policy wins over its network's.": "Giới hạn hoặc bảo đảm băng thông và tốc độ gói, hoặc đánh dấu lưu lượng bằng DSCP. Áp dụng policy cho một network (mọi port của nó), cho một port, hoặc cho external gateway của router; policy riêng của port được ưu tiên hơn policy của network.",
+  "The policy applies to the traffic through the router's external gateway IPs.": "Policy áp dụng cho lưu lượng đi qua các IP external gateway của router.",
+  "Choose a router": "Chọn router",
+  "Apply to network, port or router": "Áp dụng cho network, port hoặc router",
+  "Share a network, security group, subnet pool or address scope with chosen projects, without making it public.": "Chia sẻ network, security group, subnet pool hoặc address scope với các project được chọn mà không công khai.",
 };
 
 export default vi;

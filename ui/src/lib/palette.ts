@@ -31,6 +31,8 @@ export interface ResourceKind<R = any> {
   services?: string[];
   /** Only in this view (default: both). */
   view?: "admin" | "project";
+  /** Only for admins, in either view (e.g. QoS, hidden from other users). */
+  adminOnly?: boolean;
   /** One row by its full ID (404: not of this kind). Without it, IDs aren't looked up. */
   get?: (id: string, c: PaletteContext) => Promise<R | null | undefined>;
   /** Rows whose name may contain `q`, filtered by the API; they are matched again here. */
@@ -263,6 +265,7 @@ export const CORE_RESOURCES: ResourceKind[] = [
   },
   {
     kind: tr("QoS policy"),
+    adminOnly: true,
     aliases: ["qos", "qos-policy"],
     icon: "gauge",
     services: ["network"],

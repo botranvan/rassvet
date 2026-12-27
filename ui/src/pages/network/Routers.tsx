@@ -11,12 +11,13 @@ import { useToast } from "@/components/Toast";
 import { Button, Card, Detail, ErrorNotice, Field, Icon, Input, Mono, PageHeader, StatusDot, Switch, Tabs, Textarea } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { useProjects } from "@/lib/identity";
-import type { Agent } from "@/lib/neutron";
+import { type Agent, useQosPolicies, useRouterQos } from "@/lib/neutron";
 import { NEUTRON_STATUSES, choice, filters, statusLabel, useProjectFilter, idFilter, nameRegex } from "@/lib/filters";
 import { type Port, type Router, type Subnet, networkStatus, os, useInvalidate, useNetworks, useListOrPages, useOsGet, usePorts, useSubnets } from "@/lib/os";
 import { useSession } from "@/lib/session";
 import { useTab, useNewParam } from "@/lib/useTab";
 import { useNetName } from "./networkActions";
+import { QosPolicyPicker } from "./QosPolicies";
 import { AddRoutesDialog, RoutesTab, isRouterInterface, routerSubnets } from "./routerRoutes";
 import { tr, trx } from "@/lib/i18n";
 
@@ -49,10 +50,11 @@ function useSubnetOptions(exclude: Set<string>, skipNetwork?: string) {
   };
 }
 
-type Kind = "edit" | "gateway" | "clearGw" | "connect" | "disconnect" | "routes" | "delete";
+type Kind = "edit" | "gateway" | "qos" | "clearGw" | "connect" | "disconnect" | "routes" | "delete";
 
 export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {}) {
   const navigate = useNavigate();
+  const qosOn = useRouterQos();
   const [open, setOpen] = useState<{ kind: Kind; router: Router } | null>(null);
   const close = () => setOpen(null);
   const dlg = (r: Router, kind: Kind) => () => setOpen({ kind, router: r });
@@ -67,6 +69,12 @@ export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {})
       ? { label: tr("Clear gateway"), icon: "unlink", onSelect: dlg(r, "clearGw") }
       : { label: tr("Set gateway"), icon: "globe", onSelect: dlg(r, "gateway") },
     r.external_gateway_info && { label: tr("Change gateway"), icon: "globe", onSelect: dlg(r, "gateway") },
+    qosOn && {
+      label: tr("Gateway QoS policy"),
+      icon: "gauge",
+      disabled: r.external_gateway_info ? false : tr("Set an external gateway first"),
+      onSelect: dlg(r, "qos"),
+    },
     "-",
     { label: tr("Delete router"), icon: "trash", danger: true, onSelect: dlg(r, "delete") },
   ];
@@ -76,6 +84,7 @@ export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {})
     <>
       {o.kind === "edit" && <EditRouterDialog router={r} onClose={close} />}
       {o.kind === "gateway" && <GatewayDialog router={r} onClose={close} />}
+      {o.kind === "qos" && <RouterQosDialog router={r} onClose={close} />}
       {o.kind === "clearGw" && (
         <ActionDialog
           onClose={close}
@@ -135,6 +144,8 @@ function GatewayDialog({ router, onClose }: { router: Router; onClose: () => voi
   const ext = useNetworks({ "router:external": true });
   const [net, setNet] = useState(router.external_gateway_info?.network_id ?? "");
   const [snat, setSnat] = useState(router.external_gateway_info?.enable_snat ?? true);
+  const [qos, setQos] = useState(router.external_gateway_info?.qos_policy_id ?? "");
+  const qosOn = useRouterQos();
   const session = useSession().data!;
   const chosen = net || ext.data?.[0]?.id || "";
   return (
@@ -148,7 +159,7 @@ function GatewayDialog({ router, onClose }: { router: Router; onClose: () => voi
       refresh={["network"]}
       run={() =>
         os.put("network", `routers/${router.id}`, {
-          router: { external_gateway_info: { network_id: chosen, ...(session.is_admin ? { enable_snat: snat } : {}) } },
+          router: { external_gateway_info: { network_id: chosen, ...(session.is_admin ? { enable_snat: snat } : {}), ...(qosOn ? { qos_policy_id: qos || null } : {}) } },
         })
       }
     >
@@ -165,6 +176,42 @@ function GatewayDialog({ router, onClose }: { router: Router; onClose: () => voi
         )}
       </Field>
       {session.is_admin && <Switch checked={snat} onChange={setSnat} label="SNAT" hint={tr("Translate instance addresses for outbound traffic.")} />}
+      {qosOn && (
+        <Field label={tr("Gateway QoS policy")} hint={tr("Limits the traffic through the gateway's IPs (SNAT and the router's own traffic).")}>
+          {(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}
+        </Field>
+      )}
+    </ActionDialog>
+  );
+}
+
+/** QoS policy of a router's external gateway (Neutron qos-gateway-ip), kept on the same network and IPs. */
+function RouterQosDialog({ router, onClose }: { router: Router; onClose: () => void }) {
+  const gw = router.external_gateway_info!;
+  const [qos, setQos] = useState(gw.qos_policy_id ?? "");
+  return (
+    <ActionDialog
+      onClose={onClose}
+      title={tr("Gateway QoS policy of {v}", { v: router.name || tr("router") })}
+      description={tr("Applies the policy's rules (bandwidth limit, packet rate…) to the gateway's IPs: traffic that leaves or enters through SNAT and the router's own traffic. Floating IPs keep their own policy.")}
+      submitLabel={tr("Save")}
+      canSubmit={qos !== (gw.qos_policy_id ?? "")}
+      done={qos ? tr("Gateway QoS policy set") : tr("Gateway QoS policy removed")}
+      refresh={["network"]}
+      run={() =>
+        os.put("network", `routers/${router.id}`, {
+          router: {
+            external_gateway_info: {
+              network_id: gw.network_id,
+              ...(gw.enable_snat !== undefined ? { enable_snat: gw.enable_snat } : {}),
+              ...(gw.external_fixed_ips?.length ? { external_fixed_ips: gw.external_fixed_ips } : {}),
+              qos_policy_id: qos || null,
+            },
+          },
+        })
+      }
+    >
+      <Field label={tr("QoS policy")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}</Field>
     </ActionDialog>
   );
 }
@@ -344,11 +391,13 @@ function CreateRouterDialog({ open, onClose }: { open: boolean; onClose: () => v
   const [name, setName] = useState("");
   const [gwNet, setGwNet] = useState<string | null>(null);
   const [subnet, setSubnet] = useState("");
+  const [qos, setQos] = useState("");
+  const qosOn = useRouterQos();
   const gateway = gwNet ?? ext.data?.[0]?.id ?? "";
   const m = useMutation({
     mutationFn: async () => {
       const r = await os.post<{ router: Router }>("network", "routers", {
-        router: { name: name.trim(), admin_state_up: true, external_gateway_info: gateway ? { network_id: gateway } : undefined },
+        router: { name: name.trim(), admin_state_up: true, external_gateway_info: gateway ? { network_id: gateway, ...(qosOn && qos ? { qos_policy_id: qos } : {}) } : undefined },
       });
       if (subnet) await os.put("network", `routers/${r.router.id}/add_router_interface`, { subnet_id: subnet });
       return r.router;
@@ -392,6 +441,11 @@ function CreateRouterDialog({ open, onClose }: { open: boolean; onClose: () => v
           />
         )}
       </Field>
+      {qosOn && gateway && (
+        <Field label={tr("Gateway QoS policy")} hint={tr("Optional. Limits the traffic through the gateway's IPs.")}>
+          {(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}
+        </Field>
+      )}
       <Field label={tr("Connect subnet")} hint={tr("Optional. More subnets can be added later.")}>
         {(id) => (
           <Picker
@@ -424,6 +478,8 @@ export function RouterDetail() {
   const subnets = useSubnets();
   const netName = useNetName();
   const actions = useRouterActions({ onDeleted: () => navigate("/network/routers") });
+  const qosOn = useRouterQos();
+  const qosPolicies = useQosPolicies();
   const [tab, setTab] = useTab(TABS, "overview");
   const [disconnecting, setDisconnecting] = useState<{ port: Port; subnet: string } | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -503,6 +559,17 @@ export function RouterDetail() {
                     </Detail>
                   ) : null}
                   {r.external_gateway_info && <Detail label="SNAT">{r.external_gateway_info.enable_snat === false ? tr("Off") : tr("On")}</Detail>}
+                  {r.external_gateway_info && qosOn && (
+                    <Detail label={tr("QoS policy")}>
+                      {r.external_gateway_info.qos_policy_id ? (
+                        <Link to={`/network/qos/${r.external_gateway_info.qos_policy_id}`} className="text-cable hover:underline">
+                          {qosPolicies.data?.find((q) => q.id === r.external_gateway_info!.qos_policy_id)?.name ?? r.external_gateway_info.qos_policy_id}
+                        </Link>
+                      ) : (
+                        tr("None")
+                      )}
+                    </Detail>
+                  )}
                 </dl>
               </Card>
             </div>
