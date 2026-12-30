@@ -7343,6 +7343,8 @@ const vi: Record<string, string> = {
   "Apply to network, port or router": "Áp dụng cho network, port hoặc router",
   "Share a network, security group, subnet pool or address scope with chosen projects, without making it public.": "Chia sẻ network, security group, subnet pool hoặc address scope với các project được chọn mà không công khai.",
   "Search by name, ID or rule": "Tìm theo tên, ID hoặc rule",
+  "Only subnets this router can use are listed.": "Chỉ liệt kê các subnet mà router này dùng được.",
+  "No subnet can be connected: the others are connected already, overlap a connected one, have no free gateway IP or belong to another project.": "Không có subnet nào kết nối được: các subnet khác đã được kết nối, trùng dải với subnet đã kết nối, không còn gateway IP trống hoặc thuộc project khác.",
 };
 
 export default vi;

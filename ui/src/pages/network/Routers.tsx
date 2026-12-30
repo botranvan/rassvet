@@ -13,7 +13,8 @@ import { fmtDate } from "@/lib/format";
 import { useProjects } from "@/lib/identity";
 import { type Agent, useQosPolicies, useRouterQos } from "@/lib/neutron";
 import { NEUTRON_STATUSES, choice, filters, statusLabel, useProjectFilter, idFilter, nameRegex } from "@/lib/filters";
-import { type Port, type Router, type Subnet, networkStatus, os, useInvalidate, useNetworks, useListOrPages, useOsGet, usePorts, useSubnets } from "@/lib/os";
+import { type Port, type Router, type Subnet, networkStatus, os, useInvalidate, useNetworks, useListOrPages, useOsGet, useOsList, usePorts, useSubnets } from "@/lib/os";
+import { cidrOverlaps, parseCidr } from "@/lib/ipmath";
 import { useSession } from "@/lib/session";
 import { useTab, useNewParam } from "@/lib/useTab";
 import { useNetName } from "./networkActions";
@@ -26,26 +27,46 @@ const gwText = (r: Router, netName: (id: string) => string) =>
     ? `${netName(r.external_gateway_info.network_id)} ${r.external_gateway_info.external_fixed_ips?.map((f) => f.ip_address).join(", ") ?? ""}`.trim()
     : "";
 
-/** Subnets as picker options grouped by network: "network / subnet (CIDR)". */
-function useSubnetOptions(exclude: Set<string>, skipNetwork?: string) {
+/**
+ * Subnets a router can be connected to, as picker options grouped by network: "network /
+ * subnet (CIDR)". Only usable ones are listed; Neutron would refuse the others:
+ * - subnets of external networks and of the router's gateway network;
+ * - subnets already connected to this router, or overlapping one of them;
+ * - subnets without a gateway IP, or whose gateway IP another router already holds;
+ * - for users who aren't admins, subnets of other projects (only the owner adds by subnet).
+ */
+function useSubnetOptions(router?: Router) {
   const session = useSession().data!;
   const subnets = useSubnets();
   const networks = useNetworks();
   const netName = useNetName();
+  // Router interfaces of every router: which subnets this one has, which gateway IPs are taken.
+  const ifaces = useOsList<Port>("network", "ports", "ports", { device_owner: ["network:router_interface", "network:router_interface_distributed", "network:ha_router_replicated_interface"] });
+  const mine = (ifaces.data ?? []).filter((p) => router && p.device_id === router.id);
+  const connected = new Set(mine.flatMap((p) => p.fixed_ips.map((f) => f.subnet_id)));
+  const taken = new Set((ifaces.data ?? []).flatMap((p) => p.fixed_ips.map((f) => `${f.subnet_id}|${f.ip_address}`)));
+  const connectedCidrs = (subnets.data ?? []).filter((s) => connected.has(s.id)).flatMap((s) => parseCidr(s.cidr) ?? []);
   const ext = new Set(networks.data?.filter((n) => n["router:external"]).map((n) => n.id));
+  const usable = (s: Subnet) => {
+    if (connected.has(s.id) || ext.has(s.network_id) || s.network_id === router?.external_gateway_info?.network_id) return false;
+    if (!s.gateway_ip || taken.has(`${s.id}|${s.gateway_ip}`)) return false;
+    if (!session.is_admin && s.project_id && s.project_id !== session.project?.id) return false;
+    const c = parseCidr(s.cidr);
+    return !c || !connectedCidrs.some((x) => x.version === c.version && cidrOverlaps(x, c));
+  };
   const list = (subnets.data ?? [])
-    .filter((s) => !exclude.has(s.id) && s.network_id !== skipNetwork && !ext.has(s.network_id))
+    .filter(usable)
     .sort((a, b) => netName(a.network_id).localeCompare(netName(b.network_id)) || (a.name || "").localeCompare(b.name || ""));
   return {
-    loading: subnets.isPending,
+    loading: subnets.isPending || networks.isPending || ifaces.isPending,
+    error: subnets.error ?? networks.error ?? ifaces.error,
     options: list.map((s) => ({
       value: s.id,
       label: s.name || s.cidr,
       group: netName(s.network_id),
       meta: s.cidr,
       keywords: netName(s.network_id),
-      description: s.gateway_ip ? tr("gateway {gateway_ip}", { gateway_ip: s.gateway_ip }) : tr("no gateway"),
-      disabled: !s.gateway_ip ? tr("No gateway IP; the router needs one") : s.project_id && s.project_id !== session.project?.id && !session.is_admin ? tr("Owned by another project") : false,
+      description: tr("gateway {gateway_ip}", { gateway_ip: s.gateway_ip }),
     })),
   };
 }
@@ -217,9 +238,7 @@ function RouterQosDialog({ router, onClose }: { router: Router; onClose: () => v
 }
 
 function ConnectSubnetDialog({ router, onClose }: { router: Router; onClose: () => void }) {
-  const ports = usePorts({ device_id: router.id });
-  const connected = new Set((ports.data ?? []).flatMap((p) => p.fixed_ips.map((f) => f.subnet_id)));
-  const { options, loading } = useSubnetOptions(connected, router.external_gateway_info?.network_id);
+  const { options, loading, error } = useSubnetOptions(router);
   const [subnet, setSubnet] = useState("");
   return (
     <ActionDialog
@@ -232,7 +251,8 @@ function ConnectSubnetDialog({ router, onClose }: { router: Router; onClose: () 
       refresh={["network"]}
       run={() => os.put("network", `routers/${router.id}/add_router_interface`, { subnet_id: subnet })}
     >
-      <Field label={tr("Subnet")}>
+      <ErrorNotice error={error} />
+      <Field label={tr("Subnet")} hint={tr("Only subnets this router can use are listed.")}>
         {(id) => (
           <Picker
             id={id}
@@ -242,7 +262,7 @@ function ConnectSubnetDialog({ router, onClose }: { router: Router; onClose: () 
             loading={loading}
             placeholder={tr("Choose a subnet")}
             searchPlaceholder={tr("Search networks, subnets or CIDRs")}
-            emptyText={tr("Every subnet is already connected.")}
+            emptyText={tr("No subnet can be connected: the others are connected already, overlap a connected one, have no free gateway IP or belong to another project.")}
             options={options}
           />
         )}
@@ -384,7 +404,7 @@ export default function Routers({ admin = false }: { admin?: boolean }) {
 
 function CreateRouterDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ext = useNetworks({ "router:external": true });
-  const { options } = useSubnetOptions(new Set());
+  const { options } = useSubnetOptions();
   const invalidate = useInvalidate();
   const toast = useToast();
   const navigate = useNavigate();

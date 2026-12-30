@@ -37,7 +37,9 @@ subnet** to add more subnets (IPv6, allocation pools, host routes).
 ![Create router](../images/project/dlg-router.png)
 
 To connect more subnets later: router **⋮ → Connect subnet** (or the **Interfaces** tab on the router's
-page). Other router actions: **Add routes**, **Change gateway**, **Clear gateway**, **Disconnect subnet**,
+page). The subnet list shows only subnets the router can use: not those of external networks or of its
+gateway network, not those already connected or overlapping a connected one, not those without a gateway IP
+or whose gateway IP another router holds, and (unless you are an admin) only your project's own. Other router actions: **Add routes**, **Change gateway**, **Clear gateway**, **Disconnect subnet**,
 **Edit router**, **Delete router**.
 
 **Extra routes** send traffic for a destination network to a next hop on one of the router's subnets (a VPN
