@@ -11,6 +11,7 @@ import { Button, Icon, Input, Mono } from "@/components/ui";
 import { type Cidr, cidrContains, cidrText, parseCidr } from "@/lib/ipmath";
 import { useNeutronExtensions } from "@/lib/neutron";
 import { type Port, type Router, type RouterRoute, type Subnet, os, useInvalidate, usePorts, useSubnets } from "@/lib/os";
+import { changedRouteOrder, inRouteOrder, rememberRouteOrder } from "@/lib/routeOrder";
 import { tr, trx } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useNetName } from "./networkActions";
@@ -51,14 +52,15 @@ const reachOf = (nexthop: string, subnets: RouterSubnet[]) => {
 
 /** Add `add` and drop `remove`, atomically when the cloud can. */
 async function changeRoutes(router: Router, atomic: boolean, add: RouterRoute[], remove: RouterRoute[]) {
+  // The order people see: new routes last, an edited route where it was (not re-sorted).
+  const after = changedRouteOrder(inRouteOrder("router", router.id, router.routes ?? []), add, remove);
   if (atomic) {
     if (remove.length) await os.put("network", `routers/${router.id}/remove_extraroutes`, { router: { routes: remove } });
     if (add.length) await os.put("network", `routers/${router.id}/add_extraroutes`, { router: { routes: add } });
-    return;
+  } else {
+    await os.put("network", `routers/${router.id}`, { router: { routes: after } });
   }
-  const gone = new Set(remove.map(routeKey));
-  const routes = [...(router.routes ?? []).filter((r) => !gone.has(routeKey(r))), ...add];
-  await os.put("network", `routers/${router.id}`, { router: { routes } });
+  rememberRouteOrder("router", router.id, after);
 }
 
 export function RoutesTab({ router, subnets, onRefresh, refreshing }: { router: Router; subnets: RouterSubnet[]; onRefresh: () => void; refreshing: boolean }) {
@@ -67,7 +69,8 @@ export function RoutesTab({ router, subnets, onRefresh, refreshing }: { router: 
   const invalidate = useInvalidate();
   const [dialog, setDialog] = useState<{ edit?: RouterRoute } | null>(null);
   const [removing, setRemoving] = useState<RouterRoute | null>(null);
-  const routes = router.routes ?? [];
+  // In the order they were added (Neutron lists them in its own order).
+  const routes = inRouteOrder("router", router.id, router.routes ?? []);
 
   const columns: Column<RouterRoute>[] = [
     { key: "destination", header: tr("Destination"), mono: true, cell: (r) => <span className="font-medium">{r.destination}</span>, value: (r) => r.destination },
@@ -97,6 +100,7 @@ export function RoutesTab({ router, subnets, onRefresh, refreshing }: { router: 
         columns={columns}
         rowKey={routeKey}
         tableId="router-routes"
+        unsorted
         noun={tr("routes")}
         rowLabel={(r) => `${r.destination} → ${r.nexthop}`}
         empty={tr("No extra routes. Traffic leaves through the connected subnets and the external gateway only.")}

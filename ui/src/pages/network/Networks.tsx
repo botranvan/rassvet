@@ -30,8 +30,7 @@ import { useSession } from "@/lib/session";
 import { useTab, useNewParam } from "@/lib/useTab";
 import { NEUTRON_STATUSES, choice, filters, statusLabel, useProjectFilter, idFilter, nameRegex } from "@/lib/filters";
 import { useServerNames } from "../storage/Volumes";
-import { PortDialog, SubnetDialog, useNetworkActions, usePortActions, useSubnetActions } from "./networkActions";
-import { type SubnetSourceState, SubnetSourceFields, useSubnetSource } from "./subnetSource";
+import { PortDialog, SubnetDialog, useNetworkActions, usePortActions, useSubnetActions, useSubnetForm } from "./networkActions";
 import { QosPolicyPicker } from "./QosPolicies";
 import { NetworkSharing } from "./Rbac";
 import { DnsDomainField, FixedIps, dnsDomain, dnsNameOk, useNeutronDns } from "./dns";
@@ -165,41 +164,6 @@ export default function Networks({ admin = false }: { admin?: boolean }) {
   );
 }
 
-type SubnetVals = { name: string; gateway: boolean; dhcp: boolean; dns: string; publish?: boolean };
-
-function SubnetFields({ v, set, src }: { v: SubnetVals; set: (p: Partial<SubnetVals>) => void; src: SubnetSourceState }) {
-  const dns = useNeutronDns();
-  return (
-    <>
-      <Field label={tr("Subnet name")}>{(id) => <Input id={id} value={v.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
-      <SubnetSourceFields src={src} />
-      <Field label={tr("DNS servers")} hint={tr("Comma-separated. Leave empty to use the cloud's default.")}>
-        {(id) => <Input id={id} value={v.dns} onChange={(e) => set({ dns: e.target.value })} placeholder="1.1.1.1, 8.8.8.8" className="font-mono text-[13px]" />}
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Switch checked={v.gateway} onChange={(gateway) => set({ gateway })} label={tr("Gateway")} hint={tr("First address of the subnet. Needed to reach other networks through a router.")} />
-        <Switch checked={v.dhcp} onChange={(dhcp) => set({ dhcp })} label="DHCP" hint={tr("Instances get their address automatically.")} />
-      </div>
-      {dns.publishFixedIp && (
-        <Switch checked={!!v.publish} onChange={(publish) => set({ publish })} label={tr("Publish fixed IPs in DNS")} hint={tr("Neutron also publishes the fixed IPs of named ports in Designate, not only floating IPs. Needs a DNS domain on the network or the port.")} />
-      )}
-    </>
-  );
-}
-
-function subnetBody(networkId: string, v: SubnetVals, src: SubnetSourceState) {
-  const body: Record<string, unknown> = {
-    network_id: networkId,
-    name: v.name || undefined,
-    ...src.body(),
-    enable_dhcp: v.dhcp,
-    dns_nameservers: v.dns.split(",").map((s) => s.trim()).filter(Boolean),
-    ...(v.publish ? { dns_publish_fixed_ip: true } : {}),
-  };
-  if (!v.gateway) body.gateway_ip = null;
-  return { subnet: body };
-}
-
 const NET_TYPES = [
   { value: "", label: tr("Cloud default"), description: tr("Tenant network type (VXLAN/Geneve)") },
   { value: "flat", label: tr("flat"), description: tr("Untagged, on a physical network") },
@@ -227,9 +191,10 @@ function CreateNetworkDialog({ open, onClose, provider }: { open: boolean; onClo
   const toast = useToast();
   const navigate = useNavigate();
   const [name, setName] = useState("");
-  const [withSubnet, setWithSubnet] = useState(true);
-  const [sub, setSub] = useState<SubnetVals>({ name: "", gateway: true, dhcp: true, dns: "" });
-  const src = useSubnetSource({ cidr: "10.0.0.0/24" });
+  // A network starts without a subnet; "Create a subnet" adds one with the same form as
+  // the network page's "Create subnet" (gateway first / specific / none, pools, routes…).
+  const [withSubnet, setWithSubnet] = useState(false);
+  const sub = useSubnetForm({ source: { cidr: "10.0.0.0/24" }, namePlaceholder: name.trim() ? `${name.trim()}-subnet` : undefined });
   const m = useMutation({
     mutationFn: async () => {
       const n = await os.post<{ network: Network }>("network", "networks", {
@@ -252,7 +217,8 @@ function CreateNetworkDialog({ open, onClose, provider }: { open: boolean; onClo
       });
       if (withSubnet) {
         try {
-          await os.post("network", "subnets", subnetBody(n.network.id, { ...sub, name: sub.name || `${name.trim()}-subnet` }, src));
+          const r = await os.post<{ subnet: { id: string } }>("network", "subnets", sub.body(n.network.id));
+          sub.remember(r.subnet.id);
         } catch (e) {
           // Keep the network; tell the user the subnet part failed.
           throw Object.assign(e as Error, { message: tr("Network created, but the subnet failed: {message}", { message: (e as Error).message }) });
@@ -282,7 +248,7 @@ function CreateNetworkDialog({ open, onClose, provider }: { open: boolean; onClo
           <Button type="button" onClick={onClose}>
             {tr("Cancel")}
           </Button>
-          <Button type="submit" variant="primary" busy={m.isPending} disabled={!name.trim() || (withSubnet && !src.valid) || !dnsNameOk(domain)}>
+          <Button type="submit" variant="primary" busy={m.isPending} disabled={!name.trim() || (withSubnet && !sub.valid) || !dnsNameOk(domain)}>
             {tr("Create network")}
           </Button>
         </>
@@ -329,7 +295,7 @@ function CreateNetworkDialog({ open, onClose, provider }: { open: boolean; onClo
       {qosAllowed && <Field label={tr("QoS policy")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}</Field>}
       {dns.on && <DnsDomainField value={domain} onChange={setDomain} />}
       <Switch checked={withSubnet} onChange={setWithSubnet} label={tr("Create a subnet")} hint={tr("Instances need a subnet to get an IP address.")} />
-      {withSubnet && <SubnetFields v={sub} set={(p) => setSub((s) => ({ ...s, ...p }))} src={src} />}
+      {withSubnet && <div className="space-y-4 border-l-2 border-line pl-4">{sub.fields}</div>}
       <ErrorNotice error={m.error} />
     </Dialog>
   );

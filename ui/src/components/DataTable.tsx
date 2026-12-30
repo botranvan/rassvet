@@ -153,6 +153,7 @@ export function DataTable<T>({
   empty,
   filterPlaceholder = tr("Filter"),
   toolbar,
+  unsorted,
   tableId,
   rowLabel,
   noun = tr("items"),
@@ -175,6 +176,8 @@ export function DataTable<T>({
   filterPlaceholder?: string;
   /** Extra controls (filters) shown next to the search box. */
   toolbar?: ReactNode;
+  /** Rows stay in the given order: no sorting by column headers (e.g. routes, kept as entered). */
+  unsorted?: boolean;
   /** Stable id: remembers page size and hidden columns, names CSV exports. */
   tableId?: string;
   /** Human name of a row, for bulk action dialogs. */
@@ -277,7 +280,7 @@ export function DataTable<T>({
     [field?.key, !!fields, onSearch],
   );
   const serverSort = !!remote?.onSort;
-  const canSort = (c: Column<T>) => !!c.value && (!serverSort || !!remote?.sortable?.includes(c.key));
+  const canSort = (c: Column<T>) => !unsorted && !!c.value && (!serverSort || !!remote?.sortable?.includes(c.key));
   // Debounce server-side searches.
   useEffect(() => {
     if (!serverSearch) return;
@@ -292,7 +295,7 @@ export function DataTable<T>({
       // The row's ID too: `?find=<uuid>` from the command palette lands on its row.
       out = out.filter((r) => rowKey(r).toLowerCase() === needle || columns.some((c) => String(c.value?.(r) ?? "").toLowerCase().includes(needle)));
     }
-    if (sort && !serverSort) {
+    if (sort && !serverSort && !unsorted) {
       const col = columns.find((c) => c.key === sort.key);
       if (col?.value) {
         out = [...out].sort((a, b) => {

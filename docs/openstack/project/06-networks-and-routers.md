@@ -13,12 +13,13 @@ instances ── my-net (10.20.0.0/24) ── my-router ── external network 
 
 1. Go to **Network → Networks** and click **Create network**.
 2. Enter a **Name**, e.g. `my-net`.
-3. Keep **Create a subnet** on (instances need a subnet to get an IP address) and fill in:
-   - **Subnet name**, e.g. `my-net-v4`;
+3. A network is created without a subnet unless you turn on **Create a subnet** (instances need a subnet to
+   get an IP address). It shows the same fields as **Subnets → Create subnet** on the network's page:
+   - **Subnet name** (default `<network>-subnet`);
    - **Network address (CIDR)**, e.g. `10.20.0.0/24` — or choose **Allocate from a subnet pool** if your cloud
      offers pools;
-   - **DNS servers** (comma-separated; empty uses the cloud's default);
-   - keep **Gateway** and **DHCP** on.
+   - **Gateway**: **First address**, a **Specific address** you type (e.g. `10.20.0.254`), or **No gateway**;
+   - **DHCP**, **DNS servers**, **Allocation pools**, **Host routes** and **Description**.
 4. Click **Create network**.
 
 ![Create network](../images/project/dlg-network.png)
@@ -43,6 +44,11 @@ page). Other router actions: **Add routes**, **Change gateway**, **Clear gateway
 appliance, another router): router **⋮ → Add routes**, or the **Routes** tab on the router's page, which
 lists them with the subnet each next hop is reached through and lets you edit or remove them. The next hop
 must be in a subnet connected to the router, or in its external gateway's subnet.
+
+Routes keep the order you entered them in: new routes go last, an edited route stays in its row, and the
+Routes tab doesn't sort by column. Neutron itself lists routes in its own order (by destination), so Rassvet
+remembers the order per router, and per subnet for host routes, in this browser; routes added elsewhere
+(CLI, another browser) are shown after them.
 
 ![Router page](../images/project/router-detail.png)
 

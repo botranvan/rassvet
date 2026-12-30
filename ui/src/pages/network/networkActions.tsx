@@ -9,6 +9,7 @@ import type { MenuEntry } from "@/components/Menu";
 import { MultiPicker, type PickOption, Picker } from "@/components/Picker";
 import { Button, Field, Icon, Input, Switch, Textarea } from "@/components/ui";
 import { cidrText, parseCidr } from "@/lib/ipmath";
+import { inRouteOrder, rememberRouteOrder } from "@/lib/routeOrder";
 import {
   type FloatingIp,
   type Network,
@@ -157,63 +158,21 @@ export function SubnetDialog({ network, subnet, poolId, onClose }: { network?: N
   const nets = useNetworks(undefined, !network);
   const [netChoice, setNetChoice] = useState("");
   const net = network ?? nets.data?.find((n) => n.id === netChoice);
-  const src = useSubnetSource(poolId ? { mode: "pool", pool: poolId } : undefined);
-  const [name, setName] = useState(subnet?.name ?? "");
-  const [description, setDescription] = useState(subnet?.description ?? "");
-  const [gwMode, setGwMode] = useState<"auto" | "custom" | "none">(subnet ? (subnet.gateway_ip ? "custom" : "none") : "auto");
-  const [gw, setGw] = useState(subnet?.gateway_ip ?? "");
-  const [dhcp, setDhcp] = useState(subnet?.enable_dhcp ?? true);
-  const [dns, setDns] = useState((subnet?.dns_nameservers ?? []).join("\n"));
-  const [pools, setPools] = useState((subnet?.allocation_pools ?? []).map((p) => `${p.start}, ${p.end}`).join("\n"));
-  const dnsExt = useNeutronDns();
-  const [publish, setPublish] = useState(subnet?.dns_publish_fixed_ip ?? false);
-  const [routes, setRoutes] = useState((subnet?.host_routes ?? []).map((r) => `${r.destination}, ${r.nexthop}`).join("\n"));
-
-  const pair = (l: string) => l.replace(/\s+-\s+/, ",").split(/[,\s]+/).filter(Boolean);
-  const poolList = lines(pools).map(pair);
-  const routeList = lines(routes).map(pair);
-  const valid =
-    (editing || (!!net && src.valid)) &&
-    (gwMode !== "custom" || gw.trim() !== "") &&
-    poolList.every((p) => p.length === 2) &&
-    routeList.every((r) => r.length === 2);
-
-  const body = () => {
-    const b: Record<string, unknown> = {
-      name: name.trim(),
-      description,
-      enable_dhcp: dhcp,
-      dns_nameservers: lines(dns.replace(/,/g, "\n")),
-      host_routes: routeList.map(([destination, nexthop]) => ({ destination, nexthop })),
-    };
-    if (pools.trim() || editing) {
-      const list = poolList.map(([start, end]) => ({ start, end }));
-      if (list.length || !editing) b.allocation_pools = list.length ? list : undefined;
-    }
-    if (gwMode === "none") b.gateway_ip = null;
-    else if (gwMode === "custom") b.gateway_ip = gw.trim();
-    if (dnsExt.publishFixedIp && publish !== (subnet?.dns_publish_fixed_ip ?? false)) b.dns_publish_fixed_ip = publish;
-    if (!editing) {
-      b.network_id = net!.id;
-      Object.assign(b, src.body());
-      if (b.ip_version === 6) {
-        b.ipv6_ra_mode = "slaac";
-        b.ipv6_address_mode = "slaac";
-      }
-    }
-    return { subnet: b };
-  };
-
+  const form = useSubnetForm({ subnet, source: poolId ? { mode: "pool", pool: poolId } : undefined, namePlaceholder: net ? tr("{name}-subnet", { name: net.name }) : undefined, autoFocus: true });
   return (
     <ActionDialog
       onClose={onClose}
       size="md"
       title={editing ? tr("Edit subnet {v}", { v: subnet.name || subnet.cidr }) : network ? tr("Create subnet on {name}", { name: network.name }) : tr("Create subnet")}
       submitLabel={editing ? tr("Save") : tr("Create subnet")}
-      canSubmit={valid}
-      done={editing ? tr("Subnet updated") : tr("Subnet {v} created", { v: name || src.label })}
+      canSubmit={form.valid && (editing || !!net)}
+      done={editing ? tr("Subnet updated") : tr("Subnet {v} created", { v: form.label })}
       refresh={["network"]}
-      run={() => (editing ? os.put("network", `subnets/${subnet.id}`, body()) : os.post("network", "subnets", body()))}
+      run={() =>
+        editing
+          ? os.put("network", `subnets/${subnet.id}`, form.body()).then(() => form.remember(subnet.id))
+          : os.post<{ subnet: Subnet }>("network", "subnets", form.body(net!.id)).then((r) => form.remember(r.subnet.id))
+      }
     >
       {!network && !editing && (
         <Field label={tr("Network")}>
@@ -232,6 +191,71 @@ export function SubnetDialog({ network, subnet, poolId, onClose }: { network?: N
           )}
         </Field>
       )}
+      {form.fields}
+    </ActionDialog>
+  );
+}
+
+/**
+ * The subnet form: name, address source, gateway (first address, a specific one, or none),
+ * DHCP, DNS servers, allocation pools, host routes. Shared by "Create subnet" (network page,
+ * subnet pool page) and "Create network" with its first subnet, so both offer the same fields.
+ * `body(networkId)` is the POST body; without a network ID, the PUT body of `subnet`.
+ */
+export function useSubnetForm({ subnet, source, namePlaceholder, autoFocus }: { subnet?: Subnet; source?: Parameters<typeof useSubnetSource>[0]; namePlaceholder?: string; autoFocus?: boolean } = {}) {
+  const editing = !!subnet;
+  const src = useSubnetSource(source);
+  const [name, setName] = useState(subnet?.name ?? "");
+  const [description, setDescription] = useState(subnet?.description ?? "");
+  const [gwMode, setGwMode] = useState<"auto" | "custom" | "none">(subnet ? (subnet.gateway_ip ? "custom" : "none") : "auto");
+  const [gw, setGw] = useState(subnet?.gateway_ip ?? "");
+  const [dhcp, setDhcp] = useState(subnet?.enable_dhcp ?? true);
+  const [dns, setDns] = useState((subnet?.dns_nameservers ?? []).join("\n"));
+  const [pools, setPools] = useState((subnet?.allocation_pools ?? []).map((p) => `${p.start}, ${p.end}`).join("\n"));
+  const dnsExt = useNeutronDns();
+  const [publish, setPublish] = useState(subnet?.dns_publish_fixed_ip ?? false);
+  // Host routes in the order they were entered, not Neutron's.
+  const [routes, setRoutes] = useState(() =>
+    (subnet ? inRouteOrder("subnet", subnet.id, subnet.host_routes ?? []) : []).map((r) => `${r.destination}, ${r.nexthop}`).join("\n"),
+  );
+
+  const pair = (l: string) => l.replace(/\s+-\s+/, ",").split(/[,\s]+/).filter(Boolean);
+  const poolList = lines(pools).map(pair);
+  const routeList = lines(routes).map(pair);
+  const valid =
+    (editing || src.valid) &&
+    (gwMode !== "custom" || gw.trim() !== "") &&
+    poolList.every((p) => p.length === 2) &&
+    routeList.every((r) => r.length === 2);
+
+  const body = (networkId?: string) => {
+    const b: Record<string, unknown> = {
+      name: name.trim() || (!editing && namePlaceholder) || "",
+      description,
+      enable_dhcp: dhcp,
+      dns_nameservers: lines(dns.replace(/,/g, "\n")),
+      host_routes: routeList.map(([destination, nexthop]) => ({ destination, nexthop })),
+    };
+    if (pools.trim() || editing) {
+      const list = poolList.map(([start, end]) => ({ start, end }));
+      if (list.length || !editing) b.allocation_pools = list.length ? list : undefined;
+    }
+    if (gwMode === "none") b.gateway_ip = null;
+    else if (gwMode === "custom") b.gateway_ip = gw.trim();
+    if (dnsExt.publishFixedIp && publish !== (subnet?.dns_publish_fixed_ip ?? false)) b.dns_publish_fixed_ip = publish;
+    if (!editing && networkId) {
+      b.network_id = networkId;
+      Object.assign(b, src.body());
+      if (b.ip_version === 6) {
+        b.ipv6_ra_mode = "slaac";
+        b.ipv6_address_mode = "slaac";
+      }
+    }
+    return { subnet: b };
+  };
+
+  const fields = (
+    <>
       {editing ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={tr("Name")}>{(id) => <Input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} />}</Field>
@@ -241,7 +265,7 @@ export function SubnetDialog({ network, subnet, poolId, onClose }: { network?: N
         </div>
       ) : (
         <>
-          <Field label={tr("Name")}>{(id) => <Input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={net ? tr("{name}-subnet", { name: net.name }) : undefined} />}</Field>
+          <Field label={tr("Subnet name")}>{(id) => <Input id={id} autoFocus={autoFocus} value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder} />}</Field>
           <SubnetSourceFields src={src} />
         </>
       )}
@@ -276,8 +300,11 @@ export function SubnetDialog({ network, subnet, poolId, onClose }: { network?: N
         {(id) => <Textarea id={id} rows={2} value={routes} onChange={(e) => setRoutes(e.target.value)} placeholder="192.168.0.0/16, 10.0.0.254" className="font-mono text-[13px]" />}
       </Field>
       <Field label={tr("Description")}>{(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
-    </ActionDialog>
+    </>
   );
+  /** After a save: remember the host routes' order for this subnet. */
+  const remember = (subnetId: string) => rememberRouteOrder("subnet", subnetId, routeList.map(([destination, nexthop]) => ({ destination, nexthop })));
+  return { valid, body, fields, remember, label: name.trim() || namePlaceholder || src.label };
 }
 
 export function useSubnetActions(network?: Network) {

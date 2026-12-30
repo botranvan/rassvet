@@ -65,6 +65,9 @@ const EXTENSIONS = [
 ];
 
 const quotaDefaults = { network: 100, subnet: 100, port: 500, router: 10, floatingip: 50, security_group: 10, security_group_rule: 100, rbac_policy: 10, subnetpool: -1, trunk: -1 };
+// Neutron keeps routes as a set and lists them by destination and next hop (its table's key), not in the order they were sent.
+const byKey = (routes) => [...routes].sort((a, b) => a.destination.localeCompare(b.destination) || a.nexthop.localeCompare(b.nexthop));
+
 export const neutronQuotas = {};
 const quotaOf = (pid) => (neutronQuotas[pid] ??= { ...quotaDefaults, ...(pid === P["web-platform"] ? { floatingip: 10, router: 5 } : {}) });
 const used = (pid) => ({
@@ -167,6 +170,7 @@ export default (r) => {
     const s = one(subnets, params.id);
     if (!s) return notFound("Subnet", params.id);
     Object.assign(s, body?.subnet ?? {}, { updated_at: now(), revision_number: s.revision_number + 1 });
+    if (body?.subnet?.host_routes) s.host_routes = byKey(s.host_routes);
     return { subnet: s };
   });
   r.del(`${N}/subnets/:id`, ({ params }) => {
@@ -237,6 +241,7 @@ export default (r) => {
       delete b.external_gateway_info;
     }
     Object.assign(rt, b, { updated_at: now(), revision_number: rt.revision_number + 1 });
+    if (b.routes) rt.routes = byKey(rt.routes);
     return { router: rt };
   });
   r.del(`${N}/routers/:id`, ({ params }) => {
@@ -262,6 +267,7 @@ export default (r) => {
     const rt = one(routers, params.id);
     if (!rt) return notFound("Router", params.id);
     for (const x of body?.router?.routes ?? []) if (!rt.routes.some((y) => y.destination === x.destination && y.nexthop === x.nexthop)) rt.routes.push(x);
+    rt.routes = byKey(rt.routes);
     return { router: rt };
   });
   r.put(`${N}/routers/:id/remove_extraroutes`, ({ params, body }) => {
