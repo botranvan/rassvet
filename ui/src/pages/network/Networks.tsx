@@ -27,6 +27,7 @@ import {
   useSubnets,
 } from "@/lib/os";
 import { useSession } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { useTab, useNewParam } from "@/lib/useTab";
 import { NEUTRON_STATUSES, choice, filters, statusLabel, useProjectFilter, idFilter, nameRegex } from "@/lib/filters";
 import { useServerNames } from "../storage/Volumes";
@@ -194,6 +195,8 @@ function CreateNetworkDialog({ open, onClose, provider }: { open: boolean; onClo
   // A network starts without a subnet; "Create a subnet" adds one with the same form as
   // the network page's "Create subnet" (gateway first / specific / none, pools, routes…).
   const [withSubnet, setWithSubnet] = useState(false);
+  // With "Create a subnet" on, the dialog has two sub-tabs: the network's fields and the subnet's.
+  const [tab, setTab] = useState<"network" | "subnet">("network");
   const sub = useSubnetForm({ source: { cidr: "10.0.0.0/24" }, namePlaceholder: name.trim() ? `${name.trim()}-subnet` : undefined });
   const m = useMutation({
     mutationFn: async () => {
@@ -248,54 +251,80 @@ function CreateNetworkDialog({ open, onClose, provider }: { open: boolean; onClo
           <Button type="button" onClick={onClose}>
             {tr("Cancel")}
           </Button>
-          <Button type="submit" variant="primary" busy={m.isPending} disabled={!name.trim() || (withSubnet && !sub.valid) || !dnsNameOk(domain)}>
+          <Button
+            type="submit"
+            variant="primary"
+            busy={m.isPending}
+            disabled={!name.trim() || (withSubnet && !sub.valid) || !dnsNameOk(domain)}
+            title={!name.trim() ? tr("Enter a name on the Network tab") : withSubnet && !sub.valid ? tr("Complete the Subnet tab") : undefined}
+          >
             {tr("Create network")}
           </Button>
         </>
       }
     >
-      <Field label={tr("Name")}>{(id) => <Input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={provider ? tr("provider-vlan120") : tr("app-net")} />}</Field>
-      {provider && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={tr("Project")}>
-              {(id) => (
-                <Picker
-                  id={id}
-                  value={project}
-                  onChange={setProject}
-                  searchable
-                  loading={projects.isPending}
-                  options={[{ value: "", label: tr("{v} (current)", { v: session.project?.name ?? tr("Current project") }) }, ...(projects.data ?? []).filter((p) => p.id !== session.project?.id).map((p) => ({ value: p.id, label: p.name, icon: "folder" }))]}
-                />
-              )}
-            </Field>
-            <Field label={tr("Network type")}>{(id) => <Picker id={id} value={netType} onChange={setNetType} options={NET_TYPES} />}</Field>
-          </div>
-          {(netType === "flat" || netType === "vlan" || (netType && netType !== "local")) && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(netType === "flat" || netType === "vlan") && (
-                <Field label={tr("Physical network")} hint={tr("Name from the agents' bridge mappings, e.g. physnet1.")}>
-                  {(id) => <Input id={id} value={physnet} onChange={(e) => setPhysnet(e.target.value)} placeholder={tr("physnet1")} className="font-mono text-[13px]" />}
-                </Field>
-              )}
-              {netType !== "flat" && (
-                <Field label={netType === "vlan" ? tr("VLAN ID") : tr("Segmentation ID")} hint={netType === "vlan" ? "1–4094" : tr("VNI; empty lets Neutron choose.")}>
-                  {(id) => <Input id={id} type="number" min={1} value={segId} onChange={(e) => setSegId(e.target.value)} />}
-                </Field>
-              )}
-            </div>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Switch checked={external} onChange={setExternal} label={tr("External network")} hint={tr("Usable for router gateways and floating IPs.")} />
-            <Switch checked={shared} onChange={setShared} label={tr("Shared")} hint={tr("Every project can attach ports to it.")} />
-          </div>
-        </>
+      {withSubnet && (
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "network", label: tr("Network") },
+            { id: "subnet", label: sub.valid ? tr("Subnet") : tr("Subnet (incomplete)") },
+          ]}
+        />
       )}
-      {qosAllowed && <Field label={tr("QoS policy")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}</Field>}
-      {dns.on && <DnsDomainField value={domain} onChange={setDomain} />}
-      <Switch checked={withSubnet} onChange={setWithSubnet} label={tr("Create a subnet")} hint={tr("Instances need a subnet to get an IP address.")} />
-      {withSubnet && <div className="space-y-4 border-l-2 border-line pl-4">{sub.fields}</div>}
+      {tab === "subnet" && withSubnet && sub.fields}
+      <div className={cn("space-y-4", tab === "subnet" && withSubnet && "hidden")}>
+        <Field label={tr("Name")}>{(id) => <Input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={provider ? tr("provider-vlan120") : tr("app-net")} />}</Field>
+        {provider && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={tr("Project")}>
+                {(id) => (
+                  <Picker
+                    id={id}
+                    value={project}
+                    onChange={setProject}
+                    searchable
+                    loading={projects.isPending}
+                    options={[{ value: "", label: tr("{v} (current)", { v: session.project?.name ?? tr("Current project") }) }, ...(projects.data ?? []).filter((p) => p.id !== session.project?.id).map((p) => ({ value: p.id, label: p.name, icon: "folder" }))]}
+                  />
+                )}
+              </Field>
+              <Field label={tr("Network type")}>{(id) => <Picker id={id} value={netType} onChange={setNetType} options={NET_TYPES} />}</Field>
+            </div>
+            {(netType === "flat" || netType === "vlan" || (netType && netType !== "local")) && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {(netType === "flat" || netType === "vlan") && (
+                  <Field label={tr("Physical network")} hint={tr("Name from the agents' bridge mappings, e.g. physnet1.")}>
+                    {(id) => <Input id={id} value={physnet} onChange={(e) => setPhysnet(e.target.value)} placeholder={tr("physnet1")} className="font-mono text-[13px]" />}
+                  </Field>
+                )}
+                {netType !== "flat" && (
+                  <Field label={netType === "vlan" ? tr("VLAN ID") : tr("Segmentation ID")} hint={netType === "vlan" ? "1–4094" : tr("VNI; empty lets Neutron choose.")}>
+                    {(id) => <Input id={id} type="number" min={1} value={segId} onChange={(e) => setSegId(e.target.value)} />}
+                  </Field>
+                )}
+              </div>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Switch checked={external} onChange={setExternal} label={tr("External network")} hint={tr("Usable for router gateways and floating IPs.")} />
+              <Switch checked={shared} onChange={setShared} label={tr("Shared")} hint={tr("Every project can attach ports to it.")} />
+            </div>
+          </>
+        )}
+        {qosAllowed && <Field label={tr("QoS policy")}>{(id) => <QosPolicyPicker id={id} value={qos} onChange={setQos} />}</Field>}
+        {dns.on && <DnsDomainField value={domain} onChange={setDomain} />}
+        <Switch
+          checked={withSubnet}
+          onChange={(on) => {
+            setWithSubnet(on);
+            setTab(on ? "subnet" : "network");
+          }}
+          label={tr("Create a subnet")}
+          hint={tr("Instances need a subnet to get an IP address. Its settings are on the Subnet tab.")}
+        />
+      </div>
       <ErrorNotice error={m.error} />
     </Dialog>
   );

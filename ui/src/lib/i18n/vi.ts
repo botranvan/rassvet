@@ -7345,6 +7345,10 @@ const vi: Record<string, string> = {
   "Search by name, ID or rule": "Tìm theo tên, ID hoặc rule",
   "Only subnets this router can use are listed.": "Chỉ liệt kê các subnet mà router này dùng được.",
   "No subnet can be connected: the others are connected already, overlap a connected one, have no free gateway IP or belong to another project.": "Không có subnet nào kết nối được: các subnet khác đã được kết nối, trùng dải với subnet đã kết nối, không còn gateway IP trống hoặc thuộc project khác.",
+  "Enter a name on the Network tab": "Nhập tên ở tab Network",
+  "Complete the Subnet tab": "Hãy điền đủ tab Subnet",
+  "Subnet (incomplete)": "Subnet (chưa đủ)",
+  "Instances need a subnet to get an IP address. Its settings are on the Subnet tab.": "Máy ảo cần subnet để nhận địa chỉ IP. Cấu hình subnet nằm ở tab Subnet.",
 };
 
 export default vi;

@@ -14,7 +14,8 @@ instances ── my-net (10.20.0.0/24) ── my-router ── external network 
 1. Go to **Network → Networks** and click **Create network**.
 2. Enter a **Name**, e.g. `my-net`.
 3. A network is created without a subnet unless you turn on **Create a subnet** (instances need a subnet to
-   get an IP address). It shows the same fields as **Subnets → Create subnet** on the network's page:
+   get an IP address). The dialog then has two tabs, **Network** and **Subnet**, and opens the **Subnet** tab,
+   which has the same fields as **Subnets → Create subnet** on the network's page:
    - **Subnet name** (default `<network>-subnet`);
    - **Network address (CIDR)**, e.g. `10.20.0.0/24` — or choose **Allocate from a subnet pool** if your cloud
      offers pools;
