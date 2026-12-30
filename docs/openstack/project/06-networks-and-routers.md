@@ -42,8 +42,8 @@ page). The subnet list shows only subnets the router can use: not those of exter
 gateway network, not those already connected or overlapping a connected one, not those without a gateway IP
 or whose gateway IP another router holds, and (unless you are an admin) only your project's own.
 
-To connect an existing port instead (like `openstack router add port <router> <port>`), use router **⋮ →
-Connect port** or **Connect port** on the **Interfaces** tab. The router takes the port and its fixed IP, so
+To connect an existing port instead (like `openstack router add port <router> <port>`), use **Connect port**
+on the router's **Interfaces** tab. The router takes the port and its fixed IP, so
 you can give a router an address other than the subnet's gateway: create the port with that IP first
 (**Network → Ports**). Only ports the router can use are listed: not attached to anything, with at most one
 IPv4 address, on a subnet the router isn't connected to yet (and not overlapping one), not on an external

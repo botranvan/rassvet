@@ -89,7 +89,7 @@ function useSubnetOptions(router?: Router) {
   };
 }
 
-type Kind = "edit" | "gateway" | "qos" | "clearGw" | "connect" | "connectPort" | "disconnect" | "routes" | "delete";
+type Kind = "edit" | "gateway" | "qos" | "clearGw" | "connect" | "disconnect" | "routes" | "delete";
 
 export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {}) {
   const navigate = useNavigate();
@@ -102,7 +102,6 @@ export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {})
     where === "list" && "-",
     { label: tr("Edit router"), icon: "edit", onSelect: dlg(r, "edit") },
     { label: tr("Connect subnet"), icon: "plus", onSelect: dlg(r, "connect") },
-    { label: tr("Connect port"), icon: "ethernet-port", onSelect: dlg(r, "connectPort") },
     { label: tr("Disconnect subnet"), icon: "unplug", onSelect: dlg(r, "disconnect") },
     { label: tr("Add routes"), icon: "waypoints", onSelect: dlg(r, "routes") },
     r.external_gateway_info
@@ -139,7 +138,6 @@ export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {})
         </ActionDialog>
       )}
       {o.kind === "connect" && <ConnectSubnetDialog router={r} onClose={close} />}
-      {o.kind === "connectPort" && <ConnectPortDialog router={r} onClose={close} />}
       {o.kind === "disconnect" && <DisconnectSubnetDialog router={r} onClose={close} />}
       {o.kind === "routes" && <AddRoutesDialog router={r} onClose={close} />}
       {o.kind === "delete" && (
