@@ -13,7 +13,7 @@ import { fmtDate } from "@/lib/format";
 import { useProjects } from "@/lib/identity";
 import { type Agent, useQosPolicies, useRouterQos } from "@/lib/neutron";
 import { NEUTRON_STATUSES, choice, filters, statusLabel, useProjectFilter, idFilter, nameRegex } from "@/lib/filters";
-import { type Port, type Router, type Subnet, networkStatus, os, useInvalidate, useNetworks, useListOrPages, useOsGet, useOsList, usePorts, useSubnets } from "@/lib/os";
+import { type Port, type Router, type Subnet, networkStatus, os, portLabel, useInvalidate, useNetworks, useListOrPages, useOsGet, useOsList, usePorts, useSubnets } from "@/lib/os";
 import { cidrOverlaps, parseCidr } from "@/lib/ipmath";
 import { useSession } from "@/lib/session";
 import { useTab, useNewParam } from "@/lib/useTab";
@@ -35,11 +35,10 @@ const gwText = (r: Router, netName: (id: string) => string) =>
  * - subnets without a gateway IP, or whose gateway IP another router already holds;
  * - for users who aren't admins, subnets of other projects (only the owner adds by subnet).
  */
-function useSubnetOptions(router?: Router) {
-  const session = useSession().data!;
+/** What decides where a router can be connected: its subnets, taken gateway IPs, external networks. */
+function useRouterReach(router?: Router) {
   const subnets = useSubnets();
   const networks = useNetworks();
-  const netName = useNetName();
   // Router interfaces of every router: which subnets this one has, which gateway IPs are taken.
   const ifaces = useOsList<Port>("network", "ports", "ports", { device_owner: ["network:router_interface", "network:router_interface_distributed", "network:ha_router_replicated_interface"] });
   const mine = (ifaces.data ?? []).filter((p) => router && p.device_id === router.id);
@@ -47,19 +46,38 @@ function useSubnetOptions(router?: Router) {
   const taken = new Set((ifaces.data ?? []).flatMap((p) => p.fixed_ips.map((f) => `${f.subnet_id}|${f.ip_address}`)));
   const connectedCidrs = (subnets.data ?? []).filter((s) => connected.has(s.id)).flatMap((s) => parseCidr(s.cidr) ?? []);
   const ext = new Set(networks.data?.filter((n) => n["router:external"]).map((n) => n.id));
-  const usable = (s: Subnet) => {
-    if (connected.has(s.id) || ext.has(s.network_id) || s.network_id === router?.external_gateway_info?.network_id) return false;
-    if (!s.gateway_ip || taken.has(`${s.id}|${s.gateway_ip}`)) return false;
-    if (!session.is_admin && s.project_id && s.project_id !== session.project?.id) return false;
+  /** Subnet the router can't have an interface on (whatever the IP). */
+  const blocked = (s: Subnet) => {
+    if (connected.has(s.id) || ext.has(s.network_id) || s.network_id === router?.external_gateway_info?.network_id) return true;
     const c = parseCidr(s.cidr);
-    return !c || !connectedCidrs.some((x) => x.version === c.version && cidrOverlaps(x, c));
+    return !!c && connectedCidrs.some((x) => x.version === c.version && cidrOverlaps(x, c));
+  };
+  return {
+    subnets,
+    networks,
+    ifaces,
+    taken,
+    blocked,
+    loading: subnets.isPending || networks.isPending || ifaces.isPending,
+    error: subnets.error ?? networks.error ?? ifaces.error,
+  };
+}
+
+function useSubnetOptions(router?: Router) {
+  const session = useSession().data!;
+  const netName = useNetName();
+  const { subnets, taken, blocked, loading, error } = useRouterReach(router);
+  const usable = (s: Subnet) => {
+    if (blocked(s)) return false;
+    if (!s.gateway_ip || taken.has(`${s.id}|${s.gateway_ip}`)) return false;
+    return session.is_admin || !s.project_id || s.project_id === session.project?.id;
   };
   const list = (subnets.data ?? [])
     .filter(usable)
     .sort((a, b) => netName(a.network_id).localeCompare(netName(b.network_id)) || (a.name || "").localeCompare(b.name || ""));
   return {
-    loading: subnets.isPending || networks.isPending || ifaces.isPending,
-    error: subnets.error ?? networks.error ?? ifaces.error,
+    loading,
+    error,
     options: list.map((s) => ({
       value: s.id,
       label: s.name || s.cidr,
@@ -71,7 +89,7 @@ function useSubnetOptions(router?: Router) {
   };
 }
 
-type Kind = "edit" | "gateway" | "qos" | "clearGw" | "connect" | "disconnect" | "routes" | "delete";
+type Kind = "edit" | "gateway" | "qos" | "clearGw" | "connect" | "connectPort" | "disconnect" | "routes" | "delete";
 
 export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {}) {
   const navigate = useNavigate();
@@ -84,6 +102,7 @@ export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {})
     where === "list" && "-",
     { label: tr("Edit router"), icon: "edit", onSelect: dlg(r, "edit") },
     { label: tr("Connect subnet"), icon: "plus", onSelect: dlg(r, "connect") },
+    { label: tr("Connect port"), icon: "ethernet-port", onSelect: dlg(r, "connectPort") },
     { label: tr("Disconnect subnet"), icon: "unplug", onSelect: dlg(r, "disconnect") },
     { label: tr("Add routes"), icon: "waypoints", onSelect: dlg(r, "routes") },
     r.external_gateway_info
@@ -120,6 +139,7 @@ export function useRouterActions({ onDeleted }: { onDeleted?: () => void } = {})
         </ActionDialog>
       )}
       {o.kind === "connect" && <ConnectSubnetDialog router={r} onClose={close} />}
+      {o.kind === "connectPort" && <ConnectPortDialog router={r} onClose={close} />}
       {o.kind === "disconnect" && <DisconnectSubnetDialog router={r} onClose={close} />}
       {o.kind === "routes" && <AddRoutesDialog router={r} onClose={close} />}
       {o.kind === "delete" && (
@@ -267,6 +287,82 @@ function ConnectSubnetDialog({ router, onClose }: { router: Router; onClose: () 
           />
         )}
       </Field>
+    </ActionDialog>
+  );
+}
+
+/**
+ * Connect an existing port (`openstack router add port`): the router takes the port and its
+ * fixed IP, e.g. a port made with a chosen address that isn't the subnet's gateway IP. Only
+ * ports the router can use are listed: unattached, with one IPv4 address at most, not on an
+ * external network or the router's gateway network, on subnets the router isn't on yet (nor
+ * overlapping one), and, for users who aren't admins, of their own project.
+ */
+function ConnectPortDialog({ router, onClose }: { router: Router; onClose: () => void }) {
+  const session = useSession().data!;
+  const netName = useNetName();
+  const reach = useRouterReach(router);
+  const free = usePorts({ device_owner: "" });
+  const [port, setPort] = useState("");
+  const subnetOf = (id: string) => reach.subnets.data?.find((s) => s.id === id);
+  const usable = (p: Port) => {
+    if (p.device_id || p.device_owner || !p.fixed_ips.length) return false;
+    if (!session.is_admin && p.project_id !== session.project?.id) return false;
+    if (p.fixed_ips.filter((f) => !f.ip_address.includes(":")).length > 1) return false;
+    return p.fixed_ips.every((f) => {
+      const s = subnetOf(f.subnet_id);
+      return s && !reach.blocked(s) && !reach.taken.has(`${f.subnet_id}|${f.ip_address}`);
+    });
+  };
+  const list = (free.data ?? []).filter(usable).sort((a, b) => netName(a.network_id).localeCompare(netName(b.network_id)) || portLabel(a).localeCompare(portLabel(b)));
+  const chosen = list.find((p) => p.id === port);
+  const offGateway = chosen?.fixed_ips.filter((f) => {
+    const gw = subnetOf(f.subnet_id)?.gateway_ip;
+    return gw && gw !== f.ip_address;
+  });
+  return (
+    <ActionDialog
+      onClose={onClose}
+      title={tr("Connect port")}
+      description={tr("{v} takes the port and its fixed IP as an interface, like openstack router add port.", { v: router.name || tr("The router") })}
+      submitLabel={tr("Connect")}
+      canSubmit={!!chosen}
+      done={tr("Port connected")}
+      refresh={["network"]}
+      run={() => os.put("network", `routers/${router.id}/add_router_interface`, { port_id: port })}
+    >
+      <ErrorNotice error={reach.error ?? free.error} />
+      <Field label={tr("Port")} hint={tr("Only ports this router can use are listed.")}>
+        {(id) => (
+          <Picker
+            id={id}
+            value={port}
+            onChange={setPort}
+            searchable
+            loading={reach.loading || free.isPending}
+            placeholder={tr("Choose a port")}
+            searchPlaceholder={tr("Search ports, networks or IPs")}
+            emptyText={tr("No port can be connected: ports must be unattached, of your project, and on a subnet this router isn't connected to yet.")}
+            options={list.map((p) => ({
+              value: p.id,
+              label: portLabel(p),
+              icon: "ethernet-port",
+              group: netName(p.network_id),
+              meta: p.fixed_ips.map((f) => f.ip_address).join(", "),
+              keywords: `${netName(p.network_id)} ${p.id} ${p.fixed_ips.map((f) => `${f.ip_address} ${subnetOf(f.subnet_id)?.cidr ?? ""}`).join(" ")}`,
+              description: p.fixed_ips.map((f) => subnetOf(f.subnet_id)?.name || subnetOf(f.subnet_id)?.cidr || f.subnet_id).join(", "),
+            }))}
+          />
+        )}
+      </Field>
+      {offGateway && offGateway.length > 0 && (
+        <p className="text-sm text-muted">
+          {tr("{ip} isn't the subnet's gateway ({gw}): instances keep using the gateway as their default route, so they need a route to {ip} (host routes) to reach this router.", {
+            ip: offGateway[0].ip_address,
+            gw: subnetOf(offGateway[0].subnet_id)?.gateway_ip ?? "",
+          })}
+        </p>
+      )}
     </ActionDialog>
   );
 }
@@ -503,6 +599,7 @@ export function RouterDetail() {
   const [tab, setTab] = useTab(TABS, "overview");
   const [disconnecting, setDisconnecting] = useState<{ port: Port; subnet: string } | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [connectingPort, setConnectingPort] = useState(false);
   const r = router.data;
   const interfaces = (ports.data ?? []).filter(isRouterInterface);
   const subnetOf = (sid: string): Subnet | undefined => subnets.data?.find((s) => s.id === sid);
@@ -620,10 +717,16 @@ export function RouterDetail() {
                 { label: tr("Disconnect"), icon: "unplug", danger: true, onSelect: () => setDisconnecting({ port: p, subnet: p.fixed_ips[0]?.subnet_id }) },
               ]}
               toolbar={
-                <Button className="h-9" onClick={() => setConnecting(true)}>
-                  <Icon name="plus" />
-                  {tr("Connect subnet")}
-                </Button>
+                <>
+                  <Button className="h-9" onClick={() => setConnecting(true)}>
+                    <Icon name="plus" />
+                    {tr("Connect subnet")}
+                  </Button>
+                  <Button className="h-9" onClick={() => setConnectingPort(true)}>
+                    <Icon name="ethernet-port" />
+                    {tr("Connect port")}
+                  </Button>
+                </>
               }
             />
           )}
@@ -643,6 +746,7 @@ export function RouterDetail() {
         </ActionDialog>
       )}
       {connecting && r && <ConnectSubnetDialog router={r} onClose={() => setConnecting(false)} />}
+      {connectingPort && r && <ConnectPortDialog router={r} onClose={() => setConnectingPort(false)} />}
       {actions.dialogs}
     </>
   );

@@ -40,7 +40,15 @@ subnet** to add more subnets (IPv6, allocation pools, host routes).
 To connect more subnets later: router **⋮ → Connect subnet** (or the **Interfaces** tab on the router's
 page). The subnet list shows only subnets the router can use: not those of external networks or of its
 gateway network, not those already connected or overlapping a connected one, not those without a gateway IP
-or whose gateway IP another router holds, and (unless you are an admin) only your project's own. Other router actions: **Add routes**, **Change gateway**, **Clear gateway**, **Disconnect subnet**,
+or whose gateway IP another router holds, and (unless you are an admin) only your project's own.
+
+To connect an existing port instead (like `openstack router add port <router> <port>`), use router **⋮ →
+Connect port** or **Connect port** on the **Interfaces** tab. The router takes the port and its fixed IP, so
+you can give a router an address other than the subnet's gateway: create the port with that IP first
+(**Network → Ports**). Only ports the router can use are listed: not attached to anything, with at most one
+IPv4 address, on a subnet the router isn't connected to yet (and not overlapping one), not on an external
+network, and (unless you are an admin) of your project. If the IP isn't the subnet's gateway, instances still
+use the gateway as their default route, so add a host route to reach networks behind this router. Other router actions: **Add routes**, **Change gateway**, **Clear gateway**, **Disconnect subnet**,
 **Edit router**, **Delete router**.
 
 **Extra routes** send traffic for a destination network to a next hop on one of the router's subnets (a VPN

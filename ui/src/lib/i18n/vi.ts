@@ -7349,6 +7349,13 @@ const vi: Record<string, string> = {
   "Complete the Subnet tab": "Hãy điền đủ tab Subnet",
   "Subnet (incomplete)": "Subnet (chưa đủ)",
   "Instances need a subnet to get an IP address. Its settings are on the Subnet tab.": "Máy ảo cần subnet để nhận địa chỉ IP. Cấu hình subnet nằm ở tab Subnet.",
+  "Connect port": "Kết nối port",
+  "{v} takes the port and its fixed IP as an interface, like openstack router add port.": "{v} nhận port cùng fixed IP của nó làm interface, giống lệnh openstack router add port.",
+  "Port connected": "Đã kết nối port",
+  "Only ports this router can use are listed.": "Chỉ liệt kê các port mà router này dùng được.",
+  "Search ports, networks or IPs": "Tìm port, network hoặc IP",
+  "No port can be connected: ports must be unattached, of your project, and on a subnet this router isn't connected to yet.": "Không có port nào kết nối được: port phải chưa gắn vào thiết bị nào, thuộc project của bạn và nằm trên subnet mà router này chưa kết nối.",
+  "{ip} isn't the subnet's gateway ({gw}): instances keep using the gateway as their default route, so they need a route to {ip} (host routes) to reach this router.": "{ip} không phải gateway của subnet ({gw}): máy ảo vẫn dùng gateway làm route mặc định, nên cần route tới {ip} (host routes) để đi qua router này.",
 };
 
 export default vi;
