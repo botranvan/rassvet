@@ -24,7 +24,7 @@ mock/openstack/
                   20 Octavia, 21 Magnum, 22 Designate,
                   23 Monitors (dashboards read from extensions/monitors/panels/default.yaml)
   crawl.mjs       visits every page as admin and as member, reports errors and misses
-  shots/          one Playwright script per screenshot
+  shots/          Playwright scripts for screenshots (terraform, network-router, address-pairs, admin-compute)
 ```
 
 ## Run it

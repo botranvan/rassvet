@@ -23,10 +23,14 @@ metadata; **Actions** edits the name and zone, the metadata, or deletes it.
 
 ![Host aggregates](../images/admin/admin-aggregates.png)
 
+![Aggregate page, Hosts tab](../images/admin/admin-aggregate-detail.png)
+
 **Compute → Availability zones** shows the compute, block storage and network zones with their hosts and
 state. On the **Compute** tab each zone is a card whose hosts are paged (5 per page by default), the cards
 themselves are paged (6 zones per page), and the filter narrows both: a zone name shows the whole zone, a
 host name only the matching hosts. **Only problems** keeps the hosts that are down or disabled.
+
+![Availability zones](../images/admin/admin-zones.png)
 
 ## Steer flavors to special hardware
 

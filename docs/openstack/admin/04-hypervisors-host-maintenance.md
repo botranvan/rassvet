@@ -72,6 +72,8 @@ aggregate (or is pinned to one), in an aggregate whose metadata matches the flav
 The dialog names the aggregates in use, and **Why are N host(s) hidden?** gives the reason for each other host.
 Capacity, affinity and traits are still checked by the scheduler.
 
+![Live migrate: destination hosts](../images/admin/dlg-migrate.png)
+
 ## Unplanned: evacuate a failed host
 
 When a host is down (or you have fenced it and marked it **forced down** on **Compute → Compute services**),
